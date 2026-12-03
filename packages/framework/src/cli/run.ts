@@ -12,12 +12,18 @@ import { proposeBaseline } from "./eval/baseline.js";
 import { runEvalCi } from "./eval/ci.js";
 import { installNetworkGuard } from "./eval/network-guard.js";
 import { runInspectCommand } from "./inspect.js";
+import { initProject } from "./init.js";
+import { doctorCommand, listCommand, runProjectCommand } from "./project.js";
 import { CliError, cliErrorResult, type CliResult, type CommandOutput } from "./output.js";
 import { compileWorkflowFile, validateWorkflowFile } from "./workflow.js";
 
 export const HELP = `aao — Applied AI Operations CLI (framework API v${AAO_FRAMEWORK_API_VERSION})
 
 Usage:
+  aao init <project-name>
+  aao doctor [--project <dir>] [--format text|json] [--host <compiled-entry> --trust-host]
+  aao workflow list [--project <dir>] [--format text|json] [--host <compiled-entry> --trust-host]
+  aao run <workflow-id> --input <project-relative-json> --host <compiled-entry> --trust-host [--version <semver>] [--format text|json]
   aao workflow validate <file> [--format text|json]
   aao workflow compile <file> [--format json]
   aao eval ci [--format text|json] [--verbose] [--git-sha <sha>] [--root <dir>]
@@ -35,14 +41,15 @@ Usage:
   aao inspect overview [--format text|json]
   aao --help
 
-Workflow files are .yaml, .yml, or .json; they are validated and compiled, never executed.
+Workflow files are .yaml, .yml, or .json. Project execution requires explicit trusted host selection.
 eval ci and eval baseline read evals/ under --root (default: the current directory).
 eval adapters and adapters matrix verify the official adapters against the canonical
 conformance suite shipped with @aao/adapters, so they read no project files.
 inspect commands project read-only metadata from validated AAO contracts and evidence.
 Every Eval, adapter, and inspect command runs offline and never writes files.
 
-Exit codes: 0 success (eval ci: PASS or WARN); 1 invalid workflow, gate failure, or error.
+Exit codes: existing commands retain 0 success and 1 failure. New commands use 0 success,
+2 validation failure, 3 approval waiting, 4 authorization denial, 5 runtime failure.
 `;
 
 export interface CliContext {
@@ -69,6 +76,7 @@ async function offline(command: () => Promise<CommandOutput>): Promise<CliResult
 
 async function workflowCommand(args: readonly string[], context: CliContext): Promise<CliResult> {
   const [sub, ...rest] = args;
+  if (sub === "list") return listCommand(rest, context.cwd);
   if (sub === "validate") {
     const parsed = parseOptions(rest, { values: ["--format"], positionals: 1 });
     return ok(validateWorkflowFile({ cwd: context.cwd, file: parsed.positionals[0]!, format: formatOption(parsed, ["text", "json"], "text") }));
@@ -134,13 +142,20 @@ export async function runCli(argv: readonly string[], context: CliContext): Prom
     if (isHelp(args)) return { exitCode: 0, stdout: HELP, stderr: "" };
     const [group, ...rest] = args;
     if (group === "workflow") return await workflowCommand(rest, context);
+    if (group === "init") { const parsed = parseOptions(rest, { positionals: 1 }); return initProject(context.cwd, parsed.positionals[0]!); }
+    if (group === "doctor") return await doctorCommand(rest, context.cwd);
+    if (group === "run") return await runProjectCommand(rest, context.cwd);
     if (group === "eval") return await evalCommand(rest, context);
     if (group === "adapters") return await adaptersCommand(rest);
     if (group === "inspect") return await inspectCommand(rest, context);
     if (group?.startsWith("-")) throw new CliError("AAO_CLI_UNKNOWN_OPTION", `unknown option ${group}`);
     throw new CliError("AAO_CLI_UNKNOWN_COMMAND", `unknown command "${group}"`);
   } catch (error) {
-    if (error instanceof CliError) return cliErrorResult(error);
-    return cliErrorResult(new CliError("AAO_CLI_INTERNAL_ERROR", "the command failed unexpectedly"));
+    if (error instanceof CliError) {
+      const result = cliErrorResult(error);
+      return ["init", "doctor", "run"].includes(args[0] ?? "") || (args[0] === "workflow" && args[1] === "list") ? { ...result, exitCode: 2 } : result;
+    }
+    const result = cliErrorResult(new CliError("AAO_CLI_INTERNAL_ERROR", "the command failed unexpectedly"));
+    return args[0] === "run" ? { ...result, exitCode: 5 } : result;
   }
 }

@@ -6,7 +6,7 @@
   "description": "Sprint 27 proof application: offline read-only Operator Inspection demonstration over canonical AAO evidence fixtures.",
   "type": "module",
   "engines": {
-    "node": ">=20.20.0 <21.0.0"
+    "node": ">=22.23.4 <23.0.0"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",

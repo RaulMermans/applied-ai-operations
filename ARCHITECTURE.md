@@ -1,5 +1,9 @@
 # AAO architecture
 
+## Project and trusted CLI boundary (Sprint 32 candidate)
+
+`@aao/framework/project` owns versioned, inert project metadata and static readiness inspection. The installed `aao` CLI adds safe scaffolding, workflow discovery, and explicit local trusted-host execution. `aao run` requires a project-registered Workflow plus `--host <compiled-entry> --trust-host`; the host returns the existing `createAAO()` app. The CLI compiles with the canonical Workflow DSL and executes through the canonical Framework and Runtime. Host code has local process authority, so the path allowlist is not a sandbox. See [ADR-038](docs/decisions/ADR-038-project-host-and-execution-cli.md). Sprint 33 owns persistence and cross-process approval continuation.
+
 ## SDK distribution boundary
 
 Sprint 31 stages the existing Framework and its transitive package closure as synchronized prerelease artifacts. This is a packaging boundary, not a new execution path: `@aao/framework` still composes the canonical Runtime, Tool Runtime, Authorization, Governance, Approval, and Workflow compiler. Internal packages remain separate. Source manifests stay private; staged manifests become installable. See [ADR-036](docs/decisions/ADR-036-sdk-distribution.md) and [SDK distribution](docs/release/sdk-distribution.md).

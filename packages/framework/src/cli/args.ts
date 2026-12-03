@@ -28,11 +28,15 @@ export function parseOptions(args: readonly string[], spec: OptionSpec): ParsedO
     const token = tokens[index]!;
     if (token.startsWith("-")) {
       if (spec.values?.includes(token)) {
+        if (Object.hasOwn(parsed.values, token)) throw new CliError("AAO_CLI_INVALID_OPTION", `duplicate option ${token}`);
         const value = tokens[index + 1];
         if (value === undefined || value.startsWith("--")) throw new CliError("AAO_CLI_MISSING_ARGUMENT", `${token} requires a value`);
         parsed.values[token] = value;
         index += 1;
-      } else if (spec.booleans?.includes(token)) parsed.booleans.add(token);
+      } else if (spec.booleans?.includes(token)) {
+        if (parsed.booleans.has(token)) throw new CliError("AAO_CLI_INVALID_OPTION", `duplicate option ${token}`);
+        parsed.booleans.add(token);
+      }
       else throw new CliError("AAO_CLI_UNKNOWN_OPTION", `unknown option ${token}`);
     } else parsed.positionals.push(token);
   }

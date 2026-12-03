@@ -2,7 +2,7 @@
 
 # Applied AI Operations
 
-**SDK release candidate:** Sprint 31 packages `@aao/framework` and its 16 required dependencies as local tarballs. The [installation guide](docs/release/sdk-installation.md), [distribution contract](docs/release/sdk-distribution.md), and [independent examples](examples/sdk-consumer/) describe the verified path. Public npm publication has not occurred.
+**SDK release candidate:** Sprint 31 qualified `@aao/framework` and its 16 required dependencies as local tarballs. Sprint 32 is adding a versioned project contract, `aao init`, static diagnostics, workflow discovery, and explicit trusted-host execution. The [installation guide](docs/release/sdk-installation.md), [distribution contract](docs/release/sdk-distribution.md), and [independent examples](examples/sdk-consumer/) describe the verified path. Public npm publication has not occurred.
 
 **Governed AI workflows that a model can't talk its way out of.**
 
@@ -16,7 +16,7 @@ A model SDK calls a provider. An agent framework lets the model steer. AAO is th
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178C6?logo=typescript&logoColor=white)
-![Node](https://img.shields.io/badge/node-20.x-339933?logo=node.js&logoColor=white)
+![Node](https://img.shields.io/badge/node-22.x-339933?logo=node.js&logoColor=white)
 ![pnpm](https://img.shields.io/badge/pnpm-10-F69220?logo=pnpm&logoColor=white)
 ![Status](https://img.shields.io/badge/status-pre--release-orange)
 ![Offline CI](https://img.shields.io/badge/CI-offline%20%26%20deterministic-success)

@@ -129,6 +129,25 @@ export async function qualifyConsumer(options = {}) {
     const adapters = await run(cli, ["eval", "adapters"], consumer, env);
     if (!adapters.stdout.includes("\nPASS\n")) throw new Error("Installed adapter conformance did not pass");
     steps.push({ id: "consumer.cli-adapters", passed: true, evidence: "PASS" });
+    const onboardingStarted = Date.now();
+    await run(cli, ["init", "aao-onboarding-proof"], consumer, env);
+    const project = join(consumer, "aao-onboarding-proof");
+    const projectInstall = packageManager === "npm"
+      ? await run("npm", ["install", "--package-lock=true"], project, env)
+      : await run("pnpm", ["install", "--store-dir", store], project, env);
+    steps.push({ id: "project.install", passed: true, evidence: tail(projectInstall.stdout + projectInstall.stderr) });
+    await run(packageManager, ["run", "build"], project, env);
+    steps.push({ id: "project.host-build", passed: true });
+    const projectCli = join(project, "node_modules/.bin/aao");
+    const doctor = JSON.parse((await run(projectCli, ["doctor", "--format", "json", "--host", "dist/host.js", "--trust-host"], project, env)).stdout);
+    if (doctor.status !== "NOT_VERIFIED" || !doctor.workflows.some((item) => item.evidence === "trusted_host_registration")) throw new Error("Trusted host inspection did not attest registrations");
+    const listed = JSON.parse((await run(projectCli, ["workflow", "list", "--format", "json"], project, env)).stdout);
+    if (listed.length !== 1 || listed[0].id !== "account-lookup") throw new Error("Project workflow discovery failed");
+    await run(projectCli, ["workflow", "validate", "workflows/account-lookup.yaml"], project, env);
+    await run(projectCli, ["workflow", "compile", "workflows/account-lookup.yaml"], project, env);
+    const executed = JSON.parse((await run(projectCli, ["run", "account-lookup", "--input", "examples/input.json", "--host", "dist/host.js", "--trust-host", "--format", "json"], project, env)).stdout);
+    if (executed.status !== "COMPLETED" || executed.outcome !== "completed" || !executed.planFingerprint || !executed.runId) throw new Error("Installed CLI did not complete canonical Framework execution");
+    steps.push({ id: "project.onboarding", passed: true, elapsedMs: Date.now() - onboardingStarted, evidence: { doctor: doctor.status, workflow: listed[0].id, execution: executed.status, runId: executed.runId, fingerprint: executed.planFingerprint } });
     return {
       passed: true, packageManager, packageManagerVersion, registry, isolatedRoot: consumer, rootNodeModulesInherited: false,
       workspaceResolution: false, installedPackages: manifest.artifacts.map((item) => item.name),

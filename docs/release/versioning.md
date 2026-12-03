@@ -19,4 +19,6 @@ There is no monorepo release-management platform. Changing a public Framework ex
 
 ## Sprint 31 SDK release candidate
 
+Sprint 32 changes the distributable project and CLI contents, so its local candidate is a new synchronized release set, `0.1.0-alpha.2`. The Sprint 31 `0.1.0-alpha.1` evidence remains historical. Source manifests remain private at `0.0.0`; qualification must bind packed `alpha.2` artifacts to a clean commit. The Framework root API version remains 1 because the project API is an additive explicit subpath.
+
 Distributable packages use a synchronized staged prerelease version, `0.1.0-alpha.1`. Source `package.json` versions stay at `0.0.0` and private. The SDK pack builder writes exact `0.1.0-alpha.1` dependencies for every internal edge in the 17-package Framework closure. It does not change Tool refs, Capability Pack pins, adapter contract versions, or workflow fingerprints. Future prereleases increment the alpha number as one release set; a breaking façade change still needs an ADR or migration note. See [distribution contract](sdk-distribution.md).

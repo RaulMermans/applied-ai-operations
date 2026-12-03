@@ -1,5 +1,7 @@
 # Public API inventory (Local V1)
 
+Sprint 32 adds the explicit `@aao/framework/project` subpath for the versioned `ProjectManifestSchema`, static `inspectProject`, `projectFile` path validation, and reusable project/workflow metadata types. The root `@aao/framework` API version remains 1. CLI rendering does not define a separate project contract. See [ADR-038](../decisions/ADR-038-project-host-and-execution-cli.md).
+
 Supported consumer entry points. Adding or removing a root export is a deliberate, snapshot-tested change.
 
 The Sprint 31 release candidate preserves this root value-export list. The package qualification compiles the documented API from the **packed** `@aao/framework` declarations in an independent npm consumer. Only the framework root and `/conformance` are supported SDK imports; transitive packages are shipped for runtime resolution, not promoted to public façade contracts. See [SDK distribution](../release/sdk-distribution.md).

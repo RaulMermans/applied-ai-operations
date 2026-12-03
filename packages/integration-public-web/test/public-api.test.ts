@@ -118,6 +118,6 @@ describe("@aao/integration-public-web package manifest (packaged as if publishab
     expect(manifest.private).toBe(true);
     expect(manifest.bin).toBeUndefined();
     expect(Object.keys(manifest.scripts as object).filter((name) => /install|prepare|publish/.test(name))).toEqual([]);
-    expect(manifest.engines).toEqual({ node: ">=20.20.0 <21.0.0" });
+    expect(manifest.engines).toEqual({ node: ">=22.23.4 <23.0.0" });
   });
 });

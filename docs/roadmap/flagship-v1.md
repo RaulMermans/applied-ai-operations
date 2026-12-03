@@ -133,7 +133,7 @@ Local V1 is complete at its qualified source-distribution boundary. The followin
 | Sprint | Objective |
 | --- | --- |
 | 31 | SDK Distribution & Developer Adoption |
-| 32 | Project Scaffolding, Configuration & Execution CLI |
+| 32 | Project Scaffolding, Configuration & Execution CLI — implementation underway; qualification and dependency review pending |
 | 33 | Durable Framework API & Persistent Approvals |
 | 34 | Governed External Side-Effect Execution |
 | 35 | Live Integration & Business Workflow Proof |
@@ -142,7 +142,7 @@ Local V1 is complete at its qualified source-distribution boundary. The followin
 | 38 | Studio Integration Hub, Capability Library & Evaluation Lab |
 | 39 | Independent Adoption, Release Qualification & Product Completion |
 
-**AAO Studio boundary.** Studio is an optional visual control center for developers and operators, connected to authoritative runtime state. Workflow diagrams derive from compiled plans; timelines from canonical traces; approvals go through backend authorization; integration readiness comes from verified registrations; evaluation views show actual evidence. Studio owns no execution or authorization logic and invents no operational metrics. Sprint 31 does not implement Studio or add frontend infrastructure.
+**AAO Studio boundary.** Studio is an optional visual control center for developers and operators, connected to authoritative runtime state. Workflow diagrams derive from compiled plans; timelines from canonical traces; approvals go through backend authorization; integration readiness comes from verified registrations; evaluation views show actual evidence. Studio owns no execution or authorization logic and invents no operational metrics. Sprint 32 does not implement Studio or add frontend infrastructure. Its reusable project inspection contract is the future Studio input.
 
 ## Stable milestones
 

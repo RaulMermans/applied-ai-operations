@@ -1,5 +1,7 @@
 # Product contract
 
+The Sprint 32 candidate introduces an installed CLI project surface: an inert versioned manifest, explicit host code, static diagnostics, exact Workflow discovery, and governed execution through `createAAO()`. This is a developer adoption surface over the existing runtime, with the same authority boundaries. Its generated host uses labelled demo identity and simulated account data. See [ADR-038](../decisions/ADR-038-project-host-and-execution-cli.md).
+
 ## Problem
 
 Organisations already have models, CRM and ERP systems, internal APIs, email, document stores, databases, SaaS tools, and people carrying out operational procedures. These capabilities are fragmented. Typical AI integrations do not reliably supply workflow structure, tool governance, permissions, human approval, durable state and recovery, standard integrations, evaluation, observability, or auditability.

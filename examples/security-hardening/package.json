@@ -15,7 +15,7 @@
     "./package.json": "./package.json"
   },
   "engines": {
-    "node": ">=20.20.0 <21.0.0"
+    "node": ">=22.23.4 <23.0.0"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
@@ -33,6 +33,6 @@
     "@aao/observability": "workspace:*",
     "@aao/operator-inspection": "workspace:*",
     "@aao/tool-runtime": "workspace:*",
-    "@modelcontextprotocol/sdk": "1.30.0"
+    "@modelcontextprotocol/sdk": "1.32.0"
   }
 }

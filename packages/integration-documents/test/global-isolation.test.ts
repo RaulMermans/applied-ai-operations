@@ -17,7 +17,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const srcDir = join(here, "..", "src");
 
 describe("Global Environment Isolation (Sprint 23C)", () => {
-  it("imports and extracts PDF in a fresh Node 20 process without modifying host globals or process.env", () => {
+  it("imports and extracts PDF in a fresh process without modifying host globals or process.env", () => {
     const distPath = join(here, "..", "dist", "index.js");
     if (!existsSync(distPath)) {
       execFileSync("pnpm", ["--filter", "@aao/integration-documents", "build"], {
@@ -26,7 +26,7 @@ describe("Global Environment Isolation (Sprint 23C)", () => {
       });
     }
 
-    // Run an isolated sub-process with pure Node 20 to ensure zero test-runner contamination
+    // Run an isolated sub-process with the selected Node runtime to ensure zero test-runner contamination
     const runnerScript = `
 import assert from "node:assert";
 
@@ -36,7 +36,6 @@ const keysBeforeImport = new Set(Object.getOwnPropertyNames(globalThis));
 const symbolsBeforeImport = new Set(Object.getOwnPropertySymbols(globalThis));
 const envBeforeImport = { ...process.env };
 
-assert.strictEqual(descBeforeImport, undefined, "globalThis.Iterator must be absent in clean Node 20 baseline");
 
 // 2. Import @aao/integration-documents
 const { createDocumentTools, computeDocumentFingerprint, computeDocumentId } = await import(${JSON.stringify(
@@ -49,7 +48,7 @@ const keysAfterImport = Object.getOwnPropertyNames(globalThis);
 const newKeysAfterImport = keysAfterImport.filter((k) => !keysBeforeImport.has(k));
 const newSymbolsAfterImport = Object.getOwnPropertySymbols(globalThis).filter((s) => !symbolsBeforeImport.has(s));
 
-assert.strictEqual(descAfterImport, undefined, "globalThis.Iterator must remain absent after import");
+assert.deepStrictEqual(descAfterImport, descBeforeImport, "globalThis.Iterator descriptor must remain unchanged after import");
 assert.deepStrictEqual(newKeysAfterImport, [], "No new globalThis keys permitted on import");
 assert.deepStrictEqual(newSymbolsAfterImport, [], "No new globalThis symbols permitted on import");
 assert.deepStrictEqual({ ...process.env }, envBeforeImport, "process.env must not change on import");
@@ -113,7 +112,7 @@ const keysAfterParse = Object.getOwnPropertyNames(globalThis);
 const newKeysAfterParse = keysAfterParse.filter((k) => !keysBeforeImport.has(k));
 const newSymbolsAfterParse = Object.getOwnPropertySymbols(globalThis).filter((s) => !symbolsBeforeImport.has(s));
 
-assert.strictEqual(descAfterParse, undefined, "globalThis.Iterator must remain absent after PDF extraction");
+assert.deepStrictEqual(descAfterParse, descBeforeImport, "globalThis.Iterator descriptor must remain unchanged after PDF extraction");
 assert.deepStrictEqual(newKeysAfterParse, [], "No new globalThis keys permitted after parsing");
 assert.deepStrictEqual(newSymbolsAfterParse, [], "No new globalThis symbols permitted after parsing");
 assert.deepStrictEqual({ ...process.env }, envBeforeImport, "process.env must not change after parsing");

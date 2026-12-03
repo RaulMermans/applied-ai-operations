@@ -67,7 +67,7 @@ describe("release contracts", () => {
     const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
     expect(pkg.private).toBe(true);
     expect(pkg.version).toBe("0.0.0");
-    expect(pkg.engines.node).toBe(">=20.20.0 <21.0.0");
+    expect(pkg.engines.node).toBe(">=22.23.4 <23.0.0");
     for (const name of REQUIRED_SCRIPTS) {
       expect(pkg.scripts[name], name).toEqual(expect.any(String));
     }

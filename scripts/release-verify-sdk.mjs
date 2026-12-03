@@ -70,7 +70,7 @@ export async function runVerify(options = {}) {
     version: SDK_VERSION, artifacts: [], edges: [], steps,
     consumer: null, limitations: [
       "Public npm namespace ownership and publication rights are unverified.",
-      "The packed consumer uses AI SDK 6 on Node 20; live model providers remain unverified.",
+      "The packed consumer uses AI SDK 6 on Node 22; live model providers remain unverified.",
       "Dependency advisories are not a gate; review the manual audit record before any publication decision.",
       "External CRM mutation, persistent Framework Approval, and public publication are outside this qualification.",
     ],

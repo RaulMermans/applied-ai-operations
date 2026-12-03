@@ -246,7 +246,8 @@ describe("gate policy and baseline integrity", () => {
     expect((await runEvalCi({ root: repositoryRoot })).exitCode).toBe(0);
     expect(hashTree(evalsRoot)).toBe(before);
     const cliDir = join(repositoryRoot, "packages", "framework", "src", "cli");
-    const files = readdirSync(cliDir, { recursive: true, encoding: "utf8" }).filter((name) => name.endsWith(".ts"));
+    // Project initialization is the CLI's explicit write command; Eval commands remain read-only.
+    const files = readdirSync(cliDir, { recursive: true, encoding: "utf8" }).filter((name) => name.endsWith(".ts") && name !== "init.ts");
     expect(files.length).toBeGreaterThan(5);
     for (const file of files) expect(readFileSync(join(cliDir, file), "utf8"), file).not.toMatch(/writeFile|appendFile|renameSync|unlink|mkdirSync|rmSync|createWriteStream|--accept-all|acceptAll/);
   });
