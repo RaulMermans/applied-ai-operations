@@ -1,14 +1,13 @@
 /** Versioned, inert AAO project metadata. Reading this module never imports host code. */
-import { createHash } from "node:crypto";
 import { lstatSync, readFileSync, realpathSync } from "node:fs";
 import { extname, isAbsolute, relative, resolve, sep } from "node:path";
-import { canonicalJsonStringify } from "@aao/contracts";
-import { compileWorkflowSource, type CompiledWorkflowPlan, type WorkflowDiagnostic } from "@aao/workflow-dsl";
+import { compileWorkflowSource, type WorkflowDiagnostic } from "@aao/workflow-dsl";
 import { z } from "zod";
+import { fingerprintCompiledPlan } from "../plan-fingerprint.js";
 
 const id = z.string().regex(/^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$/).max(80);
 const version = z.string().regex(/^\d+\.\d+\.\d+$/);
-const path = z.string().min(1).max(240).refine((value) => !isAbsolute(value) && !value.includes("\\") && !value.split("/").some((part) => part === "" || part === "." || part === "..") && !/^[a-z]+:/i.test(value), "expected a safe project-relative path");
+const path = z.string().min(1).max(240).refine((value) => !isAbsolute(value) && /^[A-Za-z0-9._/-]+$/.test(value) && !value.split("/").some((part) => part === "" || part === "." || part === "..") && !/^[a-z]+:/i.test(value), "expected a safe project-relative path");
 const registration = z.object({ id, version, source: path }).strict();
 export const ProjectManifestSchema = z.object({
   schemaVersion: z.literal(1),
@@ -58,6 +57,10 @@ export function inspectProject(root: string, installedFrameworkVersion: string):
     const stat = lstatSync(file);
     if (!stat.isFile() || stat.size > 256 * 1024) throw new Error("manifest unavailable or too large");
     const parsed: unknown = JSON.parse(readFileSync(file, "utf8"));
+    if (parsed && typeof parsed === "object" && "schemaVersion" in parsed && (parsed as { schemaVersion: unknown }).schemaVersion !== 1) {
+      diagnostics.push(failure("PROJECT_SCHEMA_UNSUPPORTED", "aao.project.json", "Project manifest schema version is unsupported.", "Use schemaVersion 1 or a compatible AAO CLI."));
+      return { status: "BLOCKED", diagnostics, workflows: [] };
+    }
     const result = ProjectManifestSchema.safeParse(parsed);
     if (!result.success) {
       diagnostics.push(failure("PROJECT_MANIFEST_INVALID", "aao.project.json", "Project manifest does not match schema version 1.", "Correct the fields and paths in aao.project.json."));
@@ -97,7 +100,7 @@ export function inspectProject(root: string, installedFrameworkVersion: string):
         diagnostics.push(failure("PROJECT_WORKFLOW_MISMATCH", item.source, "Workflow identity differs from its manifest registration.", "Make the workflow ID and version match the project manifest."));
         workflows.push({ ...item, status: "BLOCKED", diagnostics: [], evidence: "static_compilation" });
       } else {
-        workflows.push({ ...item, displayName: compiled.plan.workflow.name, status: "NOT_VERIFIED", planFingerprint: fingerprint(compiled.plan), diagnostics: [], evidence: "static_compilation" });
+        workflows.push({ ...item, displayName: compiled.plan.workflow.name, status: "NOT_VERIFIED", planFingerprint: fingerprintCompiledPlan(compiled.plan), diagnostics: [], evidence: "static_compilation" });
       }
     } catch {
       diagnostics.push(failure("PROJECT_WORKFLOW_UNAVAILABLE", item.source, "Workflow source is missing, unsafe, or unreadable.", "Restore the registered project-relative workflow file without symlinks."));
@@ -111,5 +114,3 @@ export function inspectProject(root: string, installedFrameworkVersion: string):
   diagnostics.push({ code: "PROJECT_HOST_NOT_VERIFIED", component: manifest.host.entry, status: "NOT_VERIFIED", severity: "info", explanation: "Static inspection cannot attest host registrations or identity.", remediation: "Run aao doctor --host <compiled-entry> --trust-host to execute the selected trusted host." });
   return { status: "NOT_VERIFIED", manifest, diagnostics, workflows };
 }
-
-export function fingerprint(plan: CompiledWorkflowPlan): string { return createHash("sha256").update(canonicalJsonStringify(plan as never), "utf8").digest("hex"); }

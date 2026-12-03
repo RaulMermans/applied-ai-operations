@@ -8,6 +8,8 @@ The manifest records package names, exact versions, dependency graph, exports, C
 
 The npm and pnpm consumers start in fresh directories under the OS temporary root, install by package name from the loopback registry, and receive no monorepo aliases, root `node_modules`, source symlinks, or repository-relative imports. TypeScript is added after runtime installation as a development dependency, so the harness can check that it was absent from the runtime closure.
 
+Sprint 32 extends the installed consumer journey with `aao init`, explicit generated-project installation, host compilation, static and trusted diagnostics, Workflow discovery, validation and compilation, an authorized read-only Run, denied execution with zero handler invocations, an Approval wait with zero gated-handler invocations, an unsupported external side-effect class, and malformed project refusal. `pnpm proof:developer-experience` reruns both installed consumers against commit-bound SDK artifacts from a clean worktree and reports automated onboarding time and command latencies. These measurements are engineering automation, not human onboarding observations.
+
 The existing [Local V1 qualification](local-v1-acceptance.md) remains authoritative for its historical source-distribution boundary. This SDK gate extends it for independent installation. See [SDK distribution](sdk-distribution.md) for the package policy and [installation](sdk-installation.md) for consumer commands.
 
 Dependency advisory counts are time-sensitive and not part of this deterministic gate. A manual audit and its limitations are recorded in the [Sprint 31 record](sprint-31-completion.md); review advisories and scope ownership before any public publishing decision.

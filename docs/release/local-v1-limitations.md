@@ -4,6 +4,8 @@ Local V1 is a **source-distributable release candidate**. This document is the i
 
 This is the historical **Local V1 source** boundary. Sprint 31 separately stages a [local SDK release candidate](sdk-distribution.md) with rewritten package dependencies and an independent npm consumer. Neither phase publishes to npm.
 
+For the Sprint 32 candidate, see the [project-host ADR](../decisions/ADR-038-project-host-and-execution-cli.md) and [dependency security review](sprint-32-security.md). The CLI's trusted host is not sandboxed; Approval waits cannot continue across processes; the generated identity and provider are demonstrations; external side effects remain unsupported; installed-closure advisories block publication pending remediation or a supported risk decision.
+
 ## Distribution
 
 - The repository is the supported distribution. Packages remain `private: true` at version `0.0.0` with `workspace:*` internal dependencies.

@@ -61,7 +61,7 @@ describe("project contract and inert inspection", () => {
     expect(JSON.parse(result.stdout).diagnostics[0].code).toBe("PROJECT_MANIFEST_UNAVAILABLE");
   });
   it.each([
-    ["schemaVersion", 2, "PROJECT_MANIFEST_INVALID"],
+    ["schemaVersion", 2, "PROJECT_SCHEMA_UNSUPPORTED"],
     ["host", { entry: "../escape.js" }, "PROJECT_MANIFEST_INVALID"],
     ["host", { entry: "https://bad.example/x.js" }, "PROJECT_MANIFEST_INVALID"],
   ])("rejects malformed %s", async (key, value, code) => {

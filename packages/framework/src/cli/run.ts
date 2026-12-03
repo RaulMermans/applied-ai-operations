@@ -1,9 +1,8 @@
-// The canonical `aao` CLI (Sprint 19, ADR-024; Extended in Sprint 27, ADR-032; docs/framework/cli.md).
-// One TypeScript implementation; `pnpm eval:*` are aliases to it. Every
-// command is explicit and offline-safe: no project config, no plugin or
-// module loading, no environment discovery, and no generic workflow runner
-// (a Workflow file carries no trusted Tool code — execution is the library
-// API's job).
+// The canonical `aao` CLI (ADR-024, ADR-032, ADR-038; docs/framework/cli.md).
+// One TypeScript implementation; `pnpm eval:*` are aliases to it. Eval,
+// adapter, and inspect commands remain offline and read-only. Project host
+// code is loaded only for commands with explicit --host and --trust-host;
+// Workflow files remain inert data and execution uses the Framework API.
 import type { OperatorInspectionSource } from "@aao/operator-inspection";
 import { AAO_FRAMEWORK_API_VERSION } from "../version.js";
 import { formatOption, parseOptions } from "./args.js";

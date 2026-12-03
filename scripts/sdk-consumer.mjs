@@ -21,6 +21,17 @@ function run(command, args, cwd, env) {
   });
 }
 
+function runExpectedExit(command, args, cwd, env, expected) {
+  return new Promise((resolveRun, reject) => {
+    const child = spawn(command, args, { cwd, env, stdio: ["ignore", "pipe", "pipe"] });
+    let stdout = "", stderr = "";
+    child.stdout.on("data", (chunk) => { stdout += chunk; });
+    child.stderr.on("data", (chunk) => { stderr += chunk; });
+    child.on("error", reject);
+    child.on("close", (code) => code === expected ? resolveRun({ stdout, stderr }) : reject(new Error(`${command} exited ${code}; expected ${expected}\n${tail(stdout + stderr)}`)));
+  });
+}
+
 function startRegistry(manifest, directory) {
   const packages = new Map(manifest.artifacts.map((item) => {
     const bytes = readFileSync(join(directory, item.file));
@@ -139,15 +150,58 @@ export async function qualifyConsumer(options = {}) {
     await run(packageManager, ["run", "build"], project, env);
     steps.push({ id: "project.host-build", passed: true });
     const projectCli = join(project, "node_modules/.bin/aao");
+    let commandStarted = Date.now();
     const doctor = JSON.parse((await run(projectCli, ["doctor", "--format", "json", "--host", "dist/host.js", "--trust-host"], project, env)).stdout);
+    const doctorMs = Date.now() - commandStarted;
     if (doctor.status !== "NOT_VERIFIED" || !doctor.workflows.some((item) => item.evidence === "trusted_host_registration")) throw new Error("Trusted host inspection did not attest registrations");
+    commandStarted = Date.now();
     const listed = JSON.parse((await run(projectCli, ["workflow", "list", "--format", "json"], project, env)).stdout);
+    const listMs = Date.now() - commandStarted;
     if (listed.length !== 1 || listed[0].id !== "account-lookup") throw new Error("Project workflow discovery failed");
     await run(projectCli, ["workflow", "validate", "workflows/account-lookup.yaml"], project, env);
     await run(projectCli, ["workflow", "compile", "workflows/account-lookup.yaml"], project, env);
+    commandStarted = Date.now();
     const executed = JSON.parse((await run(projectCli, ["run", "account-lookup", "--input", "examples/input.json", "--host", "dist/host.js", "--trust-host", "--format", "json"], project, env)).stdout);
+    const executeMs = Date.now() - commandStarted;
     if (executed.status !== "COMPLETED" || executed.outcome !== "completed" || !executed.planFingerprint || !executed.runId) throw new Error("Installed CLI did not complete canonical Framework execution");
-    steps.push({ id: "project.onboarding", passed: true, elapsedMs: Date.now() - onboardingStarted, evidence: { doctor: doctor.status, workflow: listed[0].id, execution: executed.status, runId: executed.runId, fingerprint: executed.planFingerprint } });
+    steps.push({ id: "project.onboarding", passed: true, elapsedMs: Date.now() - onboardingStarted, commandLatencyMs: { doctor: doctorMs, list: listMs, run: executeMs }, evidence: { doctor: doctor.status, workflow: listed[0].id, execution: executed.status, runId: executed.runId, fingerprint: executed.planFingerprint } });
+    const hostSourceFile = join(project, "src/host.ts");
+    const workflowFile = join(project, "workflows/account-lookup.yaml");
+    const manifestFile = join(project, "aao.project.json");
+    const originalHost = readFileSync(hostSourceFile, "utf8");
+    const originalWorkflow = readFileSync(workflowFile, "utf8");
+    const originalManifest = readFileSync(manifestFile, "utf8");
+    const marker = join(project, "handler-invoked.txt");
+    const instrumented = originalHost.replace(
+      "const query = (input as { query: string }).query;",
+      'await import("node:fs").then(({ writeFileSync }) => writeFileSync("handler-invoked.txt", "called"));\n    const query = (input as { query: string }).query;',
+    );
+    if (instrumented === originalHost) throw new Error("Starter host instrumentation could not be applied");
+    const deniedHost = instrumented.replace('bindings: [{ id: "demo.binding", actorId: "demo.analyst", roleId: "analyst", status: "active" }]', "bindings: []");
+    if (deniedHost === instrumented) throw new Error("Starter denial fixture could not be applied");
+    writeFileSync(hostSourceFile, deniedHost);
+    await run(packageManager, ["run", "build"], project, env);
+    const denied = JSON.parse((await runExpectedExit(projectCli, ["run", "account-lookup", "--input", "examples/input.json", "--host", "dist/host.js", "--trust-host", "--format", "json"], project, env, 4)).stdout);
+    if (denied.status !== "FAILED" || existsSync(marker)) throw new Error("Unauthorized installed CLI Run reached the handler");
+    steps.push({ id: "project.unauthorized", passed: true, evidence: { status: denied.status, failureCode: denied.failureCode, handlerInvocations: 0 } });
+    writeFileSync(hostSourceFile, instrumented);
+    writeFileSync(workflowFile, `schemaVersion: 1\nid: account-lookup\nversion: "1.0.0"\nname: Approval gated lookup\nentryNodeId: approve\nnodes:\n  - id: approve\n    kind: approval\n    config:\n      subjectStateKey: request\n      permissionClasses: [read_only]\n      requiredApproverRoleIds: [analyst]\n  - id: lookup\n    kind: tool\n    config:\n      toolRef: { id: demo.account.lookup, version: "1.0.0" }\n      inputStateKey: request\n      resultStateKey: accounts\n  - id: done\n    kind: final_output\n    config: {}\nedges:\n  - { sourceNodeId: approve, targetNodeId: lookup }\n  - { sourceNodeId: lookup, targetNodeId: done }\n`);
+    await run(packageManager, ["run", "build"], project, env);
+    const waiting = JSON.parse((await runExpectedExit(projectCli, ["run", "account-lookup", "--input", "examples/input.json", "--host", "dist/host.js", "--trust-host", "--format", "json"], project, env, 3)).stdout);
+    if (waiting.status !== "WAITING_FOR_APPROVAL" || waiting.outcome !== "waiting_for_approval" || existsSync(marker)) throw new Error("Installed CLI approval wait invoked a gated handler");
+    steps.push({ id: "project.approval-wait", passed: true, evidence: { status: waiting.status, handlerInvocations: 0, continuation: waiting.continuation } });
+    writeFileSync(workflowFile, originalWorkflow);
+    const externalHost = instrumented.replace('permissionClasses: ["read_only"] },', 'permissionClasses: ["external_side_effect"] },');
+    if (externalHost === instrumented) throw new Error("Starter unsupported-class fixture could not be applied");
+    writeFileSync(hostSourceFile, externalHost);
+    await run(packageManager, ["run", "build"], project, env);
+    const unsupported = JSON.parse((await runExpectedExit(projectCli, ["run", "account-lookup", "--input", "examples/input.json", "--host", "dist/host.js", "--trust-host", "--format", "json"], project, env, 5)).stdout);
+    if (unsupported.status !== "FAILED" || unsupported.failureCode !== "RUNTIME_PREFLIGHT_FAILED" || existsSync(marker)) throw new Error("Unsupported installed CLI Tool reached the handler");
+    steps.push({ id: "project.unsupported-class", passed: true, evidence: { status: unsupported.status, failureCode: unsupported.failureCode, handlerInvocations: 0 } });
+    writeFileSync(manifestFile, originalManifest.replace('"schemaVersion": 1', '"schemaVersion": 2'));
+    const malformed = await runExpectedExit(projectCli, ["run", "account-lookup", "--input", "examples/input.json", "--host", "dist/host.js", "--trust-host"], project, env, 2);
+    if (!malformed.stderr.includes("PROJECT_MANIFEST_INVALID") || existsSync(marker)) throw new Error("Malformed project was not blocked before host execution");
+    steps.push({ id: "project.malformed", passed: true, evidence: { exitCode: 2, handlerInvocations: 0 } });
     return {
       passed: true, packageManager, packageManagerVersion, registry, isolatedRoot: consumer, rootNodeModulesInherited: false,
       workspaceResolution: false, installedPackages: manifest.artifacts.map((item) => item.name),

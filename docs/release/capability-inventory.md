@@ -2,6 +2,8 @@
 
 This inventory describes the source-distributed Local V1 baseline. The separate [Sprint 31 SDK distribution](sdk-distribution.md) packages the same governed runtime for independent local consumption; publication and live providers remain unverified.
 
+Sprint 32 candidate additions are a versioned project manifest, deterministic `aao init`, static `aao doctor`, `aao workflow list`, explicit trusted-host `aao run`, and reusable `@aao/framework/project` metadata. Approval continuation across CLI processes, external side effects, and Studio remain deferred. The candidate's installed onboarding proof is described in the [SDK qualification guide](sdk-qualification.md); publication remains blocked by the [dependency security review](sprint-32-security.md).
+
 Classifications:
 
 - `IMPLEMENTED_AND_VERIFIED` — code exists and a test, proof, or smoke exercises it.
