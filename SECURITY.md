@@ -11,3 +11,5 @@ Include the affected package, steps to reproduce, and the impact. We aim to ackn
 Bypasses of the authorization, approval, or Tool permission boundaries are in scope and get priority. See [docs/security/permission-model.md](docs/security/permission-model.md), the [Local V1 threat model](docs/security/local-v1-threat-model.md), and [limitations](docs/release/local-v1-limitations.md).
 
 The executable security suite is `pnpm proof:security-hardening` (also part of `pnpm test` and Local V1 release verification). Case count is defined by `SECURITY_CASES` in `examples/security-hardening`, including Sprint 29C original-requester ownership and Audit coverage.
+
+SDK dependency security is a separate network-dependent release decision: first run the clean-commit `pnpm release:verify:sdk`, then `pnpm release:verify:security`. The latter fails closed on missing or stale installed-runtime audit evidence and unresolved advisories. The current [Sprint 32A record](docs/release/sprint-32a-completion.md) retains the Zod high-severity blocker; technical qualification does not authorize publication.
