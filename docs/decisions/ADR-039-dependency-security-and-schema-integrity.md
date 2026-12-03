@@ -1,0 +1,11 @@
+# ADR-039: Dependency security evidence and schema migration boundary
+
+Status: accepted for Sprint 32A's security gate; schema migration remains blocked.
+
+The SDK release verifier continues to decide build, packaging, functional, and governance qualification without a registry dependency. `pnpm release:verify:security` is a separate network-dependent gate. It audits fresh npm and pnpm installations of the exact packed SDK candidate, records both runtime lockfile fingerprints and installed closures, and binds its report to the clean source commit and artifact manifest. Missing, stale, mismatched, or failed audit evidence cannot pass. All unresolved advisories currently block the security verdict; there is no automatic exception mechanism or publication action.
+
+The initial migration trial changed canonical Zod imports to 4.6.6 and updated AI SDK 6 to 6.0.220. Build and 3,012 of 3,021 tests passed. Seven project tests needed the new prerelease identity; one model test exposed changed upstream diagnostic text. After those were accounted for, the targeted 75 tests passed. The remaining fresh-process isolation proof failed: importing Zod 4.6.6 adds `__zod_globalConfig` and `__zod_globalRegistry` to `globalThis`. The same behavior was reproduced with 4.6.7 and the Zod 4 mini and core subpaths. AAO's document integration contract prohibits new host globals on import. The test was preserved. Switching to Zod 4's bundled Zod 3 compatibility implementation would leave the affected implementation in use and is not accepted as remediation.
+
+Canonical AAO schemas therefore remain on Zod 3 pending a migration that preserves this contract or an explicitly approved contract change with evidence. The high advisory remains a publication blocker. The compatible AI SDK 6.0.220 update and bounded JSON inspection are retained as independent reductions in risk. The bounded check rejects cycles, getters, non-JSON values, excessive depth, oversized arrays, and excessive aggregate text before canonical parse or JSON cloning. These limits do not establish complete protection for every supported Zod entry point, so they do not close the advisory.
+
+The Sprint 32 blocked record remains historical. This ADR does not authorize npm publication, deployment, tags, or a new SDK API boundary.

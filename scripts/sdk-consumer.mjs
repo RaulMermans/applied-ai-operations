@@ -7,7 +7,50 @@ import { join, sep } from "node:path";
 import { ROOT, SDK_VERSION, assertSdkManifest, verifyArtifactHashes } from "./sdk-package.mjs";
 
 const shasum = (bytes) => createHash("sha1").update(bytes).digest("hex");
+const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const tail = (value) => value.split("\n").slice(-20).join("\n").slice(-4000);
+
+function auditInstalledRuntime(packageManager, consumer, env) {
+  const args = packageManager === "npm"
+    ? ["audit", "--omit=dev", "--json", "--registry=https://registry.npmjs.org/"]
+    : ["audit", "--prod", "--json", "--registry=https://registry.npmjs.org/"];
+  return new Promise((resolveAudit, reject) => {
+    const child = spawn(packageManager, args, { cwd: consumer, env, stdio: ["ignore", "pipe", "pipe"] });
+    let stdout = "", stderr = "";
+    child.stdout.on("data", (part) => { stdout += part; if (stdout.length > 20 * 1024 * 1024) child.kill(); });
+    child.stderr.on("data", (part) => { stderr += part; if (stderr.length > 20 * 1024 * 1024) child.kill(); });
+    child.on("error", reject);
+    child.on("close", (code) => {
+      if (![0, 1].includes(code)) { reject(new Error(`${packageManager} runtime audit did not complete: ${tail(stderr)}`)); return; }
+      let report;
+      try { report = JSON.parse(stdout); } catch { reject(new Error(`${packageManager} runtime audit did not return valid JSON`)); return; }
+      if (packageManager === "npm" ? !report?.metadata?.vulnerabilities || !report?.vulnerabilities : !report?.metadata?.vulnerabilities || !report?.advisories) {
+        reject(new Error(`${packageManager} runtime audit evidence is missing`)); return;
+      }
+      resolveAudit({ tool: packageManager, command: args.join(" "), exitCode: code, timestamp: new Date().toISOString(), registry: "https://registry.npmjs.org/", report });
+    });
+  });
+}
+
+function installedClosure(packageManager, consumer, lock) {
+  if (packageManager === "npm") {
+    const packages = JSON.parse(lock).packages;
+    if (!packages || typeof packages !== "object") throw new Error("npm runtime lock has no package closure");
+    return Object.entries(packages).filter(([path, item]) => path.startsWith("node_modules/") && item?.version)
+      .map(([path, item]) => ({ name: path.slice(path.lastIndexOf("node_modules/") + 13), version: item.version })).sort((a, b) => a.name.localeCompare(b.name));
+  }
+  return readdirSync(join(consumer, "node_modules/.pnpm")).flatMap((entry) => {
+    const parsed = parsePnpmClosureEntry(entry);
+    return parsed ? [parsed] : [];
+  }).sort((a, b) => a.name.localeCompare(b.name) || a.version.localeCompare(b.version));
+}
+
+export function parsePnpmClosureEntry(entry) {
+  // pnpm appends peer resolutions after the package version, e.g.
+  // ai@6.0.220_zod@3.25.76. The greedy name match previously read zod as ai's version.
+  const match = /^(@[^+]+\+[^@]+|[^@]+)@([^_]+)(?:_|$)/.exec(entry);
+  return match ? { name: match[1].startsWith("@") ? match[1].replace("+", "/") : match[1], version: match[2] } : null;
+}
 
 function run(command, args, cwd, env) {
   return new Promise((resolveRun, reject) => {
@@ -109,6 +152,11 @@ export async function qualifyConsumer(options = {}) {
     if (existsSync(join(consumer, "node_modules/typescript"))) throw new Error("Development TypeScript leaked into runtime installation");
     const lock = readFileSync(join(consumer, packageManager === "npm" ? "package-lock.json" : "pnpm-lock.yaml"), "utf8");
     if (!lock.includes(registry)) throw new Error("Consumer did not resolve AAO packages from loopback registry");
+    // The local registry chooses an ephemeral port for each independent run.
+    // Canonicalize only that transport address; keep all resolutions and integrity bytes.
+    const runtimeLockSha256 = sha256(lock.replaceAll(/http:\/\/127\.0\.0\.1:\d+\//g, "http://127.0.0.1:0/"));
+    const runtimeClosure = installedClosure(packageManager, consumer, lock);
+    const securityAudit = options.securityAudit ? await auditInstalledRuntime(packageManager, consumer, env) : undefined;
     for (const item of manifest.artifacts) {
       const packagePath = packageManager === "npm"
         ? join(consumer, "node_modules", item.name)
@@ -205,6 +253,7 @@ export async function qualifyConsumer(options = {}) {
     return {
       passed: true, packageManager, packageManagerVersion, registry, isolatedRoot: consumer, rootNodeModulesInherited: false,
       workspaceResolution: false, installedPackages: manifest.artifacts.map((item) => item.name),
+      runtimeLockSha256, runtimeClosure, ...(securityAudit ? { securityAudit } : {}),
       elapsedMs: Date.now() - started, steps,
     };
   } finally {

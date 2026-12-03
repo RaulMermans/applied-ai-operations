@@ -2,6 +2,22 @@ import { describe, expect, it } from "vitest";
 import { cloneJsonValue, isJsonSafe } from "../src/json-safety.js";
 
 describe("isJsonSafe", () => {
+  it("rejects oversized and deep values before schema validation", () => {
+    expect(isJsonSafe(Array(100_001).fill(null))).toBe(false);
+    let deep: unknown = null;
+    for (let i = 0; i < 65; i++) deep = { nested: deep };
+    expect(isJsonSafe(deep)).toBe(false);
+  });
+
+  it("rejects cycles and accessors without invoking user code", () => {
+    const cycle: Record<string, unknown> = {};
+    cycle.self = cycle;
+    expect(isJsonSafe(cycle)).toBe(false);
+    let calls = 0;
+    const accessor = Object.defineProperty({}, "secret", { enumerable: true, get() { calls++; return "value"; } });
+    expect(isJsonSafe(accessor)).toBe(false);
+    expect(calls).toBe(0);
+  });
   it.each([null, "s", 1, true, false, [1, "a", null], { a: 1, b: { c: [true, null] } }])(
     "accepts %j",
     (value) => {

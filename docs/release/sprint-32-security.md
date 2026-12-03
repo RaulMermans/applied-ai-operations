@@ -1,5 +1,7 @@
 # Sprint 32 dependency security review
 
+This is the historical Sprint 32 review. The later partial Sprint 32A remediation and unchanged high-severity blocker are recorded in [the Sprint 32A record](sprint-32a-completion.md). The new online security gate is documented in [SDK qualification](sdk-qualification.md).
+
 Status: reviewed against the independently installed candidate. Technical qualification is separate from publication authorization. The reachable high-severity Zod advisory remains a publication blocker.
 
 The fresh Sprint 31 **workspace** `pnpm audit --json` on 2026-12-03 reported 56 advisory records: 3 critical, 12 high, 32 moderate, and 9 low. These include development tools and transitive dependencies; the count is not the independently installed SDK runtime closure. The initial Sprint 31 report of 22 package-level findings is historical.

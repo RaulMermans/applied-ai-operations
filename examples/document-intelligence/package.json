@@ -33,6 +33,6 @@
     "@aao/evaluation": "workspace:*",
     "@aao/model-runtime": "workspace:*",
     "@aao/observability": "workspace:*",
-    "ai": "6.0.0"
+    "ai": "6.0.220"
   }
 }
