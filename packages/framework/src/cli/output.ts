@@ -1,6 +1,6 @@
 /** What one CLI command produced. The bin entry writes it; tests assert it. No stack trace ever enters it. */
 export interface CliResult {
-  exitCode: 0 | 1;
+  exitCode: 0 | 1 | 2 | 3 | 4 | 5;
   stdout: string;
   stderr: string;
 }

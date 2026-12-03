@@ -2,7 +2,7 @@
 
 ## Current source checkout
 
-With Node `>=20.20.0 <21` and pnpm `10.26.0`:
+For the Sprint 32 candidate, use Node `>=22.23.4 <23` and pnpm `10.26.0`:
 
 ```sh
 git clone https://github.com/RaulMermans/applied-ai-operations.git
@@ -15,7 +15,7 @@ This is the Local V1 source distribution. It uses workspace packages.
 
 ## Local SDK release candidate
 
-In a clean checkout of the Sprint 31 commit:
+In a clean checkout of a committed Sprint 32 candidate:
 
 ```sh
 pnpm install --frozen-lockfile
@@ -24,7 +24,7 @@ pnpm sdk:pack
 pnpm sdk:consumer
 ```
 
-`sdk:pack` writes 17 tarballs and a commit-bound integrity manifest under `docs/release/out/sdk/`. `sdk:consumer` starts a disposable loopback registry, installs `@aao/framework@0.1.0-alpha.1` with **npm** in an external temporary project, installs TypeScript as a separate development dependency, compiles both examples, executes them, and invokes the installed CLI. `node scripts/sdk-consumer.mjs --pnpm` repeats the consumer proof with pnpm 10.26.0. The harness deletes the consumers and registries after each run. It uses the actual tarballs and does not inherit repository module resolution.
+`sdk:pack` writes 17 tarballs and a commit-bound integrity manifest under `docs/release/out/sdk/`. The Sprint 32 candidate is `0.1.0-alpha.2`. `sdk:consumer` starts a disposable loopback registry, installs `@aao/framework` with **npm** in an external temporary project, compiles the existing examples, invokes the installed CLI, and then scaffolds, installs, compiles, inspects, and executes a generated project. `node scripts/sdk-consumer.mjs --pnpm` repeats the proof with pnpm 10.26.0. The harness deletes consumers and registries after each run. It uses actual tarballs without repository module resolution.
 
 For manual local tarball installation, copy the 17 tarballs to a separate machine or directory and install the complete set:
 
@@ -36,4 +36,4 @@ The above manual command is a local tarball path, not a public npm command. The 
 
 ## Future public npm installation
 
-Public `npm install @aao/framework` is **not yet available**. Before publication, verify `@aao` scope ownership, publishing rights, final version, and release approval. No public publication is part of Sprint 31.
+Public `npm install @aao/framework` is **not yet available**. Before publication, verify `@aao` scope ownership, publishing rights, final version, dependency risk, and release approval. No public publication is part of Sprint 32.

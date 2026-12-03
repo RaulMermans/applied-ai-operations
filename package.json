@@ -5,7 +5,7 @@
   "license": "MIT",
   "packageManager": "pnpm@10.26.0",
   "engines": {
-    "node": ">=20.20.0 <21.0.0"
+    "node": ">=22.23.4 <23.0.0"
   },
   "scripts": {
     "dev:control-plane": "tsx watch apps/control-plane/src/server.ts",
@@ -31,6 +31,7 @@
     "release:verify:local-v1": "node scripts/release-verify-local-v1.mjs",
     "sdk:pack": "node scripts/sdk-package.mjs",
     "sdk:consumer": "node scripts/sdk-consumer.mjs",
+    "proof:developer-experience": "node scripts/proof-developer-experience.mjs",
     "release:verify:sdk": "node scripts/release-verify-sdk.mjs",
     "check": "pnpm run typecheck && pnpm run lint && pnpm run test && node packages/framework/dist/cli/main.js eval ci && node packages/framework/dist/cli/main.js eval adapters"
   },

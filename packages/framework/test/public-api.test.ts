@@ -14,6 +14,7 @@ const sourceFiles = (dir: string): string[] => (existsSync(dir) ? readdirSync(di
 /** Code only: comments may name things the code must never import or call. */
 const code = (file: string) => readFileSync(file, "utf8").replace(/^\s*\/\/.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, "");
 const frameworkSources = sourceFiles(srcRoot);
+const rootSources = frameworkSources.filter((file) => !file.includes(join("src", "cli")) && !file.includes(join("src", "project")));
 const indexSource = code(join(srcRoot, "index.ts"));
 
 /**
@@ -125,7 +126,7 @@ describe("dependency boundaries", () => {
       for (const [, specifier] of code(file).matchAll(/(?:import|export)\s[^;]*?from\s+["']([^"']+)["']/g)) expect(specifier, relative(packageRoot, file)).not.toMatch(/@modelcontextprotocol|@langchain|langgraph|^ai$|^ai\/|@ai-sdk|openai|anthropic|express|fastify/i);
     }
     const manifest = JSON.parse(readFileSync(join(packageRoot, "package.json"), "utf8")) as { dependencies: Record<string, string> };
-    expect(Object.keys(manifest.dependencies).filter((name) => !name.startsWith("@aao/"))).toEqual([]);
+    expect(Object.keys(manifest.dependencies).filter((name) => !name.startsWith("@aao/"))).toEqual(["zod"]);
   });
 
   it("the public root's import graph reaches only the Core packages it composes — never the CLI, Evaluation, MCP, or model packages", () => {
@@ -148,12 +149,12 @@ describe("dependency boundaries", () => {
   });
 
   it("no dynamic loading, plugin loading, environment discovery, or schema library of its own", () => {
-    for (const file of frameworkSources) {
+    for (const file of rootSources) {
       const source = code(file);
       const name = relative(packageRoot, file);
       expect(source, name).not.toMatch(/\bimport\s*\(|\brequire\s*\(|createRequire|process\.env|\bplugins?\b|from\s+["']zod["']/);
     }
-    const nonCli = frameworkSources.filter((file) => !file.includes(join("src", "cli")));
+    const nonCli = rootSources;
     for (const file of nonCli) expect(code(file), relative(packageRoot, file)).not.toMatch(/node:fs|readFileSync|readdirSync|process\.cwd/);
   });
 });
@@ -168,8 +169,9 @@ describe("internal API integrity: the façade calls Core, it does not copy it", 
   });
 
   it("re-implements none of them: no schema, compiler, allow/deny decision, approval state, Run lifecycle, or retry logic", () => {
-    expect(all).not.toMatch(/\bz\.object|WorkflowSchema\s*=|function\s+(authorize|compile|executeWorkflow|continueWaitingWorkflow|transition\w+|fingerprintApprovalSubject|retry\w*)\b/);
-    expect(all).not.toMatch(/WAITING_FOR_APPROVAL|status\s*=\s*["'](approved|rejected|COMPLETED|FAILED)/);
+    const rootCode = rootSources.map(code).join("\n");
+    expect(rootCode).not.toMatch(/\bz\.object|WorkflowSchema\s*=|function\s+(authorize|compile|executeWorkflow|continueWaitingWorkflow|transition\w+|fingerprintApprovalSubject|retry\w*)\b/);
+    expect(rootCode).not.toMatch(/WAITING_FOR_APPROVAL|status\s*=\s*["'](approved|rejected|COMPLETED|FAILED)/);
     // The application host never fabricates an Authorization Context. Only the conformance host (src/conformance, a separate
     // subpath unreachable from the root and from createAAO) states a scenario's test principal and grants, exactly as a trusted host does.
     const host = frameworkSources.filter((file) => !file.includes(join("src", "conformance"))).map(code).join("\n");

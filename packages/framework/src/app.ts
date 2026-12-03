@@ -1,8 +1,7 @@
-import { createHash } from "node:crypto";
 import { createAgentNodeExecutor } from "@aao/agent-runtime";
 import { createApprovalEngine, createApprovalNodeExecutor, continueApprovedWorkflow } from "@aao/approval";
 import { authorizationContextFromAuthority, type AuthorizationContext } from "@aao/authorization";
-import { canonicalJsonStringify, type ApprovalRecord, type AuditPort, type GovernanceConfiguration, type JsonValue, type ModelPolicySpec, type NodeKind, type Principal, type ReliabilityPolicy, type RunState, type Workflow } from "@aao/contracts";
+import { type ApprovalRecord, type AuditPort, type GovernanceConfiguration, type ModelPolicySpec, type NodeKind, type Principal, type ReliabilityPolicy, type RunState, type Workflow } from "@aao/contracts";
 import { createGovernanceRegistry, resolveAuthority, type GovernanceRegistry } from "@aao/governance";
 import { createModelNodeExecutor, type ModelAdapterDefinition } from "@aao/model-runtime";
 import { createDeterministicNodeExecutor, createNodeRegistry, createSystemClock, executeWorkflow, finalOutputExecutor, type DeterministicExecutor, type NodeExecutor, type RuntimeClock, type RuntimeExecutionState, type RuntimeTracePort, type WorkflowExecutionResult } from "@aao/runtime";
@@ -13,6 +12,7 @@ import { AAOFrameworkError } from "./errors.js";
 import { deepFreeze, registrationFailure } from "./internal.js";
 import { composeModels, type AgentDefinition, type ModelBindingDefinition } from "./models.js";
 import { AAO_FRAMEWORK_API_VERSION } from "./version.js";
+import { fingerprintCompiledPlan } from "./plan-fingerprint.js";
 
 /**
  * The trusted host's identity boundary. AAO asks the host — and only the
@@ -116,10 +116,6 @@ export interface AAOApp {
  */
 const SUPPORTED_NODE_KINDS: readonly NodeKind[] = ["tool", "approval", "model", "agent", "deterministic", "final_output"];
 
-function sha256(value: unknown): string {
-  return createHash("sha256").update(canonicalJsonStringify(value as JsonValue), "utf8").digest("hex");
-}
-
 /**
  * Host-attested Authorization Context for one Tool Node execution, through
  * the canonical path only: host principal → `resolveAuthority` (Governance)
@@ -214,7 +210,7 @@ export function createAAO(options: AAOOptions): AAOApp {
     // Snapshotted now (JSON copy), so later caller mutation cannot change a prepared Workflow's policy.
     const policies = prepareOptions?.reliability?.policiesByNodeId;
     const options = policies === undefined ? runtimeOptions : Object.freeze({ ...runtimeOptions, reliability: { policiesByNodeId: JSON.parse(JSON.stringify(policies)) as Record<string, ReliabilityPolicy> } });
-    const planFingerprint = sha256(plan);
+    const planFingerprint = fingerprintCompiledPlan(plan);
     return Object.freeze({
       workflow,
       planFingerprint,

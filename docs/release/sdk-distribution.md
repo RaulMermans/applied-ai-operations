@@ -1,5 +1,7 @@
 # SDK distribution contract
 
+Sprint 32 candidate artifacts use a new synchronized identity, `0.1.0-alpha.2`, and add the `@aao/framework/project` subpath plus installed CLI project commands. The Sprint 31 `0.1.0-alpha.1` qualification below remains historical. The Node 22 contract and dependency review are recorded in [ADR-038](../decisions/ADR-038-project-host-and-execution-cli.md) and [security review](sprint-32-security.md). The new candidate remains unqualified until the committed release verifier and independent consumers pass.
+
 Sprint 31 release candidate version: `0.1.0-alpha.1`. The only supported application API is `@aao/framework` (root and `/conformance`). The `aao` binary is in that package. Dependencies below are shipped because Node must resolve them; their root exports are implementation interfaces, not independently promised SDK APIs.
 
 The repository manifests stay `private: true` at `0.0.0` with `workspace:*` for source development. `scripts/sdk-package.mjs` stages compiled output, rewrites internal dependencies to the synchronized prerelease version, removes `private`, rewrites declaration exports from `src` to `dist`, and packs from isolated temporary directories. It never changes source manifests during packaging. The release manifest binds SHA-256 hashes to one Git commit. No public registry operation occurs.

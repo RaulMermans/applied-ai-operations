@@ -1,12 +1,24 @@
 # The `aao` CLI
 
+## Project commands (Sprint 32 candidate)
+
+The installed `@aao/framework` binary supports `aao init <project-name>`, `aao doctor [--format json]`, `aao workflow list [--format json]`, and `aao run <id> --input <project-relative-json> --host <compiled-entry> --trust-host [--version <semver>] [--format json]`. `--project <dir>` selects a project directory for doctor, list, and run. `init` stages a deterministic TypeScript starter and publishes it with one directory rename. It does not install dependencies, execute code, or contact a registry.
+
+`doctor` and `workflow list` read the versioned project manifest and compile registered Workflow data without importing a host. `--host ... --trust-host` explicitly executes the selected local `.js` host and verifies exact Workflow registrations. This code has the local process's authority and is not sandboxed. The host must provide a `createAAO()` app; principal resolution, Tool handlers, Governance, and model adapters stay in trusted code. Static inspection may say `NOT_VERIFIED`; a host registration check still cannot prove Tool authorization before a real Run.
+
+`run` accepts a JSON object smaller than 1 MiB from within the project, uses the registered Workflow and selected host, and returns the canonical Runtime outcome. Its JSON mode writes only structured output to stdout. Exit codes: `0` completed, `2` project/input/selection validation failure, `3` approval waiting, `4` authorization denial, `5` runtime failure. Existing CLI commands retain their `0`/`1` behavior. Approval waiting is process local; cross-process continuation requires Sprint 33.
+
 `aao` is the single, canonical command line for AAO. It is TypeScript in `packages/framework/src/cli/`, compiled to `packages/framework/dist/cli/main.js`, which is the `@aao/framework` package `bin`. There is one implementation; the repository's `pnpm eval:*` scripts are aliases to it. See [ADR-024](../decisions/ADR-024-public-framework-surface.md).
 
 ## Command tree
 
 ```text
 aao
+├── init <project-name>
+├── doctor [--project <dir>] [--format text|json] [--host <entry> --trust-host]
+├── run <workflow-id> --input <json> --host <entry> --trust-host [--version <semver>] [--format text|json]
 ├── workflow
+│   ├── list [--project <dir>] [--format text|json] [--host <entry> --trust-host]
 │   ├── validate <file> [--format text|json]
 │   └── compile  <file> [--format json]
 ├── eval
@@ -19,7 +31,7 @@ aao
 └── --help
 ```
 
-`aao --help` lists exactly these commands. There is no `aao run`, `aao init`, plugin flag, or project config. Every option is declared per command; an unknown option or surplus argument is an error.
+`aao --help` lists the complete command tree, including the `inspect` commands. Every option is declared per command; an unknown or duplicate option or surplus argument is an error.
 
 ## Installation and local use
 
@@ -38,7 +50,7 @@ node packages/framework/dist/cli/main.js --help
 
 Both commands run the canonical Workflow DSL pipeline, `compileWorkflowSource`: parse, then `WorkflowSchema`, then semantic validation, then compile. The CLI has no parser of its own.
 
-- **Files are inert data.** A Workflow file is validated and compiled, never executed. It carries no trusted Tool code, so the CLI resolves no Tools.
+- **Files are inert data.** Validation and compilation never execute a Workflow file. Project execution requires the explicit trusted host boundary described above.
 - **Accepted files.** Files must be `.yaml`, `.yml`, or `.json`, at most 1 MiB.
 
 ```text
@@ -92,9 +104,9 @@ Running with no arguments prints the usage to stderr and exits 1.
 
 ## Not provided
 
-- **No generic Workflow execution CLI** (`aao run <file>`). Running a Workflow needs trusted Tool handlers and a host identity boundary. Those are code, so execution goes through the library API ([quickstart](quickstart.md)). The CLI does no dynamic loading to make a file runner possible.
+- **No arbitrary Workflow file runner** (`aao run <file>`). Execution selects a registered Workflow and an explicitly trusted host.
 - **No arbitrary adapter loading** (`aao adapters verify ./module.js`). A third-party adapter is verified through the library API (`@aao/framework/conformance`), which the developer imports explicitly.
-- **No other commands.** There is no project scaffolding (`aao init`, `create-aao`), plugin loading, environment discovery, publishing, or deployment.
+- **No publication or deployment.** There is no plugin loading, implicit credential discovery, publishing, or deployment.
 
 ## `aao inspect` (Sprint 27, ADR-032)
 

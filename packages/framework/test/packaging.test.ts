@@ -8,7 +8,7 @@ const manifest = JSON.parse(readFileSync(join(packageRoot, "package.json"), "utf
 
 describe("@aao/framework package manifest (packaged as if publishable; not published)", () => {
   it("exposes exactly the root and the explicit conformance subpath, typed from compiled declarations — never repository src/", () => {
-    expect(manifest.exports).toEqual({ ".": { types: "./dist/index.d.ts", default: "./dist/index.js" }, "./conformance": { types: "./dist/conformance/index.d.ts", default: "./dist/conformance/index.js" }, "./package.json": "./package.json" });
+    expect(manifest.exports).toEqual({ ".": { types: "./dist/index.d.ts", default: "./dist/index.js" }, "./conformance": { types: "./dist/conformance/index.d.ts", default: "./dist/conformance/index.js" }, "./project": { types: "./dist/project/index.d.ts", default: "./dist/project/index.js" }, "./package.json": "./package.json" });
     expect(manifest.types).toBe("./dist/index.d.ts");
     expect(manifest.main).toBe("./dist/index.js");
     expect(JSON.stringify(manifest)).not.toMatch(/\.\/src\//);
@@ -25,7 +25,7 @@ describe("@aao/framework package manifest (packaged as if publishable; not publi
 
   it("stays private (no accidental publication) and pins the repository's Node range", () => {
     expect(manifest.private).toBe(true);
-    expect(manifest.engines).toEqual({ node: ">=20.20.0 <21.0.0" });
-    expect(Object.keys(manifest.dependencies as object).every((name) => name.startsWith("@aao/"))).toBe(true);
+    expect(manifest.engines).toEqual({ node: ">=22.23.4 <23.0.0" });
+    expect(Object.keys(manifest.dependencies as object).filter((name) => !name.startsWith("@aao/"))).toEqual(["zod"]);
   });
 });

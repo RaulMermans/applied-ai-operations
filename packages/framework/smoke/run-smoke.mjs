@@ -49,7 +49,7 @@ assert(unsupported.result.failure === 'RUNTIME_PREFLIGHT_FAILED' && JSON.stringi
 // --- 3. Compiled CLI. ---
 const aao = (args, cwd = repositoryRoot) => spawnSync(process.execPath, [cliMain, ...args], { cwd, encoding: 'utf8' });
 const help = aao(['--help']);
-assert(help.status === 0 && help.stdout.includes('aao workflow validate <file>') && !/aao (run|init)\b/.test(help.stdout), 'aao --help is wrong');
+assert(help.status === 0 && help.stdout.includes('aao workflow validate <file>') && help.stdout.includes('aao init <project-name>') && help.stdout.includes('aao run <workflow-id>'), 'aao --help is wrong');
 const valid = aao(['workflow', 'validate', 'valid.yaml'], fixtures);
 assert(valid.status === 0 && valid.stdout === 'VALID cli.approved-update@1.0.0\n', `workflow validate failed: ${valid.stdout}${valid.stderr}`);
 const invalid = aao(['workflow', 'validate', 'invalid-graph.yaml'], fixtures);
@@ -64,8 +64,8 @@ const adapters = aao(['eval', 'adapters']);
 assert(adapters.status === 0 && adapters.stdout.trimEnd().endsWith('PASS'), `eval adapters failed: ${adapters.stdout}${adapters.stderr}`);
 const proposal = aao(['eval', 'baseline', 'propose', '--id', 'runtime-foundation', '--version', '1.0.0']);
 assert(proposal.status === 0 && JSON.parse(proposal.stdout).kind === 'aao.eval-baseline-proposal', 'baseline proposal failed');
-const unknown = aao(['run', 'workflow.yaml']);
-assert(unknown.status === 1 && unknown.stderr.startsWith('ERROR AAO_CLI_UNKNOWN_COMMAND'), 'aao run must not exist');
+const untrusted = aao(['run', 'workflow.yaml']);
+assert(untrusted.status === 2 && untrusted.stderr.startsWith('ERROR PROJECT_INPUT_REQUIRED'), 'aao run must require a project input and trusted host');
 
 // --- 4. Pack (never publish) and inspect. ---
 const packDir = mkdtempSync(join(tmpdir(), 'aao-pack-'));
@@ -78,7 +78,7 @@ try {
   assert(unexpected.length === 0, `unexpected packed files: ${unexpected.join(', ')}`);
   for (const required of ['package/package.json', 'package/README.md', 'package/LICENSE', 'package/dist/index.js', 'package/dist/index.d.ts', 'package/dist/cli/main.js']) assert(entries.includes(required), `missing packed file ${required}`);
   assert(!entries.some((entry) => /test|fixture|\.map$|\.env|\.log$|src\//.test(entry)), 'pack leaked tests, fixtures, maps, env, logs, or sources');
-  process.stdout.write(`${JSON.stringify({ publicExports: expected.length, consumer: { approved: approved.completed.status, toolCalls: approved.draftCalls, rejected: rejected.result.failure, denied: denied.result.executorFailure, unsupported: 'TOOL_PERMISSION_UNSUPPORTED' }, cli: { help: 0, validate: 0, invalid: 1, compile: 0, evalCi: 0, evalAdapters: 0, baselinePropose: 0, run: 1 }, pack: { files: entries.length } })}\n`);
+  process.stdout.write(`${JSON.stringify({ publicExports: expected.length, consumer: { approved: approved.completed.status, toolCalls: approved.draftCalls, rejected: rejected.result.failure, denied: denied.result.executorFailure, unsupported: 'TOOL_PERMISSION_UNSUPPORTED' }, cli: { help: 0, validate: 0, invalid: 1, compile: 0, evalCi: 0, evalAdapters: 0, baselinePropose: 0, untrustedRun: 2 }, pack: { files: entries.length } })}\n`);
 } finally {
   rmSync(packDir, { recursive: true, force: true });
 }

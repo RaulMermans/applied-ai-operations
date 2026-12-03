@@ -8,7 +8,7 @@ import ts from "typescript";
 import { inspectTarball, PACK_SCAN_LIMITATION } from "./pack-inventory.mjs";
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-export const SDK_VERSION = "0.1.0-alpha.1";
+export const SDK_VERSION = "0.1.0-alpha.2";
 export const SDK_PACKAGES = ["@aao/framework"];
 export const EXTRA_ASSETS = { "@aao/mcp-connector": ["conformance/server.mjs"] };
 const LOCAL_SPEC = /^(?:workspace:|link:|file:|\/)/;
@@ -196,7 +196,7 @@ export function buildSdkArtifacts(options = {}) {
       }
       const release = {
         name, version: SDK_VERSION, description: source.description ?? `AAO internal dependency ${name}`,
-        license: "MIT", type: "module", engines: source.engines ?? { node: ">=20.20.0 <21.0.0" },
+        license: "MIT", type: "module", engines: source.engines ?? { node: ">=22.23.4 <23.0.0" },
         main: "./dist/index.js", types: "./dist/index.d.ts",
         files: ["dist/**/*.js", "dist/**/*.d.ts", "README.md", "LICENSE", ...(EXTRA_ASSETS[name] ?? [])],
         dependencies: releaseDependencies(source.dependencies, selected),
