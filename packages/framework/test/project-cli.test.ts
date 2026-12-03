@@ -91,6 +91,7 @@ describe("project contract and inert inspection", () => {
     const { project } = await starter(); installed(project); host(project);
     const result = JSON.parse((await cli(project, "doctor", "--format", "json")).stdout);
     expect(result.status).toBe("NOT_VERIFIED");
+    expect(result.diagnostics.some((item: { status: string }) => item.status === "READY")).toBe(true);
     expect(result.workflows[0].planFingerprint).toMatch(/^[a-f0-9]{64}$/);
   });
   it("discovers workflows even before a trusted host is compiled", async () => {

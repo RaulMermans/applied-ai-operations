@@ -14,7 +14,7 @@ Value exports (API version `AAO_FRAMEWORK_API_VERSION = 1`):
 
 Subpath `@aao/framework/conformance`: adapter conformance verification.
 
-CLI (`aao`): `workflow validate|compile`, `eval ci|adapters|baseline propose`, `adapters matrix`, `inspect …`. There is no `aao run`.
+CLI (`aao`): `init`, `doctor`, `workflow list|validate|compile`, `run` with an explicitly selected trusted host, `eval ci|adapters|baseline propose`, `adapters matrix`, and `inspect …`. A bare Workflow file remains inert and cannot be run as code.
 
 **Host responsibilities:** `principalForRun` (or a company-host `trustedIdentity`), Tool handlers, optional model adapters/bindings/policies/agents/deterministic executors, optional Trace/Audit ports.
 

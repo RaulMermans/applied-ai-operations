@@ -71,6 +71,7 @@ export function inspectProject(root: string, installedFrameworkVersion: string):
     diagnostics.push(failure("PROJECT_MANIFEST_UNAVAILABLE", "aao.project.json", "Project manifest is unavailable or unreadable.", "Run aao init <name> or select a valid project directory."));
     return { status: "BLOCKED", diagnostics, workflows: [] };
   }
+  diagnostics.push({ code: "PROJECT_MANIFEST_READY", component: "aao.project.json", status: "READY", severity: "info", explanation: "Project manifest matches schema version 1.", remediation: "No action required." });
   if (manifest.framework.version !== installedFrameworkVersion) diagnostics.push(failure("PROJECT_FRAMEWORK_INCOMPATIBLE", "package.json", "Installed Framework version differs from the exact project pin.", `Install @aao/framework@${manifest.framework.version}.`));
   try {
     const base = realpathSync(root);
