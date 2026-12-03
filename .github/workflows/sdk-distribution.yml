@@ -1,0 +1,34 @@
+name: SDK distribution qualification
+
+on:
+  push:
+    branches: [sprint-31-sdk-distribution]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  qualify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.26.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20.20.2
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm release:verify:sdk
+      - name: Preserve qualification evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sdk-qualification
+          path: |
+            docs/release/out/sdk-verify.json
+            docs/release/out/sdk/manifest.json
+          if-no-files-found: warn

@@ -2,7 +2,7 @@
 
 `@aao/framework` is the single import for building a governed workflow. You define who may do what, the Tools that exist, and the Workflow. You then create an app and run the Workflow. AAO Core enforces Governance, Authorization, Approval, and Tool safety on every Run.
 
-> Local monorepo package (`packages/framework`); not published to npm yet. Run `pnpm install` and `pnpm build` in the repository first.
+> Public npm publication has not occurred. For source setup and qualified local tarballs, use the [installation guide](../release/sdk-installation.md). The two [independent consumer examples](../../examples/sdk-consumer/) execute from packed artifacts in the SDK qualification harness.
 
 ## 1. A governed Tool workflow
 

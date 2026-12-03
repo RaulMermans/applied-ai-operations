@@ -2,6 +2,8 @@
 
 Supported consumer entry points. Adding or removing a root export is a deliberate, snapshot-tested change.
 
+The Sprint 31 release candidate preserves this root value-export list. The package qualification compiles the documented API from the **packed** `@aao/framework` declarations in an independent npm consumer. Only the framework root and `/conformance` are supported SDK imports; transitive packages are shipped for runtime resolution, not promoted to public façade contracts. See [SDK distribution](../release/sdk-distribution.md).
+
 ## `@aao/framework`
 
 Value exports (API version `AAO_FRAMEWORK_API_VERSION = 1`):

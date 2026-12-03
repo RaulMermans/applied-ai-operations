@@ -2,6 +2,8 @@
 
 Local V1 is a **source-distributable release candidate**. This document is the inventory of what is implemented, what is verified, and what must not be claimed.
 
+This is the historical **Local V1 source** boundary. Sprint 31 separately stages a [local SDK release candidate](sdk-distribution.md) with rewritten package dependencies and an independent npm consumer. Neither phase publishes to npm.
+
 ## Distribution
 
 - The repository is the supported distribution. Packages remain `private: true` at version `0.0.0` with `workspace:*` internal dependencies.

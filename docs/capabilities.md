@@ -1,5 +1,7 @@
 # Capabilities and status
 
+Sprint 31 adds a local [SDK release candidate](release/sdk-distribution.md) and [independent npm consumer proof](release/sdk-installation.md) for the Framework package closure. This changes installation, not execution authority. The examples use simulated providers; public npm availability and namespace rights remain unverified.
+
 The detailed capability inventory that used to live in the root README. The [README](../README.md) is the summary; this page lists what each package does today and what it deliberately does not do.
 
 ## Current status

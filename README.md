@@ -2,6 +2,8 @@
 
 # Applied AI Operations
 
+**SDK release candidate:** Sprint 31 packages `@aao/framework` and its 16 required dependencies as local tarballs. The [installation guide](docs/release/sdk-installation.md), [distribution contract](docs/release/sdk-distribution.md), and [independent examples](examples/sdk-consumer/) describe the verified path. Public npm publication has not occurred.
+
 **Governed AI workflows that a model can't talk its way out of.**
 
 AAO is a TypeScript runtime and control layer for **governed business workflows**. It is for teams that need models inside an operation without giving those models authority. Workflows own structure and side-effect gates; agents are optional and bounded; Tools run only after Authorization; humans approve exact proposals.

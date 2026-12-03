@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "sdk.account-lookup",
+  "version": "1.0.0",
+  "name": "Account lookup",
+  "entryNodeId": "lookup",
+  "nodes": [
+    { "id": "lookup", "kind": "tool", "config": { "toolRef": { "id": "accounts.lookup", "version": "1.0.0" }, "inputStateKey": "request", "resultStateKey": "account" } },
+    { "id": "done", "kind": "final_output", "config": {} }
+  ],
+  "edges": [{ "sourceNodeId": "lookup", "targetNodeId": "done" }]
+}

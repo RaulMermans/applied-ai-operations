@@ -44,6 +44,8 @@ Base `createAAO()` is **not** an authentication provider. The Sprint 29 company-
 
 Local V1 is **source-distributable**, not published to npm.
 
+Sprint 31 adds a separately qualified **local SDK release candidate**. See [SDK installation](../release/sdk-installation.md) for its tarball and independent npm consumer path. This source checkout remains the Local V1 path; public npm installation is still future work.
+
 ```sh
 git clone https://github.com/RaulMermans/applied-ai-operations.git
 cd applied-ai-operations

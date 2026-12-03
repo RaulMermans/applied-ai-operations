@@ -71,7 +71,7 @@ function isUnsafePath(name) {
   return parts.some((part) => part === ".." || part === "." || part === "");
 }
 
-function inspectPackedPackageJson(text) {
+function inspectPackedPackageJson(text, options = {}) {
   let parsed;
   try {
     parsed = JSON.parse(text);
@@ -81,12 +81,15 @@ function inspectPackedPackageJson(text) {
   const missingMetadata = [];
   if (typeof parsed.name !== "string" || parsed.name.length === 0) missingMetadata.push(finding("missing-package-name"));
   if (typeof parsed.version !== "string" || parsed.version.length === 0) missingMetadata.push(finding("missing-package-version"));
-  if (parsed.private !== true) missingMetadata.push(finding("package-not-private"));
+  if (options.publishable ? parsed.private === true : parsed.private !== true) {
+    missingMetadata.push(finding(options.publishable ? "package-still-private" : "package-not-private"));
+  }
   return { missingMetadata, private: parsed.private === true, name: parsed.name ?? null, version: parsed.version ?? null };
 }
 
 export function inspectTarball(tarballPath, options = {}) {
   const limits = { ...PACK_LIMITS, ...options.limits };
+  const extraAllowed = new Set(options.extraAllowed ?? []);
   const findings = [];
   let listing;
   try {
@@ -150,16 +153,16 @@ export function inspectTarball(tarballPath, options = {}) {
       continue;
     }
     if (parsed.kind === "directory") {
-      if (!ALLOWED_DIRECTORY.test(parsed.name)) unexpected.push(parsed.name);
+      if (!ALLOWED_DIRECTORY.test(parsed.name) && ![...extraAllowed].some((name) => name.startsWith(parsed.name))) unexpected.push(parsed.name);
       continue;
     }
     if (FORBIDDEN.test(parsed.name)) forbidden.push(parsed.name);
-    if (!STRICT_ALLOW.test(parsed.name)) unexpected.push(parsed.name);
+    if (!STRICT_ALLOW.test(parsed.name) && !extraAllowed.has(parsed.name)) unexpected.push(parsed.name);
     if (parsed.size > limits.maxEntryBytes) {
       oversized.push(finding("oversized-archive-entry", parsed.name));
       continue;
     }
-    if (parsed.kind === "file" && (STRICT_ALLOW.test(parsed.name) || parsed.name === "package/package.json")) {
+    if (parsed.kind === "file" && (STRICT_ALLOW.test(parsed.name) || extraAllowed.has(parsed.name))) {
       if (scanBytes + parsed.size > limits.maxScanBytes) {
         oversized.push(finding("oversized-archive-scan", parsed.name));
         continue;
@@ -186,7 +189,7 @@ export function inspectTarball(tarballPath, options = {}) {
 
   const missingRequired = REQUIRED_PACKED_FILES.filter((entry) => !files.includes(entry));
   const metadata = packedManifestText
-    ? inspectPackedPackageJson(packedManifestText)
+    ? inspectPackedPackageJson(packedManifestText, options)
     : { missingMetadata: [finding("missing-package-json")], private: null, name: null, version: null };
 
   const all = [

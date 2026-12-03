@@ -126,6 +126,24 @@ Direction for the next portability-related sprints (documentation only; nothing 
 
 The framework surface (Sprint 19) already uses that governance boundary unchanged; the generic Toolbox, Integration Fabric, capability packs, and Control Center will use the same governance boundary and the same portable verification invariant (evaluation policies attach to AAO contracts and execution semantics, not to individual model, Tool, or orchestration frameworks). This roadmap adds no implementation or deployment commitment for those future layers.
 
+## Post-V1 adoption roadmap
+
+Local V1 is complete at its qualified source-distribution boundary. The following sequence is directional and each sprint remains subject to evidence, dependencies, and its own acceptance gate.
+
+| Sprint | Objective |
+| --- | --- |
+| 31 | SDK Distribution & Developer Adoption |
+| 32 | Project Scaffolding, Configuration & Execution CLI |
+| 33 | Durable Framework API & Persistent Approvals |
+| 34 | Governed External Side-Effect Execution |
+| 35 | Live Integration & Business Workflow Proof |
+| 36 | AAO Studio Foundation & Authenticated Operator API |
+| 37 | Studio Workflow Explorer, Run Inspector & Approval Inbox |
+| 38 | Studio Integration Hub, Capability Library & Evaluation Lab |
+| 39 | Independent Adoption, Release Qualification & Product Completion |
+
+**AAO Studio boundary.** Studio is an optional visual control center for developers and operators, connected to authoritative runtime state. Workflow diagrams derive from compiled plans; timelines from canonical traces; approvals go through backend authorization; integration readiness comes from verified registrations; evaluation views show actual evidence. Studio owns no execution or authorization logic and invents no operational metrics. Sprint 31 does not implement Studio or add frontend infrastructure.
+
 ## Stable milestones
 
 | Milestone | Meaning | Status |
