@@ -1,5 +1,7 @@
 # Local V1 capability inventory
 
+This inventory describes the source-distributed Local V1 baseline. The separate [Sprint 31 SDK distribution](sdk-distribution.md) packages the same governed runtime for independent local consumption; publication and live providers remain unverified.
+
 Classifications:
 
 - `IMPLEMENTED_AND_VERIFIED` — code exists and a test, proof, or smoke exercises it.

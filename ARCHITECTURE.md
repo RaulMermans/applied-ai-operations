@@ -1,5 +1,9 @@
 # AAO architecture
 
+## SDK distribution boundary
+
+Sprint 31 stages the existing Framework and its transitive package closure as synchronized prerelease artifacts. This is a packaging boundary, not a new execution path: `@aao/framework` still composes the canonical Runtime, Tool Runtime, Authorization, Governance, Approval, and Workflow compiler. Internal packages remain separate. Source manifests stay private; staged manifests become installable. See [ADR-036](docs/decisions/ADR-036-sdk-distribution.md) and [SDK distribution](docs/release/sdk-distribution.md).
+
 Applied AI Operations (AAO) is a reusable runtime and control layer for governed AI-powered operational workflows. AAO is a layer, not an operating system or a generic application product.
 
 The workflow is AAO's primary execution unit. Agents are optional, bounded components that perform open-ended reasoning only where a workflow needs them. Deterministic infrastructure controls the lifecycle and every external action.
