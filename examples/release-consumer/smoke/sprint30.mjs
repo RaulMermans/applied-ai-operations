@@ -22,9 +22,9 @@ const repositoryRoot = join(exampleRoot, "..", "..");
 
 process.stdout.write("Fresh Supported Installation → checking Node/pnpm engines\n");
 const engines = JSON.parse(readFileSync(join(repositoryRoot, "package.json"), "utf8")).engines.node;
-assert(engines === ">=20.20.0 <21.0.0", `unexpected engines.node: ${engines}`);
+assert(engines === ">=22.23.4 <23.0.0", `unexpected engines.node: ${engines}`);
 const nodeMajor = Number(process.versions.node.split(".")[0]);
-assert(nodeMajor === 20, `Local V1 requires Node 20, got ${process.version}`);
+assert(nodeMajor === 22, `Sprint 32 candidate requires Node 22, got ${process.version}`);
 process.stdout.write("ok  Fresh Supported Installation → Success\n");
 
 process.stdout.write("Public Framework Import → Success\n");
