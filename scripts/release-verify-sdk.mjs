@@ -11,6 +11,10 @@ export const DECISIONS = Object.freeze({
   NOT_VERIFIED: "AAO_SDK_RELEASE_CANDIDATE_NOT_VERIFIED",
 });
 const SHA = /^[0-9a-f]{40}$/;
+const REQUIRED_STEPS = [
+  "git.preflight", "environment.pnpm", "environment.npm", "local-v1.release", "local-v1.report",
+  "sdk.package", "sdk.manifest", "sdk.consumer.npm", "sdk.consumer.pnpm", "sdk.docs", "git.postflight",
+];
 const outPath = (root) => join(root, "docs/release/out/sdk-verify.json");
 const trim = (value) => String(value ?? "").trim().split("\n").slice(-12).join("\n").slice(-3000);
 
@@ -29,11 +33,20 @@ export function gitSource(root = ROOT) {
   };
 }
 
-export function assertCurrentSdkReport(report, root = ROOT) {
-  const source = gitSource(root);
+export function assertReportIdentity(report, source) {
   if (report?.suite !== REPORT_SUITE || report?.schemaVersion !== 1 || report?.decision !== DECISIONS.READY ||
       report.sourceCommit !== source.sourceCommit || !source.worktreeClean || report.worktreeClean !== true ||
-      !Array.isArray(report.steps) || report.steps.some((step) => !step.passed)) throw new Error("Stale or invalid SDK qualification report");
+      !Array.isArray(report.steps) || report.steps.length !== REQUIRED_STEPS.length ||
+      report.steps.some((step) => !step.passed) ||
+      REQUIRED_STEPS.some((id) => report.steps.filter((step) => step.id === id).length !== 1)) {
+    throw new Error("Stale or invalid SDK qualification report");
+  }
+  return report;
+}
+
+export function assertCurrentSdkReport(report, root = ROOT) {
+  const source = gitSource(root);
+  assertReportIdentity(report, source);
   const directory = join(root, "docs/release/out/sdk");
   const manifest = JSON.parse(readFileSync(join(directory, "manifest.json"), "utf8"));
   assertSdkManifest(manifest, new Set(distributionGraph(root).order));

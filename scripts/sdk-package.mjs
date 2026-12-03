@@ -69,7 +69,7 @@ export function distributionGraph(root = ROOT) {
     Object.keys(all.get(name).manifest.dependencies ?? {}).filter((dep) => selected.has(dep)).map((dep) => [name, dep])) };
 }
 
-function releaseDependencies(dependencies = {}, selected) {
+export function releaseDependencies(dependencies = {}, selected) {
   const result = {};
   for (const [name, spec] of Object.entries(dependencies)) {
     if (typeof spec !== "string") throw new Error(`Invalid dependency spec: ${name}`);
@@ -80,7 +80,7 @@ function releaseDependencies(dependencies = {}, selected) {
   return result;
 }
 
-function releaseExports(source, stage) {
+export function releaseExports(source, stage) {
   const convert = (value) => {
     if (typeof value === "string") {
       const compiled = value.replace(/^\.\/src\//, "./dist/");
@@ -96,7 +96,7 @@ function releaseExports(source, stage) {
   return convert(exports);
 }
 
-function verifyImports(stage, manifest, selected) {
+export function verifyImports(stage, manifest, selected) {
   const runtimeFiles = [
     ...walk(join(stage, "dist")).filter((path) => path.endsWith(".js")),
     ...(EXTRA_ASSETS[manifest.name] ?? []).map((asset) => join(stage, asset)),
@@ -121,6 +121,15 @@ function verifyImports(stage, manifest, selected) {
       }
       if (name.startsWith("@aao/") && !selected.has(name)) throw new Error(`Unpacked internal import: ${name}`);
     }
+  }
+}
+
+export function assertPackageEntrypoints(stage, manifest) {
+  if (!existsSync(join(stage, manifest.main)) || !existsSync(join(stage, manifest.types))) {
+    throw new Error(`Missing main or declaration: ${manifest.name}`);
+  }
+  for (const path of Object.values(manifest.bin ?? {})) {
+    if (!existsSync(join(stage, path))) throw new Error(`Missing CLI executable: ${path}`);
   }
 }
 
@@ -198,8 +207,7 @@ export function buildSdkArtifacts(options = {}) {
       };
       writeJson(join(stage, "package.json"), release);
       release.exports = releaseExports(source, stage);
-      if (!existsSync(join(stage, release.main)) || !existsSync(join(stage, release.types))) throw new Error(`Missing main or declaration: ${name}`);
-      for (const path of Object.values(release.bin ?? {})) if (!existsSync(join(stage, path))) throw new Error(`Missing CLI executable: ${path}`);
+      assertPackageEntrypoints(stage, release);
       verifyImports(stage, release, selected);
       writeJson(join(stage, "package.json"), release);
       const packOutput = execFileSync("npm", ["pack", "--ignore-scripts", "--pack-destination", output, "--silent"], { cwd: stage, encoding: "utf8" }).trim();
