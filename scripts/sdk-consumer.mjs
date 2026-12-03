@@ -40,9 +40,16 @@ function installedClosure(packageManager, consumer, lock) {
       .map(([path, item]) => ({ name: path.slice(path.lastIndexOf("node_modules/") + 13), version: item.version })).sort((a, b) => a.name.localeCompare(b.name));
   }
   return readdirSync(join(consumer, "node_modules/.pnpm")).flatMap((entry) => {
-    const match = /^(.+)@([^_]+)(?:_|$)/.exec(entry);
-    return match ? [{ name: match[1].startsWith("@") ? match[1].replace("+", "/") : match[1], version: match[2] }] : [];
+    const parsed = parsePnpmClosureEntry(entry);
+    return parsed ? [parsed] : [];
   }).sort((a, b) => a.name.localeCompare(b.name) || a.version.localeCompare(b.version));
+}
+
+export function parsePnpmClosureEntry(entry) {
+  // pnpm appends peer resolutions after the package version, e.g.
+  // ai@6.0.220_zod@3.25.76. The greedy name match previously read zod as ai's version.
+  const match = /^(@[^+]+\+[^@]+|[^@]+)@([^_]+)(?:_|$)/.exec(entry);
+  return match ? { name: match[1].startsWith("@") ? match[1].replace("+", "/") : match[1], version: match[2] } : null;
 }
 
 function run(command, args, cwd, env) {

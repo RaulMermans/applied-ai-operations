@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { decideSecurity, SECURITY_VERDICTS } from "../../../scripts/sdk-security.mjs";
+import { parsePnpmClosureEntry } from "../../../scripts/sdk-consumer.mjs";
 
 const hex = (digit: string) => digit.repeat(64);
 const now = Date.parse("2026-12-03T12:00:00.000Z");
@@ -14,6 +15,10 @@ const report = () => ({ schemaVersion: 1, suite: "aao.sdk.security", sourceCommi
   version: sdk.version, manifestSha256: sdk.manifestSha256, exceptions: [], consumers: [consumer("npm"), consumer("pnpm")] });
 
 describe("SDK dependency-security policy", () => {
+  it("reports pnpm runtime packages before peer suffixes", () => {
+    expect(parsePnpmClosureEntry("ai@6.0.220_zod@3.25.76")).toEqual({ name: "ai", version: "6.0.220" });
+    expect(parsePnpmClosureEntry("@ai-sdk+provider-utils@4.0.36_zod@3.25.76")).toEqual({ name: "@ai-sdk/provider-utils", version: "4.0.36" });
+  });
   it("passes current, matching, empty npm and pnpm runtime audits", () =>
     expect(decideSecurity(report(), sdk, now)).toBe(SECURITY_VERDICTS.PASS));
 
