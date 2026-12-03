@@ -1,0 +1,152 @@
+import { createHash } from "node:crypto";
+import { spawn, execFileSync } from "node:child_process";
+import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { join, sep } from "node:path";
+import { ROOT, SDK_VERSION, assertSdkManifest, verifyArtifactHashes } from "./sdk-package.mjs";
+
+const shasum = (bytes) => createHash("sha1").update(bytes).digest("hex");
+const tail = (value) => value.split("\n").slice(-20).join("\n").slice(-4000);
+
+function run(command, args, cwd, env) {
+  return new Promise((resolveRun, reject) => {
+    const child = spawn(command, args, { cwd, env, stdio: ["ignore", "pipe", "pipe"] });
+    let stdout = "", stderr = "";
+    child.stdout.on("data", (chunk) => { stdout += chunk; });
+    child.stderr.on("data", (chunk) => { stderr += chunk; });
+    child.on("error", reject);
+    child.on("close", (code) => code === 0 ? resolveRun({ stdout, stderr }) :
+      reject(new Error(`${command} ${args.join(" ")} exited ${code}\n${tail(stdout + stderr)}`)));
+  });
+}
+
+function startRegistry(manifest, directory) {
+  const packages = new Map(manifest.artifacts.map((item) => {
+    const bytes = readFileSync(join(directory, item.file));
+    const packageJson = JSON.parse(execFileSync("tar", ["-xOf", join(directory, item.file), "package/package.json"], { encoding: "utf8" }));
+    return [item.name, { item, bytes, packageJson }];
+  }));
+  const server = createServer((request, response) => {
+    if (request.method !== "GET") { response.writeHead(405).end(); return; }
+    const pathname = decodeURIComponent((request.url ?? "/").split("?")[0]).slice(1);
+    if (pathname.startsWith("tarballs/")) {
+      const file = pathname.slice("tarballs/".length);
+      const record = [...packages.values()].find(({ item }) => item.file === file);
+      if (!record) { response.writeHead(404).end(); return; }
+      response.writeHead(200, { "content-type": "application/octet-stream", "content-length": record.bytes.length }).end(record.bytes);
+      return;
+    }
+    const record = packages.get(pathname);
+    if (!record) { response.writeHead(404).end(); return; }
+    const address = server.address();
+    const port = typeof address === "object" && address ? address.port : 0;
+    const metadata = {
+      _id: pathname, name: pathname, "dist-tags": { latest: SDK_VERSION },
+      versions: { [SDK_VERSION]: {
+        ...record.packageJson,
+        dist: { tarball: `http://127.0.0.1:${port}/tarballs/${record.item.file}`, shasum: shasum(record.bytes) },
+      } },
+    };
+    response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(metadata));
+  });
+  return new Promise((resolveServer, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => resolveServer(server));
+  });
+}
+
+export async function qualifyConsumer(options = {}) {
+  const packageManager = options.packageManager ?? "npm";
+  if (packageManager !== "npm" && packageManager !== "pnpm") throw new Error("Unsupported consumer package manager");
+  const root = options.root ?? ROOT;
+  const directory = options.artifacts ?? join(root, "docs/release/out/sdk");
+  const manifest = JSON.parse(readFileSync(join(directory, "manifest.json"), "utf8"));
+  assertSdkManifest(manifest, new Set(manifest.packageOrder));
+  verifyArtifactHashes(manifest, directory);
+  const consumer = mkdtempSync(join(tmpdir(), "aao-sdk-consumer-"));
+  let server;
+  const started = Date.now();
+  try {
+    server = await startRegistry(manifest, directory);
+    const address = server.address();
+    const registry = `http://127.0.0.1:${address.port}/`;
+    writeFileSync(join(consumer, ".npmrc"), `@aao:registry=${registry}\nregistry=https://registry.npmjs.org/\nengine-strict=true\nignore-scripts=true\nfund=false\naudit=false\n`);
+    writeFileSync(join(consumer, "package.json"), JSON.stringify({
+      name: "aao-sdk-consumer-qualification", private: true, type: "module", version: "1.0.0",
+      ...(packageManager === "pnpm" ? { packageManager: "pnpm@10.26.0" } : {}),
+    }));
+    for (const file of ["read-only.ts", "approved-draft.ts", "api-contract.ts", "workflow.json", "public-api.mjs"]) cpSync(join(root, "examples/sdk-consumer", file), join(consumer, file));
+    writeFileSync(join(consumer, "tsconfig.json"), JSON.stringify({
+      compilerOptions: { target: "ES2022", module: "NodeNext", moduleResolution: "NodeNext", strict: true, skipLibCheck: false, outDir: "dist" },
+      include: ["read-only.ts", "approved-draft.ts", "api-contract.ts"],
+    }));
+    const env = {
+      PATH: process.env.PATH, HOME: process.env.HOME, TMPDIR: process.env.TMPDIR ?? "/tmp",
+      NPM_CONFIG_USERCONFIG: join(consumer, ".npmrc"), NPM_CONFIG_CACHE: process.env.npm_config_cache ?? join(process.env.HOME, ".npm"),
+      CI: "true", NODE_PATH: "",
+    };
+    const steps = [];
+    const packageManagerVersion = (await run(packageManager, ["--version"], consumer, env)).stdout.trim();
+    const store = join(consumer, ".pnpm-store");
+    const installed = packageManager === "npm"
+      ? await run("npm", ["install", `@aao/framework@${SDK_VERSION}`, "--package-lock=true"], consumer, env)
+      : await run("pnpm", ["add", `@aao/framework@${SDK_VERSION}`, "--store-dir", store], consumer, env);
+    steps.push({ id: `${packageManager}.runtime-install`, passed: true, tail: tail(installed.stdout + installed.stderr) });
+    const frameworkPath = realpathSync(join(consumer, "node_modules/@aao/framework"));
+    if (!frameworkPath.startsWith(consumer + sep)) throw new Error("Consumer framework resolves outside isolated directory");
+    if (existsSync(join(consumer, "node_modules/typescript"))) throw new Error("Development TypeScript leaked into runtime installation");
+    const lock = readFileSync(join(consumer, packageManager === "npm" ? "package-lock.json" : "pnpm-lock.yaml"), "utf8");
+    if (!lock.includes(registry)) throw new Error("Consumer did not resolve AAO packages from loopback registry");
+    for (const item of manifest.artifacts) {
+      const packagePath = packageManager === "npm"
+        ? join(consumer, "node_modules", item.name)
+        : join(consumer, "node_modules/.pnpm",
+          readdirSync(join(consumer, "node_modules/.pnpm")).find((entry) => entry.startsWith(`${item.name.replace("/", "+")}@${SDK_VERSION}`)) ?? "__missing__",
+          "node_modules", item.name);
+      const resolved = realpathSync(packagePath);
+      if (!resolved.startsWith(consumer + sep)) throw new Error(`External package link: ${item.name}`);
+      const installedManifest = JSON.parse(readFileSync(join(resolved, "package.json"), "utf8"));
+      if (installedManifest.version !== SDK_VERSION) throw new Error(`Wrong installed version: ${item.name}`);
+    }
+    const compiler = packageManager === "npm"
+      ? await run("npm", ["install", "--save-dev", "typescript@5.8.3", "--package-lock=true"], consumer, env)
+      : await run("pnpm", ["add", "-D", "typescript@5.8.3", "--store-dir", store], consumer, env);
+    steps.push({ id: `${packageManager}.compiler-install`, passed: true, tail: tail(compiler.stdout + compiler.stderr) });
+    const publicApi = await run("node", ["public-api.mjs"], consumer, env);
+    if (!publicApi.stdout.includes("SDK_PUBLIC_API_OK")) throw new Error("Packed public API contract failed");
+    steps.push({ id: "consumer.public-api", passed: true, evidence: publicApi.stdout.trim() });
+    await run(join(consumer, "node_modules/.bin/tsc"), ["-p", "tsconfig.json"], consumer, env);
+    steps.push({ id: "consumer.typecheck", passed: true });
+    const readOnly = await run("node", ["dist/read-only.js"], consumer, env);
+    const approvedDraft = await run("node", ["dist/approved-draft.js"], consumer, env);
+    steps.push({ id: "consumer.governance", passed: true, evidence: [readOnly.stdout.trim(), approvedDraft.stdout.trim()] });
+    const cli = join(consumer, "node_modules/.bin/aao");
+    if (!existsSync(cli)) throw new Error("Missing installed AAO CLI");
+    const validation = await run(cli, ["workflow", "validate", "workflow.json"], consumer, env);
+    const compilation = await run(cli, ["workflow", "compile", "workflow.json"], consumer, env);
+    steps.push({ id: "consumer.cli", passed: true, evidence: { validate: tail(validation.stdout), compile: tail(compilation.stdout) } });
+    const adapters = await run(cli, ["eval", "adapters"], consumer, env);
+    if (!adapters.stdout.includes("\nPASS\n")) throw new Error("Installed adapter conformance did not pass");
+    steps.push({ id: "consumer.cli-adapters", passed: true, evidence: "PASS" });
+    return {
+      passed: true, packageManager, packageManagerVersion, registry, isolatedRoot: consumer, rootNodeModulesInherited: false,
+      workspaceResolution: false, installedPackages: manifest.artifacts.map((item) => item.name),
+      elapsedMs: Date.now() - started, steps,
+    };
+  } finally {
+    server?.close();
+    if (!options.keepConsumer) rmSync(consumer, { recursive: true, force: true });
+  }
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  try {
+    const result = await qualifyConsumer({ keepConsumer: process.argv.includes("--keep-consumer"), packageManager: process.argv.includes("--pnpm") ? "pnpm" : "npm" });
+    process.stdout.write(JSON.stringify(result, null, 2) + "\n");
+    process.stdout.write("SDK_INDEPENDENT_CONSUMER_OK\n");
+  } catch (error) {
+    process.stderr.write(String(error instanceof Error ? error.message : error) + "\n");
+    process.exitCode = 1;
+  }
+}
