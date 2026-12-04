@@ -61,7 +61,9 @@ describe("validateModelRequest", () => {
     expect(result.failure.code).toBe("INVALID_MODEL_REQUEST");
     expect(result.failure.message).toBe("Model request does not match ModelRequestSchema.");
     const issues = result.failure.details?.issues;
+    expect(Array.isArray(issues)).toBe(true);
+    if (!Array.isArray(issues)) return;
     expect(issues).toEqual(expect.arrayContaining(["messages: messages must include at least one user message"]));
-    expect(issues?.some((issue) => issue.startsWith("messages:"))).toBe(true);
+    expect(issues.some((issue) => typeof issue === "string" && issue.startsWith("messages:"))).toBe(true);
   });
 });
