@@ -127,7 +127,7 @@ Durable execution (Sprint 14). Its parts:
 - The storage-neutral `DurabilityStore` port and the local filesystem reference store (atomic writes, single host, single writer), including a durable `ApprovalRepository`.
 - The deterministic recovery planner and `createDurableRuntimeHost` (`execute`, `resume`, `getRun`, `getApproval`, `requestCancellation`).
 
-Production dependencies: `@aao/contracts`, `@aao/runtime`, `@aao/approval`, `@aao/workflow-dsl`, `zod`. Governance and Tool Runtime are test-only. No package depends on it. After `pnpm build`, run `pnpm --filter @aao/durability smoke` for the real multi-process restart smoke. See [ADR-019](../decisions/ADR-019-durable-execution-checkpoints-and-replay.md) and [durable execution](../architecture/durable-execution.md).
+Production dependencies: `@aao/contracts`, `@aao/runtime`, `@aao/approval`, `@aao/workflow-dsl`, `zod`. Governance and Tool Runtime are test-only. `@aao/framework` depends on it for optional durable `createAAO({ durability })` (Sprint 33). After `pnpm build`, run `pnpm --filter @aao/durability smoke` for the Core multi-process restart smoke, and `pnpm proof:durable-framework` for the installed SDK proof. See [ADR-019](../decisions/ADR-019-durable-execution-checkpoints-and-replay.md), [ADR-041](../decisions/ADR-041-framework-durability-composition.md), and [durable execution](../architecture/durable-execution.md).
 
 ## `packages/mcp-connector` — `@aao/mcp-connector`
 

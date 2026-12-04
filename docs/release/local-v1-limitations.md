@@ -4,7 +4,7 @@ Local V1 is a **source-distributable release candidate**. This document is the i
 
 This is the historical **Local V1 source** boundary. Sprint 31 separately stages a [local SDK release candidate](sdk-distribution.md) with rewritten package dependencies and an independent npm consumer. Neither phase publishes to npm.
 
-For the Sprint 32 candidate, see the [project-host ADR](../decisions/ADR-038-project-host-and-execution-cli.md) and [dependency security review](sprint-32-security.md). The CLI's trusted host is not sandboxed; Approval waits cannot continue across processes; the generated identity and provider are demonstrations; external side effects remain unsupported; installed-closure advisories block publication pending remediation or a supported risk decision.
+For the Sprint 32 candidate, see the [project-host ADR](../decisions/ADR-038-project-host-and-execution-cli.md) and [dependency security review](sprint-32-security.md). Sprint 33 adds optional Framework durability ([ADR-041](../decisions/ADR-041-framework-durability-composition.md)); in-memory execution remains the default. The CLI's trusted host is not sandboxed; the generated identity and provider are demonstrations; external side effects remain unsupported; publication remains unauthorized.
 
 Sprint 32B adds deterministic collection and source-size bounds plus a shared `isJsonSafe` walk before several untrusted schema parses (workflow source, eval datasets, company manifests, MCP wire JSON, inspection evidence, project manifests, execution history). Those bounds do not cover every Zod entry point and do not protect a compromised trusted host. After [ADR-040](../decisions/ADR-040-proposed-zod-isolation-exception.md), canonical schemas use patched Zod 4.6.7 with a narrow `globalThis` exception for `__zod_globalConfig` and `__zod_globalRegistry`.
 
@@ -23,8 +23,9 @@ Sprint 32B adds deterministic collection and source-size bounds plus a shared `i
 
 ## Approval and durability
 
-- Framework Approval records are **in memory**. An Approval-waiting Run cannot be successfully resumed after a full process restart of a `createAAO()` app; continuation fails closed (`INVALID_APPROVAL_CONTEXT`).
-- `@aao/durability` can persist Approvals when the host uses the file store as the Approval repository. The flagship Operational Request **proof** uses in-memory Approvals and does not claim full restart-resumable human Approval.
+- Approval-waiting Runs are **in memory** unless `createAAO({ durability: { store } })` is set. Without a store, a waiting Run cannot continue after process exit.
+- With the local file store, Runs and Approvals survive process termination. Resume revalidates plan fingerprint, original requester, host capability fingerprint, current Governance, and the Approval subject fingerprint. A live second writer is `DURABILITY_CONCURRENT_WRITER`. There is no exactly-once claim and no multi-host coordination.
+- The flagship Operational Request **proof** still uses in-memory Approvals. The Sprint 33 durable account-update example is the cross-process proof.
 - Local draft idempotency is not exactly-once execution of external systems. External side-effect permission classes fail closed.
 
 ## Tools, MCP, models

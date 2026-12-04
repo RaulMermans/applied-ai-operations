@@ -123,7 +123,7 @@ console.log(final.execution?.run.status); // COMPLETED — the draft ran exactly
 
 - **Rejection.** `app.approvals.reject(approvalId, ben)` followed by `continue` fails the Run with `APPROVAL_REJECTED`, and the Tool never runs.
 - **Continuing too early.** Calling `continue` before anyone decides returns `APPROVAL_STILL_PENDING`.
-- **Restarts.** Approvals live in this app's memory. For restart-safe waits, use the lower-level `@aao/durability`.
+- **Restarts.** The default app is in-memory. For restart-safe waits, pass `durability: { store: createFileDurabilityStore({ root: "./.aao/state" }) }` into `createAAO` (import `createFileDurabilityStore` from `@aao/framework`) and call `update.resume("run-042")` in a new process. `resume` reloads persisted truth. A second resume of a completed Run returns the completed outcome without calling the draft handler again. See [ADR-041](../decisions/ADR-041-framework-durability-composition.md) and the [durable account-update proof](../proofs/durable-account-update.md).
 
 ## 3. A model step through an explicit adapter
 

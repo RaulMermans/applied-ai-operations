@@ -112,4 +112,4 @@ The following are Sprint 20 questions; see [framework surface § Sprint 20 hando
 - MCP retry safety;
 - framework-level model, agent, and adapter registration.
 
-Durable execution through the framework, Trace and Audit ports on `createAAO`, host executors for `deterministic` nodes, a Toolbox, capability packs, a Control Center, and package publication are also not decided here.
+Trace and Audit ports, host executors for `deterministic` nodes, a Toolbox, capability packs, and a Control Center were decided in later ADRs. Durable execution through the Framework is [ADR-041](ADR-041-framework-durability-composition.md). Package publication is still not authorized.
