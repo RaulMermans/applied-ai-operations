@@ -1,0 +1,21 @@
+{
+  "name": "@aao/example-durable-account-update",
+  "private": true,
+  "version": "0.0.0",
+  "license": "MIT",
+  "description": "Sprint 33 proof: persistent account update with cross-process human approval.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.23.4 <23.0.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@aao/framework": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.3",
+    "typescript": "^5.8.3"
+  }
+}
