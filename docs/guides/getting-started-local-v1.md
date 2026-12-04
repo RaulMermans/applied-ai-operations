@@ -137,7 +137,7 @@ pnpm --filter @aao/control-plane build
 AAO_EXECUTION_MODE=fixture pnpm aao studio --project examples/account-qualification
 ```
 
-Paste a process-issued token. An installed SDK-only tree returns `AAO_STUDIO_UNAVAILABLE`.
+Paste a process-issued token. An installed SDK-only tree returns `AAO_STUDIO_UNAVAILABLE`. Packed optional packages: [Studio installation](../release/studio-installation.md).
 
 The local Control Center is GET-only and loopback-restricted. Default data is demo data (`NOT_VERIFIED` pack bindings are expected until the host supplies trusted registration evidence).
 

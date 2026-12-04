@@ -15,6 +15,7 @@ export function EvaluationsPage({
   const [suite, setSuite] = useState<StudioEvalSuite | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [verdict, setVerdict] = useState("");
 
   useEffect(() => {
     api.evaluations().then((body) => setSuites(body.suites)).catch((err: Error) => setError(err.message));
@@ -43,6 +44,13 @@ export function EvaluationsPage({
   if (!suites) return <div className="loading">Loading evaluation lab…</div>;
   const mismatches = suite?.cases.filter((item) => item.expectation === "MISMATCHED") ?? [];
   const expectedDenials = suite?.cases.filter((item) => item.matched && item.expectedStatus === "failed") ?? [];
+  const visibleCases = (suite?.cases ?? []).filter((item) => {
+    if (!verdict) return true;
+    if (verdict === "mismatch") return item.expectation === "MISMATCHED";
+    if (verdict === "expected_denial") return item.matched && item.expectedStatus === "failed";
+    if (verdict === "matched") return item.expectation === "MATCHED" && item.expectedStatus !== "failed";
+    return true;
+  });
   return (
     <>
       <div className="split">
@@ -93,11 +101,19 @@ export function EvaluationsPage({
         <div className="split">
           <div className="panel">
             <h2>Cases</h2>
-            <p className="hint">{mismatches.length} mismatched · {expectedDenials.length} expected safety denials that MATCHED</p>
+            <p className="hint">{mismatches.length} mismatched · {expectedDenials.length} expected safety denials that MATCHED. Match rate is not model accuracy.</p>
+            <div className="filters">
+              <select className="select" value={verdict} onChange={(event) => setVerdict(event.target.value)} aria-label="Filter evaluation cases">
+                <option value="">All cases</option>
+                <option value="mismatch">Mismatches</option>
+                <option value="expected_denial">Expected safety denials</option>
+                <option value="matched">Other MATCHED</option>
+              </select>
+            </div>
             <table className="data">
               <thead><tr><th>Case</th><th>Expected</th><th>Observed</th><th>Verdict</th></tr></thead>
               <tbody>
-                {suite.cases.map((row) => (
+                {visibleCases.map((row) => (
                   <tr className={`clickable ${row.expectation === "MISMATCHED" ? "warn-row" : ""}`} key={row.caseId} onClick={() => { window.location.hash = `#/evaluations/${suite.suiteId}/${encodeURIComponent(row.caseId)}`; }}>
                     <td className="mono">{row.caseId}</td>
                     <td>{row.expectedStatus}</td>

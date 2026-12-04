@@ -25,6 +25,23 @@ export function OverviewPage() {
       {!data.project.operations.enabled ? <div className="banner">{data.project.operations.reason}</div> : (
         <div className="banner">Operational host is enabled for {data.project.operations.requester?.id ?? "requester"} / {data.project.operations.reviewer?.id ?? "reviewer"}.</div>
       )}
+      {data.pendingApprovals.length > 0 ? (
+        <div className="panel">
+          <h2>Pending approvals</h2>
+          <table className="data">
+            <thead><tr><th>Change</th><th>Requester</th><th>Status</th></tr></thead>
+            <tbody>
+              {data.pendingApprovals.map((item) => (
+                <tr className="clickable" key={item.approvalId} onClick={() => { window.location.hash = `#/approvals/${item.approvalId}`; }}>
+                  <td>{item.proposalSummary ?? `${item.nodeId} · ${(item.permissionClasses ?? []).join(", ") || "approval"}`}</td>
+                  <td className="mono">{item.requestedBy.id}</td>
+                  <td><StatusBadge value={item.status} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
       {data.unresolvedExternalActions.length > 0 ? (
         <div className="panel">
           <h2>Unresolved external actions</h2>

@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, type StudioRunDetail, type StudioWorkflowNode } from "../api";
 import { CopyId } from "../copy";
+import { NodeInspector } from "../NodeInspector";
 import { StatusBadge } from "../status";
-import { WorkflowCanvas } from "../WorkflowCanvas";
+import { WorkflowCanvas, type GraphMode } from "../WorkflowCanvas";
 
 function classifyExternal(action: NonNullable<StudioRunDetail["durable"]>["externalActions"] extends (infer T)[] | undefined ? T : never): string {
   if (!action) return "unavailable";
@@ -27,6 +28,7 @@ export function RunDetailPage({
   const [detail, setDetail] = useState<StudioRunDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | undefined>();
+  const [mode, setMode] = useState<GraphMode>("execution");
   const [actionError, setActionError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -38,15 +40,33 @@ export function RunDetailPage({
   }, [runId, refreshKey]);
 
   const overlay = useMemo(() => {
-    const map: Record<string, { status?: string; planned?: boolean; executed?: boolean }> = {};
+    const map: Record<string, { status?: string; planned?: boolean; executed?: boolean; waiting?: boolean; unresolved?: boolean; evidenceUnavailable?: boolean }> = {};
+    if (detail && !detail.advanced && detail.operations.length === 0) {
+      for (const node of detail.workflow?.nodes ?? []) {
+        map[node.id] = { evidenceUnavailable: true, planned: true };
+      }
+    }
     for (const node of detail?.advanced?.nodes ?? []) {
       map[node.nodeId] = { status: node.status, planned: node.planned, executed: node.executed };
     }
     for (const operation of detail?.operations ?? []) {
       map[operation.nodeId] = { ...map[operation.nodeId], executed: true, status: operation.outcome ?? operation.status };
     }
+    const waiting = detail?.summary.status === "WAITING" || detail?.summary.status === "WAITING_FOR_APPROVAL";
     if (detail?.summary.currentNodeId) {
-      map[detail.summary.currentNodeId] = { ...map[detail.summary.currentNodeId], status: detail.summary.status };
+      map[detail.summary.currentNodeId] = {
+        ...map[detail.summary.currentNodeId],
+        status: detail.summary.status,
+        waiting,
+      };
+    }
+    const unresolved = detail?.durable?.externalActions?.some((item) => item.outcome?.status === "unknown" || item.outcome?.status === "effect_unconfirmed" || item.recoveryStatus === "unresolved") === true;
+    if (unresolved) {
+      for (const node of detail?.workflow?.nodes ?? []) {
+        if (node.kind === "tool" && (node.permissionClasses ?? []).includes("external_side_effect")) {
+          map[node.id] = { ...map[node.id], unresolved: true };
+        }
+      }
     }
     return map;
   }, [detail]);
@@ -119,6 +139,9 @@ export function RunDetailPage({
               overlay={overlay}
               selectedId={selected}
               onSelect={(item: StudioWorkflowNode) => setSelected(item.id)}
+              mode={mode}
+              onModeChange={setMode}
+              currentNodeId={run.currentNodeId}
             />
           ) : <div className="empty">Compiled workflow is unavailable for overlay.</div>}
           <h2>Attempt timeline</h2>
@@ -145,23 +168,23 @@ export function RunDetailPage({
         </section>
         <aside className="panel">
           <h2>Context</h2>
-          {!node ? <div className="empty">Select a planned or observed node.</div> : (
-            <table className="kv">
-              <tbody>
-                <tr><th>Node</th><td className="mono">{node.id}</td></tr>
-                <tr><th>Kind</th><td>{node.kind}</td></tr>
-                <tr><th>Planned</th><td>{observed?.planned === false ? "No" : "Yes"}</td></tr>
-                <tr><th>Executed</th><td>{observed?.executed || nodeOps.length > 0 ? "Yes" : "Not observed"}</td></tr>
-                <tr><th>Attempts</th><td>{observed?.attemptCount ?? nodeOps.length}</td></tr>
-                <tr><th>Outcome</th><td>{observed?.status ?? nodeOps.at(-1)?.outcome ?? "—"}</td></tr>
-                <tr><th>Duration</th><td>{observed?.durationMs == null ? "unknown" : `${observed.durationMs} ms`}</td></tr>
-                <tr><th>Tokens</th><td>{observed?.tokenUsage ? `${observed.tokenUsage.input ?? "unknown"} / ${observed.tokenUsage.output ?? "unknown"}` : "unknown"}</td></tr>
-                <tr><th>Tool</th><td className="mono">{node.toolRef ?? "—"}</td></tr>
-                <tr><th>Approval</th><td className="mono">{durable?.wait?.nodeId === node.id ? durable.wait.approvalId : "—"}</td></tr>
-              </tbody>
-            </table>
-          )}
-          {observed?.diagnostics?.length ? <ul className="notes">{observed.diagnostics.map((item) => <li key={item}>{item}</li>)}</ul> : null}
+          {detail.workflow ? (
+            <NodeInspector
+              workflow={detail.workflow}
+              node={node}
+              overlay={selected ? overlay[selected] : undefined}
+              mode={mode}
+              extra={{
+                attempts: observed?.attemptCount ?? nodeOps.length,
+                durationMs: observed?.durationMs ?? null,
+                diagnostics: [
+                  ...(observed?.diagnostics ?? []),
+                  observed?.tokenUsage ? `tokens ${observed.tokenUsage.input ?? "unknown"} / ${observed.tokenUsage.output ?? "unknown"}` : "",
+                  ...(durable?.wait && node && durable.wait.nodeId === node.id ? [`approval ${durable.wait.approvalId}`] : []),
+                ].filter(Boolean),
+              }}
+            />
+          ) : <div className="empty">Compiled workflow is unavailable.</div>}
         </aside>
       </div>
       <div className="panel">

@@ -1,6 +1,6 @@
 import { inspectProject, projectFile } from "@aao/framework/project";
 import { compileWorkflowSource } from "@aao/workflow-dsl";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { extname } from "node:path";
 import { FRAMEWORK_PIN } from "./pin.js";
 
@@ -177,24 +177,6 @@ function compiledToolRefs(projectRoot: string): { tools: Set<string>; workflowsB
   return { tools, workflowsByTool, models };
 }
 
-function liveJournalEvidence(projectRoot: string): { liveVerifiedTools: Set<string>; failures: string[] } {
-  const liveVerifiedTools = new Set<string>();
-  const failures: string[] = [];
-  const inspected = inspectProject(projectRoot, FRAMEWORK_PIN);
-  const relative = inspected.manifest?.durability?.store.root;
-  if (!relative) return { liveVerifiedTools, failures };
-  let root: string;
-  try {
-    root = projectFile(projectRoot, relative);
-  } catch {
-    return { liveVerifiedTools, failures };
-  }
-  const identityPath = `${root}/live-provider-identity.json`;
-  const live = existsSync(identityPath);
-  if (!live) return { liveVerifiedTools, failures };
-  return { liveVerifiedTools, failures };
-}
-
 function statusOf(row: {
   catalog: boolean;
   declaredByProject: boolean;
@@ -231,7 +213,6 @@ export function projectIntegrations(projectRoot: string | undefined, hostLoaded:
   const declaredIntegrations = new Set(inspected.manifest?.requirements.integrations ?? []);
   const declaredModels = new Set(inspected.manifest?.requirements.models ?? []);
   const compiled = compiledToolRefs(projectRoot);
-  const live = liveJournalEvidence(projectRoot);
   const diagnostics = inspected.diagnostics.map((item) => `${item.code}: ${item.explanation}`);
   const rows = CATALOG.map((item) => {
     const declared = declaredIntegrations.has(item.id) || (item.kind === "model" && [...declaredModels].some((id) => id.startsWith("qualification") && item.id === "ollama"));

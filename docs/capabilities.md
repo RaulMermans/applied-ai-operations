@@ -1,6 +1,6 @@
 # Capabilities and status
 
-Sprint 38 completes optional AAO Studio (Integration Hub, Capability Library, Evaluation Lab, start/inspect/approve/resume). SDK candidate remains `0.1.0-alpha.8`. Live EspoCRM and live model inference remain unverified. Public npm availability and namespace rights remain unverified.
+Sprint 39 refines native workflow visualization and optional independent Studio install. SDK and optional Studio candidate `0.1.0-alpha.9`. Live EspoCRM and live model inference remain unverified. Independent human adoption is not yet verified. Public npm availability and namespace rights remain unverified.
 
 The detailed capability inventory that used to live in the root README. The [README](../README.md) is the summary; this page lists what each package does today and what it deliberately does not do.
 

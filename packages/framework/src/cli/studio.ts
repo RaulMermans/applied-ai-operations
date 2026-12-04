@@ -21,7 +21,7 @@ export async function studioCommand(args: readonly string[], cwd: string): Promi
     return {
       exitCode: 2,
       stdout: "",
-      stderr: "ERROR AAO_STUDIO_UNAVAILABLE: Studio is optional. Build apps/control-plane and apps/studio in this repository, then retry. An installed Framework SDK does not include the frontend.\n",
+      stderr: "ERROR AAO_STUDIO_UNAVAILABLE: Studio is optional. Install the optional @aao/control-plane and @aao/studio packages, or build them in this repository, then retry. An installed Framework SDK does not include the frontend.\n",
     };
   }
   const module = await import(pathToFileURL(entry).href) as {
@@ -38,12 +38,15 @@ export async function studioCommand(args: readonly string[], cwd: string): Promi
 
 function resolveStudioEntry(cwd: string): string | undefined {
   const require = createRequire(import.meta.url);
-  try {
-    return require.resolve("@aao/control-plane/studio", { paths: [cwd] });
-  } catch {
-    const here = dirname(fileURLToPath(import.meta.url));
-    const candidate = resolve(here, "../../../../apps/control-plane/dist/studio/start.js");
-    return existsSync(candidate) ? candidate : undefined;
+  const here = dirname(fileURLToPath(import.meta.url));
+  for (const paths of [[cwd], [here]]) {
+    try {
+      return require.resolve("@aao/control-plane/studio", { paths });
+    } catch {
+      /* optional package */
+    }
   }
+  const candidate = resolve(here, "../../../../apps/control-plane/dist/studio/start.js");
+  return existsSync(candidate) ? candidate : undefined;
 }
 

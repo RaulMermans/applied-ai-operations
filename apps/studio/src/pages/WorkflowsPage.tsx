@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { api, type StudioProject, type StudioWorkflow } from "../api";
+import { NodeInspector } from "../NodeInspector";
 import { StatusBadge } from "../status";
-import { WorkflowCanvas } from "../WorkflowCanvas";
+import { WorkflowCanvas, type GraphMode } from "../WorkflowCanvas";
 
 export function WorkflowsPage({
   selectedId,
@@ -15,6 +16,7 @@ export function WorkflowsPage({
   const [workflows, setWorkflows] = useState<StudioWorkflow[] | null>(null);
   const [detail, setDetail] = useState<StudioWorkflow | null>(null);
   const [selectedNode, setSelectedNode] = useState<string | undefined>();
+  const [mode, setMode] = useState<GraphMode>("architecture");
   const [input, setInput] = useState('{\n  "accountId": "acc001",\n  "scenario": "well_supported"\n}');
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -50,46 +52,46 @@ export function WorkflowsPage({
   const operational = project?.operations.enabled === true;
   return (
     <div className="explorer">
-      <div className="panel">
-        <h2>Registered workflows</h2>
-        <table className="data">
-          <thead><tr><th>Name</th><th>Version</th><th>Readiness</th><th>Fingerprint</th></tr></thead>
-          <tbody>
-            {workflows.map((workflow) => (
-              <tr className="clickable" key={workflow.workflowId} onClick={() => { window.location.hash = `#/workflows/${workflow.workflowId}`; }}>
-                <td>{workflow.name}</td>
-                <td className="mono">{workflow.version}</td>
-                <td><StatusBadge value={project?.registeredWorkflows.find((item) => item.id === workflow.workflowId)?.status ?? "NOT_VERIFIED"} /></td>
-                <td className="mono" title={workflow.planFingerprint}>{workflow.planFingerprint.slice(0, 16)}…</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      {detail ? (
+      {!detail ? (
+        <div className="panel">
+          <h2>Registered workflows</h2>
+          <table className="data">
+            <thead><tr><th>Name</th><th>Version</th><th>Readiness</th><th>Fingerprint</th></tr></thead>
+            <tbody>
+              {workflows.map((workflow) => (
+                <tr className="clickable" key={workflow.workflowId} onClick={() => { window.location.hash = `#/workflows/${workflow.workflowId}`; }}>
+                  <td>{workflow.name}</td>
+                  <td className="mono">{workflow.version}</td>
+                  <td><StatusBadge value={project?.registeredWorkflows.find((item) => item.id === workflow.workflowId)?.status ?? "NOT_VERIFIED"} /></td>
+                  <td className="mono" title={workflow.planFingerprint}>{workflow.planFingerprint.slice(0, 16)}…</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
         <>
-          <div className="split">
+          <p className="hint">
+            <a href="#/workflows">All workflows</a>
+            {" · "}
+            {detail.name} compiled plan. Changing layout or inspection mode does not execute the workflow or change its fingerprint.
+          </p>
+          <div className="split graph-split">
             <div className="panel canvas-panel">
-              <h2>{detail.name} · compiled graph</h2>
-              <WorkflowCanvas workflow={detail} selectedId={selectedNode} onSelect={(item) => setSelectedNode(item.id)} />
+              <h2>{detail.name}</h2>
+              <WorkflowCanvas
+                workflow={detail}
+                selectedId={selectedNode}
+                onSelect={(item) => setSelectedNode(item.id)}
+                mode={mode}
+                onModeChange={setMode}
+              />
             </div>
             <div className="panel">
               <h2>Node</h2>
-              {!node ? <div className="empty">Select a node on the compiled graph. This graph is inspection only.</div> : (
-                <table className="kv">
-                  <tbody>
-                    <tr><th>ID</th><td className="mono">{node.id}</td></tr>
-                    <tr><th>Kind</th><td>{node.kind}</td></tr>
-                    <tr><th>Tool</th><td className="mono">{node.toolRef ?? "—"}</td></tr>
-                    <tr><th>Model</th><td className="mono">{node.modelPolicyId ?? "—"}</td></tr>
-                    <tr><th>Approval roles</th><td className="mono">{node.requiredApproverRoleIds?.join(", ") ?? "—"}</td></tr>
-                    <tr><th>Permissions</th><td className="mono">{node.permissionClasses?.join(", ") ?? "—"}</td></tr>
-                  </tbody>
-                </table>
-              )}
+              <NodeInspector workflow={detail} node={node} mode={mode} />
               <table className="kv">
                 <tbody>
-                  <tr><th>Plan</th><td className="mono">{detail.planFingerprint}</td></tr>
                   <tr><th>Tools</th><td className="mono">{detail.toolRefs.join(", ") || "—"}</td></tr>
                   <tr><th>Models</th><td className="mono">{detail.modelPolicyRefs.join(", ") || "—"}</td></tr>
                 </tbody>
@@ -115,7 +117,7 @@ export function WorkflowsPage({
             {notice ? <div className="empty">{notice}</div> : null}
           </div>
         </>
-      ) : null}
+      )}
     </div>
   );
 }

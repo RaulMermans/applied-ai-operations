@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
+import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isLoopbackHost, loadControlPlaneConfig } from "@aao/config";
@@ -19,10 +20,24 @@ export interface StartStudioOptions {
   readonly host?: string;
 }
 
-function studioDistRoot(): string | undefined {
+function packagedStudioDist(paths: string[]): string | undefined {
+  try {
+    const pkg = dirname(createRequire(import.meta.url).resolve("@aao/studio/package.json", { paths }));
+    const dist = join(pkg, "dist");
+    return existsSync(join(dist, "index.html")) ? dist : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function studioDistRoot(cwd?: string): string | undefined {
   const here = dirname(fileURLToPath(import.meta.url));
-  const candidate = resolve(here, "../../../studio/dist");
-  return existsSync(join(candidate, "index.html")) ? candidate : undefined;
+  const candidates = [
+    ...(cwd ? [packagedStudioDist([cwd])] : []),
+    packagedStudioDist([here]),
+    resolve(here, "../../../studio/dist"),
+  ];
+  return candidates.find((candidate) => candidate !== undefined && existsSync(join(candidate, "index.html")));
 }
 
 export async function startStudio(options: StartStudioOptions): Promise<{
@@ -70,7 +85,7 @@ export async function startStudio(options: StartStudioOptions): Promise<{
     inspectionSource,
     studio,
     studioSessions: sessions,
-    studioDistRoot: studioDistRoot(),
+    studioDistRoot: studioDistRoot(options.cwd),
   });
   await app.listen({ host: config.host, port: config.port });
   const url = `${allowedOrigin}/studio`;

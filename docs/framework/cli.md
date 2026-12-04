@@ -56,7 +56,7 @@ aao
 └── --help
 ```
 
-`aao studio` starts the optional control-plane Studio host when `@aao/control-plane` is present in this repository. It does not add frontend dependencies to the Framework SDK. An SDK-only install exits `AAO_STUDIO_UNAVAILABLE`. `--demo` is inspection-only. `--project <dir>` enables host-attested requester/reviewer operations through the canonical Framework API when the trusted host is configured. Tokens are printed on stdout and must be pasted into Studio; they are not placed in URLs.
+`aao studio` starts the optional control-plane Studio host when `@aao/control-plane` resolves from the project or the CLI install. It does not add frontend dependencies to the Framework SDK. An SDK-only install exits `AAO_STUDIO_UNAVAILABLE`. `--demo` is inspection-only. `--project <dir>` enables host-attested requester/reviewer operations through the canonical Framework API when the trusted host is configured. Tokens are printed on stdout and must be pasted into Studio; they are not placed in URLs. See [Studio installation](../release/studio-installation.md).
 
 `aao --help` lists the complete command tree, including the `inspect` commands. Every option is declared per command; an unknown or duplicate option or surplus argument is an error.
 

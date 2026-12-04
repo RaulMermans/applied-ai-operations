@@ -41,7 +41,7 @@ Sprint 32B adds deterministic collection and source-size bounds plus a shared `i
 - Default views are demo fixtures. `NOT_VERIFIED` pack compatibility means trusted registration evidence was not supplied, not that the Runtime is broken.
 - Studio Integration Hub does not infer connectivity from environment variables. There is no generic connector ping.
 - Evaluation Lab cannot promote baselines or grant execution authority.
-- Studio is not in the packed Framework SDK (`AAO_STUDIO_UNAVAILABLE` on SDK-only installs).
+- Studio is not in the packed Framework SDK (`AAO_STUDIO_UNAVAILABLE` on SDK-only installs). Optional `@aao/control-plane` and `@aao/studio` tarballs are a separate archive set (`0.1.0-alpha.9`).
 - No authenticated remote operator access.
 
 ## Security claims that are out of scope

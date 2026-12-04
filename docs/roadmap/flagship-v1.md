@@ -142,7 +142,7 @@ Local V1 is complete at its qualified source-distribution boundary. The followin
 | 36 | AAO Studio Foundation & Authenticated Operator API | Complete (`SPRINT_36_STUDIO_FOUNDATION_COMPLETE`); live EspoCRM/Ollama remain `SPRINT_35_LIVE_INTEGRATION_NOT_VERIFIED` |
 | 37 | Studio Workflow Explorer, Run Inspector & Approval Inbox | Complete (`SPRINT_37_STUDIO_OPERATIONS_COMPLETE`); live EspoCRM/Ollama remain `SPRINT_35_LIVE_INTEGRATION_NOT_VERIFIED`; visual unresolved-outcome screenshot withheld |
 | 38 | Studio Integration Hub, Capability Library & Evaluation Lab | Complete (`SPRINT_38_STUDIO_PRODUCT_COMPLETE`); live EspoCRM/Ollama remain `SPRINT_35_LIVE_INTEGRATION_NOT_VERIFIED`; independent Studio install remains Sprint 39 |
-| 39 | Independent Adoption, Release Qualification & Product Completion |
+| 39 | Independent Adoption, Release Qualification & Product Completion | Native visualization and optional Studio pack implemented; live EspoCRM/Ollama and independent human adoption remain unverified |
 
 **AAO Studio boundary.** Studio is an optional visual control center for developers and operators, connected to authoritative runtime state. Sprint 36 delivered the authenticated local shell and read-only inspection ([ADR-044](../decisions/ADR-044-studio-composition-and-local-operator-boundary.md)). Sprint 37 adds host-attested requester/reviewer mutations, Workflow Explorer, Run Inspector, Approval resolve, and Audit ([ADR-045](../decisions/ADR-045-studio-operational-boundary.md), [Studio](../architecture/studio.md)). Sprint 38 adds Integration Hub, Capability Library, Evaluation Lab, and Project settings on the same Fastify process. Studio owns no execution engine and invents no operational metrics.
 
