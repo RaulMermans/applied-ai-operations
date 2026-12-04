@@ -2,7 +2,7 @@
 
 `pnpm proof:account-qualification` packs SDK `0.1.0-alpha.8`, installs `@aao/framework` and optional `@aao/integration-espocrm` outside the monorepo, and runs the four-process qualification Workflow against a **file-backed fixture CRM** plus a **scripted model**.
 
-That proves the governed path on independently installed artifacts. It does **not** prove live EspoCRM or live model inference.
+That proves the governed path on independently installed artifacts. It does **not** prove live EspoCRM or live model inference. Bound proof: `378f0ca470d5adcfd639182907787517bdd7c40e`.
 
 Live path (authorized disposable instance only):
 
