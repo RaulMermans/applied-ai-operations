@@ -65,9 +65,10 @@ export const ModelRequestSchema = z
     messages: z
       .array(ModelMessageSchema)
       .min(1)
+      .max(256)
       .refine((messages) => messages.some((message) => message.role === "user"), "messages must include at least one user message"),
     output: ModelOutputSpecSchema,
-    requiredCapabilities: z.array(ModelCapabilityIdSchema).optional(),
+    requiredCapabilities: z.array(ModelCapabilityIdSchema).max(8).optional(),
     maxOutputTokens: z.number().int().positive().max(MAX_OUTPUT_TOKENS_CEILING).optional(),
   })
   .strict();

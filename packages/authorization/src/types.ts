@@ -28,6 +28,7 @@ export type { PrincipalType, Principal } from "@aao/contracts";
  */
 export const GrantedPermissionClassesSchema = z
   .array(PermissionClassSchema)
+  .max(5)
   .refine((classes) => new Set(classes).size === classes.length, { message: "permission classes must not contain duplicate entries" });
 
 /**

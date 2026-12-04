@@ -6,6 +6,7 @@ import {
   EvalDefinitionSchema,
   EvalEvidenceRefSchema,
   findForbiddenEvalCodeKeys,
+  isJsonSafe,
   type EvalCase,
   type EvalDataset,
   type EvalDatasetRun,
@@ -43,6 +44,7 @@ function parseSource(source: string, format: EvalSourceFormat): { ok: true; valu
   } catch {
     return { ok: false, issues: [{ path: "$", message: `invalid ${format.toUpperCase()} source` }] };
   }
+  if (!isJsonSafe(value)) return { ok: false, issues: [{ path: "$", message: "source is not bounded JSON-safe data" }] };
   const forbidden = findForbiddenEvalCodeKeys(value);
   if (forbidden.length > 0) return { ok: false, issues: forbidden.slice(0, 16).map((path) => ({ path, message: "code-bearing fields are not allowed in Eval data" })) };
   return { ok: true, value };

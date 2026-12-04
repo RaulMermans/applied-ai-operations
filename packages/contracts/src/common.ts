@@ -104,10 +104,17 @@ export type JsonValue = JsonPrimitive | JsonValue[] | { [key: string]: JsonValue
 export type JsonArray = JsonValue[];
 export type JsonObject = { [key: string]: JsonValue };
 
+/** Collection bounds aligned with `isJsonSafe` so schema parse cannot outrun the JSON walk. */
+export const JSON_COLLECTION_LIMITS = Object.freeze({
+  maxArrayLength: 100_000,
+});
+
 export const JsonValueSchema: z.ZodType<JsonValue> = z.lazy(() =>
   z.union([JsonPrimitiveSchema, JsonArraySchema, JsonObjectSchema]),
 );
 
-export const JsonArraySchema: z.ZodType<JsonArray> = z.lazy(() => z.array(JsonValueSchema));
+export const JsonArraySchema: z.ZodType<JsonArray> = z.lazy(() =>
+  z.array(JsonValueSchema).max(JSON_COLLECTION_LIMITS.maxArrayLength),
+);
 
 export const JsonObjectSchema: z.ZodType<JsonObject> = z.lazy(() => z.record(z.string(), JsonValueSchema));

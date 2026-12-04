@@ -1,5 +1,5 @@
 import { parse as parseYaml } from "yaml";
-import { WorkflowSchema } from "@aao/contracts";
+import { isJsonSafe, WORKFLOW_LIMITS, WorkflowSchema } from "@aao/contracts";
 import { diagnosticsFromZodError } from "./diagnostics.js";
 import type { WorkflowDiagnostic, WorkflowParseResult, WorkflowSourceFormat } from "./types.js";
 
@@ -43,8 +43,14 @@ function parseErrorDiagnostic(format: "JSON" | "YAML", error: unknown): Workflow
  * diagnostics rather than throwing; only unexpected internal errors throw.
  */
 export function parseWorkflowSource(source: string, format: WorkflowSourceFormat): WorkflowParseResult {
+  if (new TextEncoder().encode(source).length > WORKFLOW_LIMITS.maxSourceBytes) {
+    return { ok: false, diagnostics: [{ code: "PARSE_ERROR", message: `Invalid source: exceeds ${WORKFLOW_LIMITS.maxSourceBytes} bytes` }] };
+  }
   const raw = parseRaw(source, format);
   if (!raw.ok) return raw;
+  if (!isJsonSafe(raw.value)) {
+    return { ok: false, diagnostics: [{ code: "SCHEMA_VALIDATION_ERROR", message: "Workflow source is not bounded JSON-safe data" }] };
+  }
 
   const result = WorkflowSchema.safeParse(raw.value);
   if (!result.success) {

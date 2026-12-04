@@ -1,3 +1,4 @@
+import { isJsonSafe } from "@aao/contracts";
 import {
   CompanyManifestV1Schema,
   computeCompanyConfigFingerprint,
@@ -78,6 +79,10 @@ export function validateCompanyManifest(raw: unknown): ValidatedCompanyManifestR
 
   if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
     throw new CompanyConfigError("CONFIG_INVALID_SCHEMA", "Manifest must be a non-null object");
+  }
+
+  if (!isJsonSafe(parsed)) {
+    throw new CompanyConfigError("CONFIG_INVALID_SCHEMA", "Manifest is not bounded JSON-safe data");
   }
 
   if (hasPrototypePollutionKey(parsed)) {
