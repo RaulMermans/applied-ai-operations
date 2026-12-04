@@ -32,7 +32,7 @@ const PUBLIC_VALUE_EXPORTS = [
 ];
 const PUBLIC_TYPE_EXPORTS = [
   "AAOApp", "AAOApprovals", "AAOClock", "AAOFrameworkDiagnostic", "AAOFrameworkErrorCode", "AAOOptions", "AAORuns", "AdapterCapability", "AdapterCompatibilityResult", "AdapterConformanceReport", "AdapterKind", "AdapterManifest", "AdapterManifestInput", "AdapterRef",
-  "AgentDefinition", "AgentSpec", "ApprovalRecord", "DeterministicExecutor", "DeterministicExecutorContext", "DeterministicExecutorResult", "DurabilityStore", "DurableApprovalInspection", "DurableRunInspection", "DurableRunResult", "EvalDefinition", "ExecuteWorkflowInput", "GovernanceConfiguration",
+  "AgentDefinition", "AgentSpec", "ApprovalRecord", "DeterministicExecutor", "DeterministicExecutorContext", "DeterministicExecutorResult", "DurabilityStore", "DurableApprovalInspection", "DurableRunInspection", "DurableRunResult", "EvalDefinition", "ExecuteWorkflowInput", "ExternalActionInspection", "ExternalActionRecord", "GovernedExternalActionProposal", "GovernanceConfiguration",
   "JsonObject", "JsonValue", "ModelAdapter", "ModelAdapterContext", "ModelAdapterDefinition", "ModelAdapterRequest", "ModelAdapterResult", "ModelBindingDefinition", "ModelPolicySpec", "ModelRequest", "ModelResult",
   "PermissionClass", "PrepareWorkflowOptions", "PreparedWorkflow", "Principal", "PrincipalForRun", "ReliabilityPolicy", "RetrySafety", "RunState", "RuntimeExecutionState", "RuntimeFailure", "RuntimeTracePort",
   "ToolDefinition", "ToolDefinitionInput", "ToolHandler", "ToolHandlerContext", "ToolHandlerResult", "ToolIdempotency", "ToolSpec", "Workflow", "WorkflowDiagnostic", "WorkflowExecutionResult",

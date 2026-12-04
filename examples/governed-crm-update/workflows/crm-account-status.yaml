@@ -1,0 +1,33 @@
+schemaVersion: 1
+id: crm-account-status
+version: "1.0.0"
+name: CRM account status
+description: Validate a CRM status change, wait for eligible human approval, then mutate the reference account system.
+entryNodeId: validate
+nodes:
+  - id: validate
+    kind: deterministic
+    config:
+      executorRef:
+        id: crm.account.validate
+        version: "1.0.0"
+  - id: approve
+    kind: approval
+    config:
+      subjectStateKey: proposal
+      permissionClasses: [external_side_effect]
+      requiredApproverRoleIds: [manager]
+      allowSelfApproval: false
+  - id: update
+    kind: tool
+    config:
+      toolRef: { id: crm.update_account_status, version: "1.0.0" }
+      inputStateKey: proposal
+      resultStateKey: updateResult
+  - id: done
+    kind: final_output
+    config: {}
+edges:
+  - { sourceNodeId: validate, targetNodeId: approve }
+  - { sourceNodeId: approve, targetNodeId: update }
+  - { sourceNodeId: update, targetNodeId: done }

@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "id": "governed-crm-update",
+  "displayName": "Governed CRM account status",
+  "framework": {
+    "package": "@aao/framework",
+    "version": "0.1.0-alpha.7"
+  },
+  "host": {
+    "entry": "dist/requester-host.js",
+    "reviewEntry": "dist/reviewer-host.js"
+  },
+  "workflows": [
+    {
+      "id": "crm-account-status",
+      "version": "1.0.0",
+      "source": "workflows/crm-account-status.yaml"
+    }
+  ],
+  "requirements": {
+    "environment": [],
+    "integrations": [],
+    "models": []
+  },
+  "durability": {
+    "store": {
+      "kind": "file",
+      "root": ".aao/state"
+    }
+  }
+}

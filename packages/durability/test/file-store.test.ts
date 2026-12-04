@@ -175,10 +175,47 @@ describe("local filesystem DurabilityStore", () => {
     const { w, runId, latest } = await seededRun(root);
     expect(await w.store.listRunIds()).toEqual([runId]);
     const sleeper = spawn("sleep", ["30"]);
-    writeFileSync(join(root, ".writer.lock"), `${JSON.stringify({ schemaVersion: 1, pid: sleeper.pid }, null, 2)}\n`);
+    writeFileSync(join(root, ".writer.lock", "owner.json"), `${JSON.stringify({ schemaVersion: 1, pid: sleeper.pid, token: "00000000-0000-4000-8000-000000000001" }, null, 2)}\n`);
     const next = { ...latest, sequence: latest.sequence + 1, checkpointId: `checkpoint.${String(latest.sequence + 1).padStart(6, "0")}` };
     expect(await rejectionCode(w.store.writeCheckpoint(next))).toBe("DURABILITY_CONCURRENT_WRITER");
     sleeper.kill();
+  });
+
+  it("does not treat permission errors or pid 1 as a dead owner", async () => {
+    const root = tempRoot();
+    const { latest } = await seededRun(root, "run.pid1");
+    writeFileSync(join(root, ".writer.lock", "owner.json"), `${JSON.stringify({ schemaVersion: 1, pid: 1, token: "00000000-0000-4000-8000-00000000000a" }, null, 2)}\n`);
+    const next = { ...latest, sequence: latest.sequence + 1, checkpointId: `checkpoint.${String(latest.sequence + 1).padStart(6, "0")}` };
+    expect(await rejectionCode(createFileDurabilityStore({ root }).writeCheckpoint(next))).toBe("DURABILITY_CONCURRENT_WRITER");
+  });
+
+  it("stale-lock takeover is exclusive: two subprocesses produce one writer", async () => {
+    const { spawn } = await import("node:child_process");
+    const { mkdirSync } = await import("node:fs");
+    const root = tempRoot();
+    const lockDir = join(root, ".writer.lock");
+    mkdirSync(lockDir);
+    writeFileSync(join(lockDir, "owner.json"), `${JSON.stringify({ schemaVersion: 1, pid: 1, token: "dead-token" }, null, 2)}\n`);
+    const script = join(root, "claim.mjs");
+    writeFileSync(script, `import { mkdirSync, renameSync } from "node:fs";
+import { join } from "node:path";
+const root = process.argv[2];
+const lockDir = join(root, ".writer.lock");
+const grave = join(root, ".writer.lock.stale-dead-token");
+try { renameSync(lockDir, grave); } catch { process.exit(2); }
+try { mkdirSync(lockDir); console.log("acquired"); } catch { process.exit(3); }
+`);
+    const launch = () => {
+      const child = spawn(process.execPath, [script, root], { stdio: ["ignore", "pipe", "pipe"] });
+      return new Promise<{ code: number | null; stdout: string }>((resolve) => {
+        let stdout = "";
+        child.stdout.on("data", (chunk) => { stdout += chunk; });
+        child.on("close", (code) => resolve({ code, stdout }));
+      });
+    };
+    const [first, second] = await Promise.all([launch(), launch()]);
+    expect([first, second].filter((result) => result.stdout.includes("acquired")).length).toBe(1);
+    expect([first, second].filter((result) => result.code !== 0).length).toBe(1);
   });
 
   it("never persists functions, class instances, or invalid manifests", async () => {

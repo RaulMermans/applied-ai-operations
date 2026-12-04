@@ -276,6 +276,19 @@ importers:
         specifier: ^5.8.3
         version: 5.9.3
 
+  examples/governed-crm-update:
+    dependencies:
+      '@aao/framework':
+        specifier: workspace:*
+        version: link:../../packages/framework
+    devDependencies:
+      '@types/node':
+        specifier: ^22.15.3
+        version: 22.20.4
+      typescript:
+        specifier: ^5.8.3
+        version: 5.9.3
+
   examples/operational-request:
     dependencies:
       '@aao/approval':

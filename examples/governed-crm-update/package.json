@@ -1,0 +1,21 @@
+{
+  "name": "@aao/example-governed-crm-update",
+  "private": true,
+  "version": "0.0.0",
+  "license": "MIT",
+  "description": "Sprint 34 proof: governed external CRM status mutation with cross-process approval.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.23.4 <23.0.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@aao/framework": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.3",
+    "typescript": "^5.8.3"
+  }
+}

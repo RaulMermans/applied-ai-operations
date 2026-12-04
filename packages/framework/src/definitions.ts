@@ -8,6 +8,7 @@ import {
   type EvalDefinition,
   type GovernanceConfiguration,
   type ModelPolicySpec,
+  type ProviderIdempotency,
   type RetrySafety,
   type ToolIdempotency,
   type ToolSpec,
@@ -86,6 +87,8 @@ export interface ToolDefinitionInput {
   retrySafety?: RetrySafety;
   /** Tool Runtime semantics, unchanged: defaults to "none". */
   idempotency?: ToolIdempotency;
+  /** Trusted external-execution declaration. Required to list a Tool in `externalExecution.tools`. */
+  external?: { operation: string; targetSystem: string; providerIdempotency: ProviderIdempotency };
 }
 
 /** A validated Tool definition: still a `RegisteredTool`, with a frozen spec and a captured handler. */
@@ -94,6 +97,7 @@ export type ToolDefinition = Readonly<{
   handler: Readonly<ToolHandler>;
   retrySafety?: RetrySafety;
   idempotency?: ToolIdempotency;
+  external?: ToolDefinitionInput["external"];
 }>;
 
 /**
@@ -117,6 +121,7 @@ export function defineTool(input: ToolDefinitionInput): ToolDefinition {
     handler,
     ...(input.retrySafety !== undefined ? { retrySafety: input.retrySafety } : {}),
     ...(input.idempotency !== undefined ? { idempotency: input.idempotency } : {}),
+    ...(input.external !== undefined ? { external: Object.freeze({ ...input.external }) } : {}),
   };
   try {
     createToolRegistry().register({ ...definition, spec: { ...spec } });

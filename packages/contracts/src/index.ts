@@ -124,6 +124,28 @@ export {
 } from "./approval.js";
 
 export {
+  ExternalTargetSchema,
+  ProviderIdempotencySchema,
+  GovernedExternalActionProposalSchema,
+  ExternalExecutionOutcomeSchema,
+  ExternalActionIntentStatusSchema,
+  ExternalProviderInvocationStateSchema,
+  ExternalRecoveryStatusSchema,
+  ExternalActionRecordSchema,
+  fingerprintGovernedExternalAction,
+  externalIdempotencyKey,
+  parseGovernedExternalActionProposal,
+  type ExternalTarget,
+  type ProviderIdempotency,
+  type GovernedExternalActionProposal,
+  type ExternalExecutionOutcome,
+  type ExternalActionIntentStatus,
+  type ExternalProviderInvocationState,
+  type ExternalRecoveryStatus,
+  type ExternalActionRecord,
+} from "./external-action.js";
+
+export {
   EVAL_LIMITS,
   EVAL_ERROR_CODES,
   FORBIDDEN_EVAL_CODE_KEYS,

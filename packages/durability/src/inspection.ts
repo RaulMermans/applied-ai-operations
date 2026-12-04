@@ -1,4 +1,4 @@
-import type { ApprovalRecord, Principal, RunStatus } from "@aao/contracts";
+import type { ApprovalRecord, ExternalActionRecord, Principal, RunStatus } from "@aao/contracts";
 import { DurabilityError } from "./contracts.js";
 import type { DurabilityStore } from "./store.js";
 
@@ -22,6 +22,22 @@ export interface DurableRunInspection {
   failure?: { code: string; message: string };
   cancellation?: { requestedAt: string; requestedBy?: Principal; reasonCode?: string };
   operationCount: number;
+  /** Studio-ready governed external actions. Absent when the Run has none. */
+  externalActions?: readonly ExternalActionInspection[];
+}
+
+export interface ExternalActionInspection {
+  toolExecutionId: string;
+  toolRef: { id: string; version: string };
+  operation: string;
+  target: { system: string; resourceType: string; resourceId: string };
+  approvalId: string;
+  approvalRequestFingerprint: string;
+  intentStatus: ExternalActionRecord["intentStatus"];
+  providerInvocationState: ExternalActionRecord["providerInvocationState"];
+  outcome?: ExternalActionRecord["outcome"];
+  recoveryStatus?: ExternalActionRecord["recoveryStatus"];
+  failureReason?: string;
 }
 
 export interface DurableApprovalInspection {
@@ -46,6 +62,7 @@ export async function inspectDurableRun(store: DurabilityStore, runId: string): 
   if (!checkpoint) throw new DurabilityError("DURABILITY_CORRUPT_STATE");
   const operations = await store.getOperationsForRun(runId);
   const cancellation = await store.getCancellation(runId);
+  const externalActions = store.listExternalActions ? await store.listExternalActions(runId) : [];
   const snapshot = checkpoint.executionSnapshot;
   const wait = snapshot.wait;
   return {
@@ -64,6 +81,23 @@ export async function inspectDurableRun(store: DurabilityStore, runId: string): 
     ...(checkpoint.failure ? { failure: { code: checkpoint.failure.code, message: checkpoint.failure.message } } : {}),
     ...(cancellation ? { cancellation: { requestedAt: cancellation.requestedAt, ...(cancellation.requestedBy ? { requestedBy: cancellation.requestedBy } : {}), ...(cancellation.reasonCode ? { reasonCode: cancellation.reasonCode } : {}) } } : {}),
     operationCount: operations.length,
+    ...(externalActions.length > 0 ? { externalActions: externalActions.map(inspectExternalAction) } : {}),
+  };
+}
+
+function inspectExternalAction(record: ExternalActionRecord): ExternalActionInspection {
+  return {
+    toolExecutionId: record.toolExecutionId,
+    toolRef: record.proposal.toolRef,
+    operation: record.proposal.operation,
+    target: record.proposal.target,
+    approvalId: record.approvalId,
+    approvalRequestFingerprint: record.approvalRequestFingerprint,
+    intentStatus: record.intentStatus,
+    providerInvocationState: record.providerInvocationState,
+    ...(record.outcome ? { outcome: record.outcome } : {}),
+    ...(record.recoveryStatus ? { recoveryStatus: record.recoveryStatus } : {}),
+    ...(record.failureReason ? { failureReason: record.failureReason } : {}),
   };
 }
 
