@@ -72,7 +72,7 @@ export async function runVerify(options = {}) {
       "Public npm namespace ownership and publication rights are unverified.",
       "The packed consumer uses AI SDK 6 on Node 22; live model providers remain unverified.",
       "Dependency advisories are qualified separately by pnpm release:verify:security; this offline verdict does not imply publication eligibility.",
-      "External CRM mutation, persistent Framework Approval, and public publication are outside this qualification.",
+      "External CRM mutation and public publication are outside this qualification. Persistent Framework Approvals are qualified separately by pnpm proof:durable-framework.",
     ],
   };
   const write = () => {

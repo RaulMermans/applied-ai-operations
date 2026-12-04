@@ -263,6 +263,19 @@ importers:
         specifier: 6.0.220
         version: 6.0.220(zod@4.6.7)
 
+  examples/durable-account-update:
+    dependencies:
+      '@aao/framework':
+        specifier: workspace:*
+        version: link:../../packages/framework
+    devDependencies:
+      '@types/node':
+        specifier: ^22.15.3
+        version: 22.20.4
+      typescript:
+        specifier: ^5.8.3
+        version: 5.9.3
+
   examples/operational-request:
     dependencies:
       '@aao/approval':
@@ -567,6 +580,9 @@ importers:
       '@aao/contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@aao/durability':
+        specifier: workspace:*
+        version: link:../durability
       '@aao/evaluation':
         specifier: workspace:*
         version: link:../evaluation

@@ -27,7 +27,7 @@ describe("createAAO: explicit, validated, construction-time composition", () => 
     const { app } = appWith();
     expect(app.apiVersion).toBe(1);
     expect(Object.isFrozen(app) && Object.isFrozen(app.approvals)).toBe(true);
-    expect(Object.keys(app).sort()).toEqual(["apiVersion", "approvals", "prepareWorkflow"]);
+    expect(Object.keys(app).sort()).toEqual(["apiVersion", "approvals", "cancel", "durable", "prepareWorkflow", "runs"]);
   });
 
   it("requires a trusted principalForRun: there is no default identity", () => {
@@ -69,7 +69,7 @@ describe("prepareWorkflow: compile through the canonical compiler only", () => {
     expect(prepared.planFingerprint).toMatch(/^[a-f0-9]{64}$/);
     expect(appWith().app.prepareWorkflow(approvalWorkflowInput()).planFingerprint).toBe(prepared.planFingerprint);
     expect(app.prepareWorkflow(toolWorkflowInput()).planFingerprint).not.toBe(prepared.planFingerprint);
-    expect(Object.keys(prepared).sort()).toEqual(["continue", "execute", "planFingerprint", "workflow"]);
+    expect(Object.keys(prepared).sort()).toEqual(["continue", "execute", "planFingerprint", "resume", "workflow"]);
   });
 
   it("a graph error is FRAMEWORK_WORKFLOW_COMPILE_FAILED carrying the compiler's exact canonical diagnostics", () => {

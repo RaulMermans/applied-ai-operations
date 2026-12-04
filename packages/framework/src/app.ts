@@ -1,13 +1,15 @@
 import { createAgentNodeExecutor } from "@aao/agent-runtime";
 import { createApprovalEngine, createApprovalNodeExecutor, continueApprovedWorkflow } from "@aao/approval";
 import { authorizationContextFromAuthority, type AuthorizationContext } from "@aao/authorization";
-import { type ApprovalRecord, type AuditPort, type GovernanceConfiguration, type ModelPolicySpec, type NodeKind, type Principal, type ReliabilityPolicy, type RunState, type Workflow } from "@aao/contracts";
+import { emitAuditSafely, type ApprovalRecord, type AuditPort, type GovernanceConfiguration, type ModelPolicySpec, type NodeKind, type Principal, type ReliabilityPolicy, type RunState, type Workflow } from "@aao/contracts";
+import { DurabilityError, createDurableRuntimeHost, inspectDurableRun, listDurableApprovals, listDurableRuns, type DurabilityStore, type DurableApprovalInspection, type DurableRunInspection, type DurableRunResult } from "@aao/durability";
 import { createGovernanceRegistry, resolveAuthority, type GovernanceRegistry } from "@aao/governance";
 import { createModelNodeExecutor, type ModelAdapterDefinition } from "@aao/model-runtime";
 import { createDeterministicNodeExecutor, createNodeRegistry, createSystemClock, executeWorkflow, finalOutputExecutor, type DeterministicExecutor, type NodeExecutor, type RuntimeClock, type RuntimeExecutionState, type RuntimeTracePort, type WorkflowExecutionResult } from "@aao/runtime";
 import { createToolNodeExecutor, createToolRegistry, type ToolAuthorizationTarget, type ToolRegistry } from "@aao/tool-runtime";
 import { compileWorkflow } from "@aao/workflow-dsl";
 import { defineGovernance, defineWorkflow, type ToolDefinition } from "./definitions.js";
+import { asWorkflowResult, fingerprintHostBindings } from "./durable.js";
 import { AAOFrameworkError } from "./errors.js";
 import { deepFreeze, registrationFailure } from "./internal.js";
 import { composeModels, type AgentDefinition, type ModelBindingDefinition } from "./models.js";
@@ -58,6 +60,12 @@ export interface AAOOptions {
    */
   audit?: AuditPort;
   clock?: AAOClock;
+  /**
+   * Optional local durability. When set, the app uses the canonical
+   * `@aao/durability` host and the store's Approval repository. In-memory
+   * execution remains the default when omitted.
+   */
+  durability?: { store: DurabilityStore };
 }
 
 export interface ExecuteWorkflowInput {
@@ -80,6 +88,8 @@ export interface PreparedWorkflow {
   execute(input: ExecuteWorkflowInput): Promise<WorkflowExecutionResult>;
   /** Continues a Run waiting for Approval through the canonical Approval bridge. A still-pending Approval stays a canonical failure. */
   continue(execution: RuntimeExecutionState): Promise<WorkflowExecutionResult>;
+  /** Resumes a durable Run by identity from persisted truth. Unavailable without durability. */
+  resume(runId: string): Promise<WorkflowExecutionResult>;
 }
 
 /** A small façade over the canonical Approval Engine. Records are immutable; there is no direct mutation. */
@@ -88,6 +98,8 @@ export interface AAOApprovals {
   /** `approver` is a host-attested human principal. Eligibility and self-approval rules are the Approval Engine's; its canonical `ApprovalError` (with `code`) is thrown unchanged. */
   approve(approvalId: string, approver: Principal): ApprovalRecord;
   reject(approvalId: string, approver: Principal): ApprovalRecord;
+  /** Bounded local listing of persisted Approvals. Empty without durability. */
+  list(): readonly DurableApprovalInspection[];
 }
 
 /**
@@ -101,11 +113,19 @@ export interface PrepareWorkflowOptions {
   reliability?: { policiesByNodeId: Readonly<Record<string, ReliabilityPolicy>> };
 }
 
+export interface AAORuns {
+  inspect(runId: string): Promise<DurableRunInspection | undefined>;
+  list(): Promise<readonly DurableRunInspection[]>;
+}
+
 export interface AAOApp {
   readonly apiVersion: typeof AAO_FRAMEWORK_API_VERSION;
+  readonly durable: boolean;
   /** Compiles a canonical Workflow (no second compiler) into a `PreparedWorkflow`. Throws `AAOFrameworkError` on preparation failures only. */
   prepareWorkflow(workflow: Workflow, options?: PrepareWorkflowOptions): PreparedWorkflow;
   readonly approvals: AAOApprovals;
+  readonly runs: AAORuns;
+  cancel(runId: string): Promise<{ ok: true } | DurableRunResult>;
 }
 
 /**
@@ -155,6 +175,10 @@ export function createAAO(options: AAOOptions): AAOApp {
   if (trace !== undefined && typeof trace?.emit !== "function") throw new AAOFrameworkError("FRAMEWORK_INVALID_CONFIGURATION", "trace must provide emit()");
   const audit = options.audit;
   if (audit !== undefined && typeof audit?.emit !== "function") throw new AAOFrameworkError("FRAMEWORK_INVALID_CONFIGURATION", "audit must provide emit()");
+  if (options.durability !== undefined && (options.durability === null || typeof options.durability !== "object" || options.durability.store === null || typeof options.durability.store !== "object")) {
+    throw new AAOFrameworkError("FRAMEWORK_INVALID_CONFIGURATION", "durability.store must be a DurabilityStore");
+  }
+  const durableStore = options.durability?.store;
 
   let governance: GovernanceRegistry;
   try {
@@ -183,7 +207,16 @@ export function createAAO(options: AAOOptions): AAOApp {
     throw registrationFailure("FRAMEWORK_INVALID_CONFIGURATION", "deterministic executor", error);
   }
 
-  const approvalEngine = createApprovalEngine({ governance, clock, ...(audit !== undefined ? { audit } : {}) });
+  const hostBindingsFingerprint = fingerprintHostBindings({
+    tools: [...(options.tools ?? [])].map((tool) => `${tool.spec.id}@${tool.spec.version}`).sort(),
+    modelAdapters: [...(options.modelAdapters ?? [])].map((adapter) => `${adapter.manifest.id}@${adapter.manifest.version}`).sort(),
+    modelBindings: [...(options.modelBindings ?? [])].map((binding) => binding.id).sort(),
+    modelPolicies: [...(options.modelPolicies ?? [])].map((policy) => policy.id).sort(),
+    agents: [...(options.agents ?? [])].map((agent) => `${agent.spec.id}@${agent.spec.version}`).sort(),
+    deterministicExecutors: [...(options.deterministicExecutors ?? [])].map((executor) => `${executor.id}@${executor.version}`).sort(),
+  });
+
+  const approvalEngine = createApprovalEngine({ governance, clock, ...(audit !== undefined ? { audit } : {}), ...(durableStore !== undefined ? { repository: durableStore.approvals } : {}) });
   const nodes = createNodeRegistry();
   nodes.register(createToolNodeExecutor({ tools, resolveAuthorizationContext: governedAuthorization(governance, tools, principalForRun), ...(audit !== undefined ? { audit } : {}) }));
   nodes.register(createApprovalNodeExecutor(approvalEngine, (runId) => principalForRun(Object.freeze({ runId }))));
@@ -211,11 +244,37 @@ export function createAAO(options: AAOOptions): AAOApp {
     const policies = prepareOptions?.reliability?.policiesByNodeId;
     const options = policies === undefined ? runtimeOptions : Object.freeze({ ...runtimeOptions, reliability: { policiesByNodeId: JSON.parse(JSON.stringify(policies)) as Record<string, ReliabilityPolicy> } });
     const planFingerprint = fingerprintCompiledPlan(plan);
+    if (durableStore !== undefined) {
+      const host = createDurableRuntimeHost({
+        store: durableStore,
+        plan,
+        registry: nodes,
+        approvals: approvalEngine,
+        clock,
+        ...(trace !== undefined ? { trace } : {}),
+        ...(audit !== undefined ? { audit } : {}),
+        ...(policies === undefined ? {} : { reliability: { policiesByNodeId: JSON.parse(JSON.stringify(policies)) as Record<string, ReliabilityPolicy> } }),
+        runBindings: {
+          requesterForRun: (runId) => principalForRun(Object.freeze({ runId })),
+          hostBindingsFingerprint,
+        },
+      });
+      return Object.freeze({
+        workflow,
+        planFingerprint,
+        execute: async (request: ExecuteWorkflowInput) => asWorkflowResult(await host.execute({ runId: request?.runId, initialState: request?.initialState })),
+        continue: async (execution: RuntimeExecutionState) => asWorkflowResult(await host.resume(execution?.run?.runId)),
+        resume: async (runId: string) => asWorkflowResult(await host.resume(runId)),
+      });
+    }
     return Object.freeze({
       workflow,
       planFingerprint,
       execute: (request: ExecuteWorkflowInput) => executeWorkflow({ runId: request?.runId, initialState: request?.initialState, plan, registry: nodes, options }),
       continue: (execution: RuntimeExecutionState) => continueApprovedWorkflow(approvalEngine, { plan, registry: nodes, execution, options }),
+      resume: async () => {
+        throw new AAOFrameworkError("FRAMEWORK_FEATURE_NOT_AVAILABLE", "resume requires createAAO({ durability })");
+      },
     });
   }
 
@@ -223,7 +282,26 @@ export function createAAO(options: AAOOptions): AAOApp {
     get: (approvalId: string) => approvalEngine.getApproval(approvalId),
     approve: (approvalId: string, approver: Principal) => approvalEngine.approve(approvalId, approver),
     reject: (approvalId: string, approver: Principal) => approvalEngine.reject(approvalId, approver),
+    list: () => (durableStore !== undefined ? listDurableApprovals(durableStore) : []),
   });
 
-  return deepFreeze({ apiVersion: AAO_FRAMEWORK_API_VERSION, prepareWorkflow, approvals });
+  const runs: AAORuns = Object.freeze({
+    inspect: (runId: string) => durableStore === undefined ? Promise.resolve(undefined) : inspectDurableRun(durableStore, runId),
+    list: () => durableStore === undefined ? Promise.resolve([]) : listDurableRuns(durableStore),
+  });
+
+  async function cancel(runId: string): Promise<{ ok: true } | DurableRunResult> {
+    if (durableStore === undefined) throw new AAOFrameworkError("FRAMEWORK_FEATURE_NOT_AVAILABLE", "cancellation requires createAAO({ durability })");
+    const requestedBy = principalForRun(Object.freeze({ runId }));
+    try {
+      const cancellation = await durableStore.requestCancellation(runId, clock.now(), { requestedBy });
+      emitAuditSafely(audit, { type: "run.cancellation.requested", runId, actor: { id: requestedBy.id, type: requestedBy.type }, target: { kind: "run", runId }, occurredAt: cancellation.requestedAt, key: { runId }, payload: {} });
+      return { ok: true };
+    } catch (error) {
+      const code = error instanceof DurabilityError ? error.code : "DURABILITY_IO_FAILED";
+      return { ok: false, failure: { code, message: code } };
+    }
+  }
+
+  return deepFreeze({ apiVersion: AAO_FRAMEWORK_API_VERSION, durable: durableStore !== undefined, prepareWorkflow, approvals, runs, cancel });
 }

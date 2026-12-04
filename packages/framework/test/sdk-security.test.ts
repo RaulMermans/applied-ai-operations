@@ -4,7 +4,7 @@ import { parsePnpmClosureEntry } from "../../../scripts/sdk-consumer.mjs";
 
 const hex = (digit: string) => digit.repeat(64);
 const now = Date.parse("2026-12-03T12:00:00.000Z");
-const sdk = { sourceCommit: "a".repeat(40), version: "0.1.0-alpha.5", manifestSha256: hex("b"),
+const sdk = { sourceCommit: "a".repeat(40), version: "0.1.0-alpha.6", manifestSha256: hex("b"),
   consumer: { npm: { runtimeLockSha256: hex("c") }, pnpm: { runtimeLockSha256: hex("d") } } };
 const consumer = (packageManager: "npm" | "pnpm") => ({ packageManager,
   runtimeLockSha256: sdk.consumer[packageManager].runtimeLockSha256, auditSha256: hex("e"),

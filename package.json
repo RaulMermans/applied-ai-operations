@@ -32,6 +32,7 @@
     "sdk:pack": "node scripts/sdk-package.mjs",
     "sdk:consumer": "node scripts/sdk-consumer.mjs",
     "proof:developer-experience": "node scripts/proof-developer-experience.mjs",
+    "proof:durable-framework": "node scripts/proof-durable-framework.mjs",
     "release:verify:sdk": "node scripts/release-verify-sdk.mjs",
     "release:verify:security": "node scripts/sdk-security.mjs",
     "check": "pnpm run typecheck && pnpm run lint && pnpm run test && node packages/framework/dist/cli/main.js eval ci && node packages/framework/dist/cli/main.js eval adapters"
