@@ -71,7 +71,7 @@ Adapters (Model, Tool, MCP) implement AAO contracts and grant nothing. Tool spec
 
 ## Local HTTP exposure
 
-The Control Center is GET/HEAD-only and unauthenticated. It requires a loopback `Host` and, when present, a loopback `Origin`; it refuses `Sec-Fetch-Site: cross-site` and emits no CORS headers. HTML is served under `default-src 'none'; frame-ancestors 'none'`. Binding to a non-loopback address disables inspection entirely. The default source is the demo fixture (`DEMO DATA — NOT LIVE OPERATIONS`), and live evidence requires a host-constructed source.
+The Control Center is GET/HEAD-only. In `--demo` it remains unauthenticated on loopback. When Studio serves a real `--project`, `/`, `/control-center`, and `/api/v1/inspection/*` require a Studio session and the exact process Origin. Studio mutations additionally require CSRF, JSON, and host-attested requester or reviewer identity ([ADR-045](../decisions/ADR-045-studio-operational-boundary.md)). Binding to a non-loopback address disables inspection entirely. The default source is the demo fixture (`DEMO DATA — NOT LIVE OPERATIONS`), and live evidence requires a host-constructed source.
 
 ## Privacy and audit
 

@@ -2,7 +2,7 @@
 
 This inventory describes the source-distributed Local V1 baseline. The separate [Sprint 31 SDK distribution](sdk-distribution.md) packages the same governed runtime for independent local consumption; publication and live providers remain unverified.
 
-Sprint 36 adds optional AAO Studio on the existing control plane. Live EspoCRM and live model inference remain unverified without authorized credentials. Destructive and sensitive-data classes remain deferred. Publication remains unauthorized.
+Sprint 37 adds operational AAO Studio (host-attested start/approve/resume) on the existing control plane. Live EspoCRM and live model inference remain unverified without authorized credentials. Destructive and sensitive-data classes remain deferred. Publication remains unauthorized.
 
 Classifications:
 
@@ -25,6 +25,6 @@ Classifications:
 | Company configuration | IMPLEMENTED_AND_VERIFIED | `CompanyManifestV1` preflight; Northstar Commerce and Arbor Consulting run the same three workflows. Process-local isolation, not distributed multitenancy. |
 | Capability Packs | IMPLEMENTED_AND_VERIFIED | Three packs, compatibility against trusted registration snapshots. Default Control Center view is `NOT_VERIFIED` without that evidence. |
 | Control Center | IMPLEMENTED_WITH_LIMITATIONS | Read-only CLI/API/HTML, loopback, GET-only. Demo provenance by default. |
-| AAO Studio | IMPLEMENTED_WITH_LIMITATIONS | Optional React shell, local operator cookie, read-only `/api/v1/studio/*`, persisted Run inspection. Not in the SDK closure. Not SSO. Live providers NOT_VERIFIED. |
+| AAO Studio | IMPLEMENTED_WITH_LIMITATIONS | Optional React shell, host-attested viewer/requester/reviewer sessions, Workflow Explorer, Run Inspector, Approval resolve, Audit. Mutations delegate to the Framework API. Not in the SDK closure. Not SSO. Live providers NOT_VERIFIED. |
 | Security | IMPLEMENTED_WITH_LIMITATIONS | Adversarial suite in `examples/security-hardening` (Sprint 29/29C), enforced in `pnpm test`, `pnpm proof:security-hardening`, and Local V1 release verification. Canonical Zod is 4.6.7 under [ADR-040](../decisions/ADR-040-proposed-zod-isolation-exception.md). Publication still requires a current `pnpm release:verify:security` pass. |
 | Distribution | IMPLEMENTED_WITH_LIMITATIONS | Source checkout + pnpm. Packed tarballs inspected, not published. Standalone npm install of one package is `NOT_SUPPORTED`. |
