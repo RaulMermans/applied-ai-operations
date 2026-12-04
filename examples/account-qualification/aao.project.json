@@ -18,7 +18,7 @@
     }
   ],
   "requirements": {
-    "environment": ["AAO_ESPOCRM_BASE_URL", "AAO_ESPOCRM_API_KEY", "AAO_ESPOCRM_ALLOWED_ACCOUNT_IDS", "AAO_MODEL_PROVIDER"],
+    "environment": [],
     "integrations": ["espocrm"],
     "models": ["qualification.assess"]
   },
