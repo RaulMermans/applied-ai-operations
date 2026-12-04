@@ -1,7 +1,9 @@
 import { spawn, execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { request as httpRequest } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { clearTimeout, setTimeout } from "node:timers";
 import { ROOT, SDK_VERSION } from "./sdk-package.mjs";
 
 function run(command, args, cwd, env, expected = 0) {
@@ -83,9 +85,17 @@ try {
       reject(new Error(`Studio exited ${code}\n${stdout}\n${stderr}`));
     });
   });
-  const page = await fetch("http://127.0.0.1:4011/studio");
-  const html = await page.text();
-  if (page.status !== 200 || !html.includes("root")) throw new Error(`Studio assets not served (${page.status})`);
+  const page = await new Promise((resolve, reject) => {
+    const req = httpRequest("http://127.0.0.1:4011/studio", (response) => {
+      let body = "";
+      response.setEncoding("utf8");
+      response.on("data", (chunk) => { body += chunk; });
+      response.on("end", () => resolve({ status: response.statusCode ?? 0, body }));
+    });
+    req.on("error", reject);
+    req.end();
+  });
+  if (page.status !== 200 || !page.body.includes("root")) throw new Error(`Studio assets not served (${page.status})`);
   child.kill("SIGTERM");
   await new Promise((resolveClose) => child.once("exit", resolveClose));
   process.stdout.write("AAO_STUDIO_INDEPENDENT_INSTALL_VERIFIED\n");
