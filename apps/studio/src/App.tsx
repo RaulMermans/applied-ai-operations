@@ -2,8 +2,9 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react
 import {
   Activity, Boxes, ClipboardCheck, Gauge, LayoutDashboard, LogOut, Plug, RefreshCw, ScrollText, Settings, Shield,
 } from "lucide-react";
-import { api, StudioApiError, type StudioProject } from "./api";
+import { api, StudioApiError, type StudioProject, type StudioSession } from "./api";
 import { ApprovalsPage } from "./pages/ApprovalsPage";
+import { AuditPage } from "./pages/AuditPage";
 import { IntegrationsPage } from "./pages/IntegrationsPage";
 import { OverviewPage } from "./pages/OverviewPage";
 import { RunDetailPage } from "./pages/RunDetailPage";
@@ -15,7 +16,7 @@ type Route =
   | { name: "overview" }
   | { name: "workflows"; id?: string }
   | { name: "runs"; id?: string }
-  | { name: "approvals" }
+  | { name: "approvals"; id?: string }
   | { name: "integrations" }
   | { name: "packs" }
   | { name: "evaluations" }
@@ -27,7 +28,7 @@ function parseRoute(hash: string): Route {
   const [head, id] = path.split("/");
   if (head === "workflows") return { name: "workflows", id: id || undefined };
   if (head === "runs") return { name: "runs", id: id || undefined };
-  if (head === "approvals") return { name: "approvals" };
+  if (head === "approvals") return { name: "approvals", id: id || undefined };
   if (head === "integrations") return { name: "integrations" };
   if (head === "packs") return { name: "packs" };
   if (head === "evaluations") return { name: "evaluations" };
@@ -44,18 +45,20 @@ const NAV = [
   { href: "#/integrations", name: "integrations", label: "Integrations", icon: Plug, ready: true },
   { href: "#/packs", name: "packs", label: "Capability Packs", icon: Gauge, ready: false },
   { href: "#/evaluations", name: "evaluations", label: "Evaluations", icon: Shield, ready: false },
-  { href: "#/audit", name: "audit", label: "Audit", icon: ScrollText, ready: false },
+  { href: "#/audit", name: "audit", label: "Audit", icon: ScrollText, ready: true },
   { href: "#/settings", name: "settings", label: "Settings", icon: Settings, ready: false },
 ] as const;
 
 export function App() {
   const [route, setRoute] = useState<Route>(() => parseRoute(window.location.hash));
   const [authed, setAuthed] = useState<boolean | null>(null);
+  const [session, setSession] = useState<StudioSession | null>(null);
   const [token, setToken] = useState("");
   const [loginError, setLoginError] = useState<string | null>(null);
   const [project, setProject] = useState<StudioProject | null>(null);
+  const [projectError, setProjectError] = useState<string | null>(null);
+  const [controlError, setControlError] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
-  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     const onHash = () => setRoute(parseRoute(window.location.hash));
@@ -65,12 +68,29 @@ export function App() {
 
   const loadSession = useCallback(async () => {
     try {
-      await api.session();
+      const next = await api.session();
+      setSession(next);
       setAuthed(true);
-      setProject(await api.project());
+      setControlError(null);
+      try {
+        setProject(await api.project());
+        setProjectError(null);
+      } catch (error) {
+        if (error instanceof StudioApiError && error.status === 401) {
+          setAuthed(false);
+          setSession(null);
+          return;
+        }
+        setProjectError(error instanceof Error ? error.message : "Project unavailable");
+      }
     } catch (error) {
-      if (error instanceof StudioApiError && error.status === 401) setAuthed(false);
-      else setAuthed(false);
+      if (error instanceof StudioApiError && error.status === 401) {
+        setAuthed(false);
+        setSession(null);
+        setControlError(null);
+        return;
+      }
+      setControlError(error instanceof Error ? error.message : "Control plane unavailable");
     }
   }, []);
 
@@ -80,8 +100,9 @@ export function App() {
     event.preventDefault();
     setLoginError(null);
     try {
-      await api.login(token.trim());
+      const next = await api.login(token.trim());
       setToken("");
+      setSession(next);
       setAuthed(true);
       setProject(await api.project());
     } catch (error) {
@@ -92,8 +113,8 @@ export function App() {
   const title = useMemo(() => {
     switch (route.name) {
       case "overview": return "Overview";
-      case "workflows": return route.id ? "Workflow" : "Workflows";
-      case "runs": return route.id ? "Run" : "Runs";
+      case "workflows": return route.id ? "Workflow explorer" : "Workflows";
+      case "runs": return route.id ? "Run inspector" : "Runs";
       case "approvals": return "Approvals";
       case "integrations": return "Integrations";
       case "packs": return "Capability Packs";
@@ -102,6 +123,19 @@ export function App() {
       case "settings": return "Settings";
     }
   }, [route]);
+
+  if (controlError && authed !== true) {
+    return (
+      <div className="login">
+        <div className="login-card">
+          <h1>Studio unavailable</h1>
+          <p>The local control plane did not accept this inspection request. This is not treated as a failed login.</p>
+          <div className="error">{controlError}</div>
+          <button className="btn" type="button" onClick={() => { setControlError(null); void loadSession(); }}>Retry</button>
+        </div>
+      </div>
+    );
+  }
 
   if (authed === false) {
     return (
@@ -112,10 +146,10 @@ export function App() {
             <div><strong>AAO</strong><small>STUDIO</small></div>
           </div>
           <h1>Local operator sign-in</h1>
-          <p>Paste the operator token printed by this Studio process. The token is not stored in the browser.</p>
+          <p>Paste a process-issued viewer, requester, or reviewer token. Login does not grant mutation authority by itself.</p>
           <form onSubmit={login}>
             <label>
-              Operator token
+              Host-issued token
               <input className="input" type="password" autoComplete="off" value={token} onChange={(event) => setToken(event.target.value)} />
             </label>
             {loginError ? <div className="error">{loginError}</div> : null}
@@ -158,16 +192,16 @@ export function App() {
         <header className="topbar">
           <div className="topbar-meta">
             <span className="workspace">{project?.name ?? "AAO"}</span>
-            <span className="crumb">{project?.projectId}</span>
+            <span className="crumb">{session?.identity.id} · {session?.identity.authority}</span>
             <span className="banner"><strong>{project?.provenance.label}</strong></span>
           </div>
           <div className="topbar-actions">
-            <span className="dot" title="Loopback connected" />
+            <span className={project && !projectError ? "dot" : "dot off"} title={projectError ? `Project unavailable: ${projectError}` : project ? "Project source attached" : "No project source"} />
             <span className="crumb">{project?.dataClass.replaceAll("_", " ")}</span>
-            <button className="btn" type="button" onClick={() => { setBusy(true); setRefreshKey((value) => value + 1); setBusy(false); }}>
-              <RefreshCw size={14} /> {busy ? "Refreshing" : "Refresh"}
+            <button className="btn" type="button" onClick={() => setRefreshKey((value) => value + 1)}>
+              <RefreshCw size={14} /> Refresh
             </button>
-            <button className="btn" type="button" onClick={() => { void api.logout().finally(() => setAuthed(false)); }}>
+            <button className="btn" type="button" onClick={() => { void api.logout().finally(() => { setAuthed(false); setSession(null); }); }}>
               <LogOut size={14} /> Sign out
             </button>
           </div>
@@ -176,18 +210,19 @@ export function App() {
           <div className="page-head">
             <div>
               <h1>{title}</h1>
-              <p>Read-only inspection. Execution and Approvals stay on the CLI.</p>
+              <p>{project?.operations.enabled ? "Canonical Framework execution through the trusted project host." : "Inspection session. Mutations require a host-attested requester or reviewer token."}</p>
             </div>
           </div>
+          {projectError ? <div className="error">Project source unavailable: {projectError}</div> : null}
           {route.name === "overview" ? <OverviewPage key={refreshKey} /> : null}
-          {route.name === "workflows" ? <WorkflowsPage key={refreshKey} selectedId={route.id} /> : null}
+          {route.name === "workflows" ? <WorkflowsPage key={refreshKey} selectedId={route.id} project={project} canExecute={session?.capabilities.execute === true} /> : null}
           {route.name === "runs" && !route.id ? <RunsPage key={refreshKey} /> : null}
-          {route.name === "runs" && route.id ? <RunDetailPage key={refreshKey} runId={route.id} /> : null}
-          {route.name === "approvals" ? <ApprovalsPage key={refreshKey} /> : null}
+          {route.name === "runs" && route.id ? <RunDetailPage key={refreshKey} runId={route.id} canExecute={session?.capabilities.execute === true} refreshKey={refreshKey} /> : null}
+          {route.name === "approvals" ? <ApprovalsPage key={refreshKey} selectedId={route.id} canReview={session?.capabilities.resolveApprovals === true} /> : null}
           {route.name === "integrations" ? <IntegrationsPage key={refreshKey} /> : null}
           {route.name === "packs" ? <UnavailablePage title="Capability Packs" sprint="38" /> : null}
           {route.name === "evaluations" ? <UnavailablePage title="Evaluations" sprint="38" /> : null}
-          {route.name === "audit" ? <UnavailablePage title="Audit" sprint="37" /> : null}
+          {route.name === "audit" ? <AuditPage key={refreshKey} /> : null}
           {route.name === "settings" ? <UnavailablePage title="Settings" sprint="38" /> : null}
         </main>
       </div>

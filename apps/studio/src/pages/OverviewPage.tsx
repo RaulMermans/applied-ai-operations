@@ -22,6 +22,27 @@ export function OverviewPage() {
         ))}
       </div>
       {data.emptyGuidance ? <div className="panel"><div className="empty">{data.emptyGuidance}</div></div> : null}
+      {!data.project.operations.enabled ? <div className="banner">{data.project.operations.reason}</div> : (
+        <div className="banner">Operational host is enabled for {data.project.operations.requester?.id ?? "requester"} / {data.project.operations.reviewer?.id ?? "reviewer"}.</div>
+      )}
+      {data.unresolvedExternalActions.length > 0 ? (
+        <div className="panel">
+          <h2>Unresolved external actions</h2>
+          <table className="data">
+            <thead><tr><th>Run</th><th>Operation</th><th>Resource</th><th>Outcome</th></tr></thead>
+            <tbody>
+              {data.unresolvedExternalActions.map((item) => (
+                <tr className="clickable warn-row" key={`${item.runId}-${item.operation}-${item.resourceId}`} onClick={() => { window.location.hash = `#/runs/${item.runId}`; }}>
+                  <td className="mono">{item.runId}</td>
+                  <td className="mono">{item.operation}</td>
+                  <td className="mono">{item.resourceId}</td>
+                  <td>{item.outcomeStatus}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
       <div className="panel">
         <h2>Recent executions</h2>
         <table className="data">
@@ -31,23 +52,8 @@ export function OverviewPage() {
               <tr className="clickable" key={run.runId} onClick={() => { window.location.hash = `#/runs/${run.runId}`; }}>
                 <td className="mono">{run.runId}</td>
                 <td><StatusBadge value={run.status} /></td>
-                <td className="mono">{run.workflowId}@{run.workflowVersion}</td>
+                <td>{run.workflowId}</td>
                 <td className="mono">{run.startedAt ?? "—"}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <div className="panel">
-        <h2>Data sources</h2>
-        <table className="data">
-          <thead><tr><th>Source</th><th>Status</th><th>Note</th></tr></thead>
-          <tbody>
-            {data.project.inspectionSources.map((source) => (
-              <tr key={source.sourceId}>
-                <td>{source.sourceId}</td>
-                <td><StatusBadge value={source.status} /></td>
-                <td>{source.diagnostic ?? "—"}</td>
               </tr>
             ))}
           </tbody>

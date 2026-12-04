@@ -1,6 +1,6 @@
 # Capabilities and status
 
-Sprint 36 adds optional AAO Studio on the existing control plane. SDK candidate remains `0.1.0-alpha.8`. Live EspoCRM and live model inference remain unverified. Public npm availability and namespace rights remain unverified.
+Sprint 37 adds operational AAO Studio (start, inspect, approve, resume) on the existing control plane. SDK candidate remains `0.1.0-alpha.8`. Live EspoCRM and live model inference remain unverified. Public npm availability and namespace rights remain unverified.
 
 The detailed capability inventory that used to live in the root README. The [README](../README.md) is the summary; this page lists what each package does today and what it deliberately does not do.
 

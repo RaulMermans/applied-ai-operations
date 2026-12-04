@@ -26,7 +26,7 @@ export type StudioEvidenceKind = z.infer<typeof StudioEvidenceKindSchema>;
 
 export const StudioProjectSchema = z
   .object({
-    readOnly: z.literal(true),
+    readOnly: z.boolean(),
     dataClass: StudioDataClassSchema,
     evidenceKind: StudioEvidenceKindSchema,
     name: bounded,
@@ -48,6 +48,14 @@ export const StudioProjectSchema = z
     inspectionSources: z.array(SourceStatusSummarySchema),
     provenance: OperatorSourceProvenanceSchema,
     liveProviderVerification: z.enum(["NOT_VERIFIED", "UNAVAILABLE", "READY"]),
+    operations: z
+      .object({
+        enabled: z.boolean(),
+        reason: bounded,
+        requester: z.object({ id: bounded, hostEntry: bounded }).strict().optional(),
+        reviewer: z.object({ id: bounded, hostEntry: bounded }).strict().optional(),
+      })
+      .strict(),
   })
   .strict();
 export type StudioProject = z.infer<typeof StudioProjectSchema>;
@@ -89,7 +97,21 @@ export type StudioOverview = z.infer<typeof StudioOverviewSchema>;
 export const StudioSessionSchema = z
   .object({
     authenticated: z.literal(true),
-    operator: z.object({ id: z.literal("local.studio.operator"), type: z.literal("user") }).strict(),
+    identity: z
+      .object({
+        id: bounded,
+        type: z.literal("user"),
+        authority: z.enum(["inspect", "execute", "review"]),
+      })
+      .strict(),
+    csrfToken: z.string().min(16).max(128),
+    capabilities: z
+      .object({
+        inspect: z.literal(true),
+        execute: z.boolean(),
+        resolveApprovals: z.boolean(),
+      })
+      .strict(),
     boundHost: z.literal("loopback"),
     expiresAt: z.string().min(1),
     dataClass: StudioDataClassSchema,

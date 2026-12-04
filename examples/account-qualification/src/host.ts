@@ -1,5 +1,6 @@
 import { createAAO, createFileDurabilityStore, defineGovernance, defineModelPolicy, type Principal } from "@aao/framework";
 import { createEspoCrmHttpProvider, createEspoCrmTools } from "@aao/integration-espocrm";
+import { createAuditRecorder, createFileAuditStore, createFileTraceStore, createTraceRecorder } from "@aao/observability";
 import { join } from "node:path";
 import { qualificationExecutors } from "./executors.js";
 import {
@@ -38,10 +39,17 @@ export interface QualificationHostOptions {
   env?: NodeJS.ProcessEnv;
 }
 
+function observability(stateRoot: string) {
+  return {
+    trace: createTraceRecorder({ store: createFileTraceStore({ root: join(stateRoot, "trace") }) }),
+    audit: createAuditRecorder({ store: createFileAuditStore({ root: join(stateRoot, "audit") }) }),
+  };
+}
+
 export function createQualificationApp(options: QualificationHostOptions) {
   const env = options.env ?? process.env;
   const scenario = options.scenario ?? "well_supported";
-  const stateRoot = options.stateRoot ?? join(process.cwd(), ".aao", "state");
+  const stateRoot = options.stateRoot ?? join(process.env.AAO_PROJECT_ROOT ?? process.cwd(), ".aao", "state");
   const mode = resolveQualificationExecutionMode(env);
   const fixture = options.fixture ?? createFixtureCrm(
     SYNTHETIC_ACCOUNTS[scenario] ?? SYNTHETIC_ACCOUNTS.well_supported!,
@@ -67,6 +75,7 @@ export function createQualificationApp(options: QualificationHostOptions) {
       principalForRun: () => options.principal,
       tools: [tools.getAccount, tools.getEvidence, tools.applyQualification],
       durability: { store: createFileDurabilityStore({ root: stateRoot }) },
+      ...observability(stateRoot),
       externalExecution: { enabled: true, tools: [{ id: "espocrm.account.apply_qualification", version: "1.0.0" }] },
       deterministicExecutors: [...qualificationExecutors],
       modelAdapters: [liveModel],
@@ -95,6 +104,7 @@ export function createQualificationApp(options: QualificationHostOptions) {
     principalForRun: () => options.principal,
     tools: [tools.getAccount, tools.getEvidence, tools.applyQualification],
     durability: { store: createFileDurabilityStore({ root: stateRoot }) },
+    ...observability(stateRoot),
     externalExecution: { enabled: true, tools: [{ id: "espocrm.account.apply_qualification", version: "1.0.0" }] },
     deterministicExecutors: [...qualificationExecutors],
     modelAdapters: [scripted],

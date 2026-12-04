@@ -32,15 +32,24 @@ importers:
 
   apps/control-plane:
     dependencies:
+      '@aao/approval':
+        specifier: workspace:*
+        version: link:../../packages/approval
       '@aao/config':
         specifier: workspace:*
         version: link:../../packages/config
+      '@aao/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
       '@aao/durability':
         specifier: workspace:*
         version: link:../../packages/durability
       '@aao/framework':
         specifier: workspace:*
         version: link:../../packages/framework
+      '@aao/observability':
+        specifier: workspace:*
+        version: link:../../packages/observability
       '@aao/operator-inspection':
         specifier: workspace:*
         version: link:../../packages/operator-inspection
@@ -142,6 +151,9 @@ importers:
       '@aao/integration-espocrm':
         specifier: workspace:*
         version: link:../../packages/integration-espocrm
+      '@aao/observability':
+        specifier: workspace:*
+        version: link:../../packages/observability
     devDependencies:
       '@types/node':
         specifier: ^22.15.3

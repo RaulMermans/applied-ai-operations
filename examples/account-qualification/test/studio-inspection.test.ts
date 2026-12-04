@@ -38,6 +38,7 @@ describe("studio project inspection against persisted qualification Runs", () =>
     });
     const headers = { host: "127.0.0.1:4000", origin: "http://127.0.0.1:4000", "content-type": "application/json" };
     const login = await app.inject({ method: "POST", url: "/api/v1/studio/session", headers, payload: { token: sessions.bootstrapToken } });
+    expect(login.json().identity.authority).toBe("inspect");
     const cookie = String(login.headers["set-cookie"]).split(";")[0]!;
     const authed = { host: "127.0.0.1:4000", origin: "http://127.0.0.1:4000", cookie };
 

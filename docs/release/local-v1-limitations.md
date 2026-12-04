@@ -34,9 +34,10 @@ Sprint 32B adds deterministic collection and source-size bounds plus a shared `i
 - MCP is stdio only. Remote MCP metadata grants no authority. The host is responsible for what executable it launches; there is no sandbox for arbitrary MCP binaries.
 - Model adapters in the proofs and benchmarks are deterministic fakes. Those numbers are not OpenAI, Anthropic, or GPU inference latency.
 
-## Control Center
+## Control Center and Studio
 
-- Local, GET-only, unauthenticated, loopback-restricted.
+- Control Center HTML is GET/HEAD-only and loopback-restricted. `--demo` is unauthenticated; `--project` requires a Studio session for those same routes.
+- Studio mutations use host-attested requester/reviewer tokens, exact Origin, and CSRF. A local bootstrap token is not enterprise SSO.
 - Default views are demo fixtures. `NOT_VERIFIED` pack compatibility means trusted registration evidence was not supplied, not that the Runtime is broken.
 - No authenticated remote operator access.
 

@@ -3,13 +3,32 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 const COOKIE = "aao_studio_sid";
 const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
 
+export type StudioAuthority = "inspect" | "execute" | "review";
+
+export interface StudioBoundIdentity {
+  readonly principal: { readonly id: string; readonly type: "user" };
+  readonly authority: StudioAuthority;
+  readonly hostEntry?: string;
+}
+
 export interface StudioSessionRecord {
   readonly id: string;
   readonly expiresAt: number;
+  readonly csrfToken: string;
+  readonly identity: StudioBoundIdentity;
+}
+
+export interface StudioLoginCredential {
+  readonly token: string;
+  readonly identity: StudioBoundIdentity;
+  /** Viewer bootstrap is one-time. Host-attested identity tokens are process-scoped and revocable. */
+  readonly oneTime: boolean;
 }
 
 export interface StudioSessionStore {
   readonly bootstrapToken: string;
+  addCredential(credential: StudioLoginCredential): void;
+  revokeCredential(token: string): void;
   issue(token: string): StudioSessionRecord | undefined;
   get(sessionId: string): StudioSessionRecord | undefined;
   revoke(sessionId: string): void;
@@ -37,20 +56,49 @@ export function parseCookie(header: string | undefined, name: string): string | 
 
 export function createStudioSessionStore(now: () => number = Date.now): StudioSessionStore {
   const bootstrapToken = randomBytes(32).toString("hex");
-  const bootstrapHash = hashToken(bootstrapToken);
+  const credentials: { hash: Buffer; identity: StudioBoundIdentity; oneTime: boolean; consumed: boolean }[] = [
+    {
+      hash: hashToken(bootstrapToken),
+      identity: { principal: { id: "local.studio.viewer", type: "user" }, authority: "inspect" },
+      oneTime: true,
+      consumed: false,
+    },
+  ];
   const sessions = new Map<string, StudioSessionRecord>();
 
   return {
     bootstrapToken,
+    addCredential(credential) {
+      credentials.push({
+        hash: hashToken(credential.token),
+        identity: credential.identity,
+        oneTime: credential.oneTime,
+        consumed: false,
+      });
+    },
+    revokeCredential(token) {
+      const hashed = hashToken(token);
+      for (const item of credentials) {
+        if (equal(item.hash, hashed)) item.consumed = true;
+      }
+    },
     cookieName: () => COOKIE,
     cookieHeader(sessionId, expired = false) {
       const maxAge = expired ? 0 : Math.floor(SESSION_TTL_MS / 1000);
       return `${COOKIE}=${expired ? "" : sessionId}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}`;
     },
     issue(token) {
-      if (!equal(hashToken(token), bootstrapHash)) return undefined;
+      const hashed = hashToken(token);
+      const match = credentials.find((item) => !item.consumed && equal(item.hash, hashed));
+      if (!match) return undefined;
+      if (match.oneTime) match.consumed = true;
       const id = randomBytes(24).toString("hex");
-      const record = { id, expiresAt: now() + SESSION_TTL_MS };
+      const record: StudioSessionRecord = {
+        id,
+        expiresAt: now() + SESSION_TTL_MS,
+        csrfToken: randomBytes(24).toString("hex"),
+        identity: match.identity,
+      };
       sessions.set(id, record);
       return record;
     },

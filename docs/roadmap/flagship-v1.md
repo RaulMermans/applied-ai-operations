@@ -140,11 +140,11 @@ Local V1 is complete at its qualified source-distribution boundary. The followin
 | 34 | Governed External Side-Effect Execution — host-gated `external_side_effect`, approval-bound HTTP mutation proof, SDK `0.1.0-alpha.7` |
 | 35 | Live Integration & Business Workflow Proof — optional EspoCRM qualification Tools, governed Workflow, SDK `0.1.0-alpha.8`; live EspoCRM/Ollama remain environment-dependent |
 | 36 | AAO Studio Foundation & Authenticated Operator API | Complete (`SPRINT_36_STUDIO_FOUNDATION_COMPLETE`); live EspoCRM/Ollama remain `SPRINT_35_LIVE_INTEGRATION_NOT_VERIFIED` |
-| 37 | Studio Workflow Explorer, Run Inspector & Approval Inbox |
+| 37 | Studio Workflow Explorer, Run Inspector & Approval Inbox | Complete (`SPRINT_37_STUDIO_OPERATIONS_COMPLETE`); live EspoCRM/Ollama remain `SPRINT_35_LIVE_INTEGRATION_NOT_VERIFIED`; visual unresolved-outcome screenshot withheld |
 | 38 | Studio Integration Hub, Capability Library & Evaluation Lab |
 | 39 | Independent Adoption, Release Qualification & Product Completion |
 
-**AAO Studio boundary.** Studio is an optional visual control center for developers and operators, connected to authoritative runtime state. Sprint 36 delivers the authenticated local shell, read-only Studio API, Overview/Workflows/Runs/Approvals/Integrations, and project-root inspection ([ADR-044](../decisions/ADR-044-studio-composition-and-local-operator-boundary.md), [Studio](../architecture/studio.md)). Workflow graph inspection and Approval mutations belong to Sprint 37. Studio owns no execution engine and invents no operational metrics.
+**AAO Studio boundary.** Studio is an optional visual control center for developers and operators, connected to authoritative runtime state. Sprint 36 delivered the authenticated local shell and read-only inspection ([ADR-044](../decisions/ADR-044-studio-composition-and-local-operator-boundary.md)). Sprint 37 adds host-attested requester/reviewer mutations, Workflow Explorer, Run Inspector, Approval resolve, and Audit ([ADR-045](../decisions/ADR-045-studio-operational-boundary.md), [Studio](../architecture/studio.md)). Studio owns no execution engine and invents no operational metrics. Integration Hub and Evaluation Lab belong to Sprint 38.
 
 ## Stable milestones
 

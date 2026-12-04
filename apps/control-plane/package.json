@@ -22,9 +22,12 @@
     "studio": "node dist/server.js"
   },
   "dependencies": {
+    "@aao/approval": "workspace:*",
     "@aao/config": "workspace:*",
+    "@aao/contracts": "workspace:*",
     "@aao/durability": "workspace:*",
     "@aao/framework": "workspace:*",
+    "@aao/observability": "workspace:*",
     "@aao/operator-inspection": "workspace:*",
     "@aao/workflow-dsl": "workspace:*",
     "fastify": "^5.2.1",

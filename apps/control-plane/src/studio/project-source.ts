@@ -9,6 +9,12 @@ import {
   type DurableRunInspection,
   type ExternalActionInspection,
 } from "@aao/durability";
+import { parseGovernedExternalActionProposal, type Workflow } from "@aao/contracts";
+import {
+  projectAdvancedRunInspection,
+  type AdvancedRunInspection,
+} from "@aao/operator-inspection";
+import { beforeAfter, loadAuditEvents, loadTraceEvents, proposalFromCheckpoint, redactRecord } from "./evidence.js";
 import { inspectProject, projectFile } from "@aao/framework/project";
 import {
   createOperatorInspectionService,
@@ -25,9 +31,8 @@ import {
 } from "@aao/operator-inspection";
 import { compileWorkflowSource } from "@aao/workflow-dsl";
 import type { StudioDataClass, StudioEvidenceKind, StudioOverview, StudioProject } from "./contracts.js";
-
-/** Pin used only for static project inspection. Not an SDK identity change. */
-const FRAMEWORK_PIN = "0.1.0-alpha.8";
+import { FRAMEWORK_PIN } from "./pin.js";
+import type { StudioOperationRuntime } from "./operations.js";
 
 export interface StudioHostContext {
   readonly mode: "demo" | "project";
@@ -36,6 +41,9 @@ export interface StudioHostContext {
   readonly evidenceKind: StudioEvidenceKind;
   readonly inspection: OperatorInspectionService;
   readonly studio: StudioAggregation;
+  readonly operations?: StudioOperationRuntime;
+  readonly allowedOrigin: string;
+  readonly protectInspection: boolean;
 }
 
 export interface StudioAggregation {
@@ -46,19 +54,42 @@ export interface StudioAggregation {
   runs(query: { search?: string; status?: string; workflowId?: string; sort?: "updatedAt" | "createdAt" }): Promise<RunSummary[]>;
   run(id: string): Promise<StudioRunDetail | undefined>;
   approvals(): Promise<StudioApprovalRow[]>;
+  approval(id: string): Promise<StudioApprovalDetail | undefined>;
   integrations(): Promise<StudioIntegrationRow[]>;
+  audit(query?: { runId?: string; type?: string }): Promise<StudioAuditEvent[]>;
 }
 
 export interface StudioRunDetail {
   readonly summary: RunSummary;
   readonly durable?: DurableRunInspection;
   readonly inspection?: RunInspection;
+  readonly advanced?: AdvancedRunInspection;
+  readonly operations?: { operationId: string; nodeId: string; kind: string; step: number; attempt: number; status: string; startedAt: string; completedAt?: string; outcome?: string }[];
   readonly evidenceKind: StudioEvidenceKind;
+  readonly workflow?: WorkflowSummary;
 }
 
 export interface StudioApprovalRow extends ApprovalSummary {
   readonly proposalSummary: string;
   readonly associatedWorkflowId?: string;
+}
+
+export interface StudioApprovalDetail extends StudioApprovalRow {
+  readonly subjectAvailable: boolean;
+  readonly subject?: unknown;
+  readonly diff?: { before: unknown; after: unknown };
+  readonly resolutionEnabled: boolean;
+  readonly resolutionBlockReason?: string;
+}
+
+export interface StudioAuditEvent {
+  readonly eventId: string;
+  readonly type: string;
+  readonly occurredAt: string;
+  readonly actor?: { id: string; type: string };
+  readonly runId?: string;
+  readonly outcome?: string;
+  readonly integrity: string;
 }
 
 export interface StudioIntegrationRow {
@@ -149,6 +180,19 @@ function unresolved(actions: readonly ExternalActionInspection[] | undefined, ru
 
 export function createProjectStudioAggregation(projectRoot: string, storeRootOverride?: string): StudioAggregation {
   const sdkVersion = FRAMEWORK_PIN;
+  const loadCompiled = (workflowId: string): Workflow | undefined => {
+    const inspected = inspectProject(projectRoot, sdkVersion);
+    const item = inspected.workflows.find((entry) => entry.id === workflowId);
+    if (!item) return undefined;
+    try {
+      const file = projectFile(projectRoot, item.source);
+      const format = extname(file) === ".json" ? "json" : "yaml";
+      const compiled = compileWorkflowSource(readFileSync(file, "utf8"), format);
+      return compiled.ok ? compiled.plan.workflow : undefined;
+    } catch {
+      return undefined;
+    }
+  };
   const loadWorkflows = (): WorkflowSummary[] => {
     const inspected = inspectProject(projectRoot, sdkVersion);
     if (!inspected.manifest) return [];
@@ -174,9 +218,9 @@ export function createProjectStudioAggregation(projectRoot: string, storeRootOve
     try {
       const absolute = storeRootOverride ?? projectFile(projectRoot, relative!);
       if (!existsSync(absolute) || !lstatSync(absolute).isDirectory()) return undefined;
-      return { store: createFileDurabilityStore({ root: absolute, access: "readonly" as const }), durabilityRoot: relative, inspected };
+      return { store: createFileDurabilityStore({ root: absolute, access: "readonly" as const }), durabilityRoot: relative, durabilityAbsolute: absolute, inspected };
     } catch {
-      return { store: undefined, durabilityRoot: relative, inspected };
+      return { store: undefined, durabilityRoot: relative, durabilityAbsolute: undefined, inspected };
     }
   };
 
@@ -206,7 +250,7 @@ export function createProjectStudioAggregation(projectRoot: string, storeRootOve
           source("workflows", workflowSource),
           source("runs", runSource, runSource ? undefined : "Declared durability root is missing or unreadable."),
           source("approvals", runSource, runSource ? undefined : "Approval inspection requires the project durability store."),
-          source("traces", false, "Studio does not reconstruct lifecycle from Trace events."),
+          source("traces", opened?.store !== undefined, opened?.store ? "Trace events are read from the project Trace store when present; missing traces are not fabricated." : "No durability root is configured."),
           source("evaluations", false, "Evaluation Lab is deferred to Sprint 38."),
           source("companies", false),
           source("capabilityPacks", false),
@@ -214,6 +258,7 @@ export function createProjectStudioAggregation(projectRoot: string, storeRootOve
         ],
         provenance: provenanceFor("project"),
         liveProviderVerification: "NOT_VERIFIED",
+        operations: { enabled: false, reason: "Operational capability is attached at process start, not inferred from inspection." },
       };
     },
     async overview() {
@@ -275,10 +320,46 @@ export function createProjectStudioAggregation(projectRoot: string, storeRootOve
       if (!opened?.store) return undefined;
       const durable = await inspectDurableRun(opened.store, id);
       if (!durable) return undefined;
+      const compiled = loadCompiled(durable.workflowId);
+      const checkpoint = await opened.store.getLatestCheckpoint(id);
+      const operations = (await opened.store.getOperationsForRun(id)).map((item) => ({
+        operationId: item.operationId,
+        nodeId: item.nodeId,
+        kind: item.kind,
+        step: item.step,
+        attempt: item.attempt,
+        status: item.status,
+        startedAt: item.startedAt,
+        ...(item.completedAt ? { completedAt: item.completedAt } : {}),
+        ...(item.outcome ? { outcome: item.outcome.kind === "failure" ? item.outcome.code : item.outcome.kind } : {}),
+      }));
+      const trace = await loadTraceEvents(opened.durabilityAbsolute, id);
+      const summary: RunSummary = {
+        ...runSummaryFromDurable(durable),
+        traceAvailable: trace.health === "healthy",
+        traceHealth: trace.health === "healthy" ? "healthy" : trace.health === "corrupt" ? "corrupt" : "unavailable",
+      };
+      let advanced: AdvancedRunInspection | undefined;
+      try {
+        advanced = projectAdvancedRunInspection({
+          runId: id,
+          authoritativeRun: checkpoint?.executionSnapshot.run,
+          ...(trace.events ? { traceEvents: trace.events } : {}),
+          approvalRecords: (opened.store.approvals.list?.() ?? []).filter((item) => item.runId === id),
+          ...(compiled ? { workflow: compiled } : {}),
+        }, provenanceFor("project"));
+      } catch {
+        advanced = undefined;
+      }
       return {
-        summary: runSummaryFromDurable(durable),
+        summary,
         durable,
+        advanced,
+        operations,
         evidenceKind: "persisted_local_record",
+        ...(compiled && loadWorkflows().find((item) => item.workflowId === durable.workflowId)
+          ? { workflow: loadWorkflows().find((item) => item.workflowId === durable.workflowId) }
+          : {}),
       };
     },
     async approvals() {
@@ -294,6 +375,47 @@ export function createProjectStudioAggregation(projectRoot: string, storeRootOve
           associatedWorkflowId: byRun.get(item.runId)?.workflowId,
         };
       });
+    },
+    async approval(id) {
+      const rows = await this.approvals();
+      const row = rows.find((item) => item.approvalId === id);
+      if (!row) return undefined;
+      const opened = openStore();
+      if (!opened?.store) return { ...row, subjectAvailable: false, resolutionEnabled: false, resolutionBlockReason: "Durability store is unavailable." };
+      const record = opened.store.approvals.get(id);
+      const checkpoint = await opened.store.getLatestCheckpoint(row.runId);
+      const compiled = loadCompiled(row.associatedWorkflowId ?? "");
+      const node = compiled?.nodes.find((item) => item.id === row.nodeId);
+      const key = node && node.kind === "approval" && node.config && typeof node.config === "object" && "subjectStateKey" in node.config
+        ? String((node.config as { subjectStateKey: string }).subjectStateKey)
+        : "proposal";
+      const proposal = proposalFromCheckpoint(checkpoint, key)
+        ?? parseGovernedExternalActionProposal((await opened.store.listExternalActions?.(row.runId))?.find((item) => item.approvalId === id)?.proposal);
+      const subjectAvailable = proposal !== undefined;
+      return {
+        ...row,
+        subjectAvailable,
+        ...(proposal ? { subject: redactRecord(proposal), diff: beforeAfter(proposal) } : {}),
+        resolutionEnabled: subjectAvailable && row.status === "pending" && record !== undefined,
+        ...(subjectAvailable ? {} : { resolutionBlockReason: "Exact Approval subject cannot be retrieved from durable state." }),
+      };
+    },
+    async audit(query) {
+      const opened = openStore();
+      if (!opened?.store || !opened.durabilityAbsolute) return [];
+      const ids = query?.runId ? [query.runId] : await opened.store.listRunIds();
+      const loaded = await loadAuditEvents(opened.durabilityAbsolute, ids);
+      return loaded.events
+        .filter((event) => !query?.type || event.type === query.type)
+        .map((event) => ({
+          eventId: event.eventId,
+          type: event.type,
+          occurredAt: event.occurredAt,
+          actor: { id: event.actor.id, type: event.actor.type },
+          runId: event.runId,
+          outcome: event.outcome,
+          integrity: loaded.integrity,
+        }));
     },
     async integrations() {
       const inspected = inspectProject(projectRoot, sdkVersion);
@@ -353,11 +475,13 @@ export function createProjectInspectionSource(projectRoot: string, storeRootOver
         summary: detail.summary,
         trace: {
           runId,
-          health: "unavailable",
-          eventCount: 0,
+          health: detail.summary.traceHealth,
+          eventCount: detail.summary.traceEventCount ?? 0,
           returnedEventCount: 0,
           truncated: false,
-          diagnostics: [{ code: "TRACE_NOT_AUTHORITATIVE", message: "Studio uses durable Run records, not Trace reconstruction." }],
+          diagnostics: detail.summary.traceHealth === "unavailable"
+            ? [{ code: "TRACE_UNAVAILABLE", message: "No Trace events were recorded for this Run." }]
+            : [],
           events: [],
         },
         approvals: (await aggregation.approvals()).filter((item) => item.runId === runId),
@@ -367,6 +491,10 @@ export function createProjectInspectionSource(projectRoot: string, storeRootOver
     },
     listKnownApprovals: async () => aggregation.approvals(),
     getApprovalSummary: async (approvalId: string) => (await aggregation.approvals()).find((item) => item.approvalId === approvalId),
+    getAdvancedRunInspection: async (runId: string) => {
+      const detail = await aggregation.run(runId);
+      return detail?.advanced;
+    },
   };
 }
 
@@ -375,7 +503,10 @@ export function createStudioHost(options: {
   projectRoot?: string;
   storeRoot?: string;
   inspectionSource: OperatorInspectionSource;
+  operations?: StudioOperationRuntime;
+  allowedOrigin?: string;
 }): StudioHostContext {
+  const allowedOrigin = options.allowedOrigin ?? "http://127.0.0.1:4000";
   const inspection = createOperatorInspectionService(options.inspectionSource);
   if (options.mode === "project" && options.projectRoot) {
     return {
@@ -385,6 +516,9 @@ export function createStudioHost(options: {
       evidenceKind: "persisted_local_record",
       inspection,
       studio: createProjectStudioAggregation(options.projectRoot, options.storeRoot),
+      operations: options.operations,
+      allowedOrigin,
+      protectInspection: true,
     };
   }
   const demoStudio: StudioAggregation = {
@@ -409,6 +543,7 @@ export function createStudioHost(options: {
         inspectionSources: overview.sources,
         provenance: overview.provenance,
         liveProviderVerification: "NOT_VERIFIED",
+        operations: { enabled: false, reason: "Demonstration mode does not execute Workflows or resolve Approvals." },
       };
     },
     async overview() {
@@ -454,6 +589,20 @@ export function createStudioHost(options: {
         ...item,
         proposalSummary: "Demonstration proposal — subject not exposed in Studio",
       })),
+    approval: async (id: string) => {
+      const row = (await inspection.listKnownApprovals()).map((item) => ({
+        ...item,
+        proposalSummary: "Demonstration proposal — subject not exposed in Studio",
+      })).find((item) => item.approvalId === id);
+      if (!row) return undefined;
+      return {
+        ...row,
+        subjectAvailable: false,
+        resolutionEnabled: false,
+        resolutionBlockReason: "Demonstration fixtures do not expose Approval subjects for resolution.",
+      };
+    },
+    audit: async () => [],
     integrations: async () => [
       {
         id: "demonstration",
@@ -472,5 +621,8 @@ export function createStudioHost(options: {
     evidenceKind: "demonstration_fixture",
     inspection,
     studio: demoStudio,
+    operations: options.operations,
+    allowedOrigin,
+    protectInspection: false,
   };
 }
