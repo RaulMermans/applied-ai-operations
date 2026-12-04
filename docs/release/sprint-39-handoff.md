@@ -2,12 +2,7 @@
 
 Sprint 38 closed the last planned **functional** Studio development sprint. Sprint 39 is adoption and qualification, not a new product surface.
 
-## Remaining work
-
-1. **Independent Studio distribution.** `aao studio` already fails closed with `AAO_STUDIO_UNAVAILABLE` when `@aao/control-plane` and `apps/studio` are absent. Choose the smallest path: document a source-checkout `pnpm --filter @aao/studio…` experience, or ship an optional workspace package that is still outside `@aao/framework` `files`. Do not add a second bundler or cloud host.
-2. **Live EspoCRM + Ollama.** Still `SPRINT_35_LIVE_INTEGRATION_NOT_VERIFIED` unless an authorized disposable environment is supplied. Do not substitute fixtures.
-3. **Release qualification.** Run `pnpm check`, `pnpm release:verify:sdk`, and `pnpm release:verify:security` on the candidate SHA. Do not advance the SDK identity unless Framework distributed contents change.
-4. **Operator docs for someone who did not build AAO.** Keep Studio as the visual path; CLI remains the automation path.
+Implemented visualization and optional Studio packing are recorded in [sprint-39-completion.md](sprint-39-completion.md). Remaining gates: live EspoCRM/Ollama, independent human adoption, `pnpm check` / `release:verify:sdk` / `release:verify:security` on the candidate SHA, public npm (unauthorized).
 
 ## Do not reopen
 

@@ -1,6 +1,6 @@
 # SDK distribution contract
 
-The current local candidate identity is `0.1.0-alpha.8` after Sprint 35 tightened Approval consumption and confirmation evidence and added optional EspoCRM Tools. `0.1.0-alpha.7` remains the Sprint 34 governed-execution candidate. `0.1.0-alpha.6` remains the Sprint 33 durability candidate. See [ADR-042](../decisions/ADR-042-governed-external-execution.md), [ADR-041](../decisions/ADR-041-framework-durability-composition.md), [ADR-040](../decisions/ADR-040-proposed-zod-isolation-exception.md), and the [Sprint 34 record](sprint-34-completion.md).
+The current local candidate identity is `0.1.0-alpha.9` because the Framework CLI Studio resolver and operator message changed, and optional Studio archives are packed beside the SDK. `0.1.0-alpha.8` remains the Sprint 35–38 EspoCRM/Studio-product candidate. `0.1.0-alpha.7` remains the Sprint 34 governed-execution candidate. `0.1.0-alpha.6` remains the Sprint 33 durability candidate. See [ADR-042](../decisions/ADR-042-governed-external-execution.md), [ADR-041](../decisions/ADR-041-framework-durability-composition.md), [ADR-040](../decisions/ADR-040-proposed-zod-isolation-exception.md), and the [Sprint 34 record](sprint-34-completion.md).
 
 Sprint 32A's local candidate identity is `0.1.0-alpha.3` because dependency and validation changes alter the archives. Its security verdict remains blocked by Zod 3. That record is historical.
 

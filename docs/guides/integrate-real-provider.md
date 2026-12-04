@@ -2,7 +2,7 @@
 
 Golden path for an external developer. No provider-specific CLI.
 
-1. Install the SDK candidate (`@aao/framework@0.1.0-alpha.8`) from qualified local tarballs.
+1. Install the SDK candidate (`@aao/framework@0.1.0-alpha.9`) from qualified local tarballs.
 2. `aao init my-project` or copy `examples/account-qualification`.
 3. Set `AAO_EXECUTION_MODE=live` and complete CRM + Ollama configuration (`AAO_ESPOCRM_*`, `AAO_MODEL_PROVIDER=ollama`, `AAO_OLLAMA_*`). Partial live configuration is refused; it does not fall back to the fixture CRM or scripted model. Put the **actual** EspoCRM Account id in `AAO_ESPOCRM_ALLOWED_ACCOUNT_IDS` and in the run input. Never put secrets in the Workflow, project manifest, or git.
 4. Configure the model provider in trusted host code (`defineModelAdapter` / Ollama adapter). Workflows name only a `modelPolicyRef`.
