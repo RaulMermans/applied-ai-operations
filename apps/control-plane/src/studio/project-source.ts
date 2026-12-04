@@ -33,10 +33,12 @@ import { compileWorkflowSource } from "@aao/workflow-dsl";
 import type { StudioDataClass, StudioEvidenceKind, StudioOverview, StudioProject } from "./contracts.js";
 import { FRAMEWORK_PIN } from "./pin.js";
 import type { StudioOperationRuntime } from "./operations.js";
+import { projectIntegrations } from "./hub.js";
 
 export interface StudioHostContext {
   readonly mode: "demo" | "project";
   readonly projectRoot?: string;
+  readonly evalRoot?: string;
   readonly dataClass: StudioDataClass;
   readonly evidenceKind: StudioEvidenceKind;
   readonly inspection: OperatorInspectionService;
@@ -161,7 +163,10 @@ function runSummaryFromDurable(view: DurableRunInspection): RunSummary {
 
 function proposalSummary(run: DurableRunInspection | undefined, approval: DurableApprovalInspection): string {
   const action = run?.externalActions?.find((item) => item.approvalId === approval.approvalId);
-  if (!action) return `Approval fingerprint ${approval.requestFingerprint.slice(0, 12)}…`;
+  if (!action) {
+    const classes = approval.permissionClasses.length > 0 ? approval.permissionClasses.join(", ") : "pending";
+    return `${approval.nodeId} · ${classes}`;
+  }
   return `${action.toolRef.id}@${action.toolRef.version} ${action.operation} → ${action.target.resourceType}/${action.target.resourceId}`;
 }
 
@@ -251,10 +256,10 @@ export function createProjectStudioAggregation(projectRoot: string, storeRootOve
           source("runs", runSource, runSource ? undefined : "Declared durability root is missing or unreadable."),
           source("approvals", runSource, runSource ? undefined : "Approval inspection requires the project durability store."),
           source("traces", opened?.store !== undefined, opened?.store ? "Trace events are read from the project Trace store when present; missing traces are not fabricated." : "No durability root is configured."),
-          source("evaluations", false, "Evaluation Lab is deferred to Sprint 38."),
-          source("companies", false),
-          source("capabilityPacks", false),
-          source("packCompatibility", false),
+          source("evaluations", true, "Evaluation Lab inspects version-controlled evals/ and optional Studio-executed offline suites."),
+          source("companies", false, "This project is not a CompanyManifest host."),
+          source("capabilityPacks", true, "Canonical catalog is available. READY requires trusted registration evidence."),
+          source("packCompatibility", false, "No ProofRegistrationSnapshot is attached to this project."),
         ],
         provenance: provenanceFor("project"),
         liveProviderVerification: "NOT_VERIFIED",
@@ -418,44 +423,19 @@ export function createProjectStudioAggregation(projectRoot: string, storeRootOve
         }));
     },
     async integrations() {
-      const inspected = inspectProject(projectRoot, sdkVersion);
-      const integrations = inspected.manifest?.requirements.integrations ?? [];
-      const models = inspected.manifest?.requirements.models ?? [];
-      const rows: StudioIntegrationRow[] = [];
-      for (const id of integrations) {
-        rows.push({
-          id,
-          kind: id.includes("crm") || id === "espocrm" ? "crm" : "tool",
-          configured: true,
-          registrationVerified: false,
-          connectivityVerified: false,
-          status: "not_verified",
-          note: "Declared on the project manifest. Environment variables are not connectivity proof. Live provider verification remains NOT_VERIFIED.",
-        });
-      }
-      for (const id of models) {
-        rows.push({
-          id,
-          kind: "model",
-          configured: true,
-          registrationVerified: false,
-          connectivityVerified: false,
-          status: "not_verified",
-          note: "Model policy is declared. Adapter identity is host-owned and is not probed by Studio.",
-        });
-      }
-      if (rows.length === 0) {
-        rows.push({
-          id: "none",
-          kind: "tool",
-          configured: false,
-          registrationVerified: false,
-          connectivityVerified: false,
-          status: "unavailable",
-          note: "No integrations are declared on this project.",
-        });
-      }
-      return rows;
+      return projectIntegrations(projectRoot, false).map((item) => ({
+        id: item.id,
+        kind: item.kind === "crm" || item.kind === "model" || item.kind === "tool" ? item.kind : "tool",
+        configured: item.declaredByProject,
+        registrationVerified: item.hostRegistered,
+        connectivityVerified: item.connectivityVerified,
+        status: item.status === "registered" ? "registration_verified" : item.status === "unavailable" ? "unavailable" : "not_verified",
+        note: item.hostRegistered
+          ? "Trusted host compiled plan references this integration. Connectivity remains NOT_VERIFIED."
+          : item.declaredByProject
+            ? "Declared on the project manifest. Declaration is not registration or connectivity."
+            : "Catalog entry. Not declared by this project.",
+      }));
     },
   };
 }
@@ -502,6 +482,7 @@ export function createStudioHost(options: {
   mode: "demo" | "project";
   projectRoot?: string;
   storeRoot?: string;
+  evalRoot?: string;
   inspectionSource: OperatorInspectionSource;
   operations?: StudioOperationRuntime;
   allowedOrigin?: string;
@@ -512,6 +493,7 @@ export function createStudioHost(options: {
     return {
       mode: "project",
       projectRoot: options.projectRoot,
+      evalRoot: options.evalRoot,
       dataClass: "persisted_local",
       evidenceKind: "persisted_local_record",
       inspection,
@@ -603,20 +585,19 @@ export function createStudioHost(options: {
       };
     },
     audit: async () => [],
-    integrations: async () => [
-      {
-        id: "demonstration",
-        kind: "tool",
-        configured: true,
-        registrationVerified: false,
-        connectivityVerified: false,
-        status: "not_verified",
-        note: "Demonstration source. Pack compatibility without registration snapshots is NOT_VERIFIED.",
-      },
-    ],
+    integrations: async () => projectIntegrations(undefined, false).map((item) => ({
+      id: item.id,
+      kind: item.kind === "crm" || item.kind === "model" || item.kind === "tool" ? item.kind : "tool",
+      configured: false,
+      registrationVerified: false,
+      connectivityVerified: false,
+      status: "not_verified",
+      note: "Demonstration catalog. Not a trusted project registration.",
+    })),
   };
   return {
     mode: "demo",
+    evalRoot: options.evalRoot,
     dataClass: "demonstration",
     evidenceKind: "demonstration_fixture",
     inspection,

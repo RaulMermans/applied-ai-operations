@@ -5,11 +5,13 @@ import {
 import { api, StudioApiError, type StudioProject, type StudioSession } from "./api";
 import { ApprovalsPage } from "./pages/ApprovalsPage";
 import { AuditPage } from "./pages/AuditPage";
+import { EvaluationsPage } from "./pages/EvaluationsPage";
 import { IntegrationsPage } from "./pages/IntegrationsPage";
 import { OverviewPage } from "./pages/OverviewPage";
+import { PacksPage } from "./pages/PacksPage";
 import { RunDetailPage } from "./pages/RunDetailPage";
 import { RunsPage } from "./pages/RunsPage";
-import { UnavailablePage } from "./pages/UnavailablePage";
+import { SettingsPage } from "./pages/SettingsPage";
 import { WorkflowsPage } from "./pages/WorkflowsPage";
 
 type Route =
@@ -17,36 +19,36 @@ type Route =
   | { name: "workflows"; id?: string }
   | { name: "runs"; id?: string }
   | { name: "approvals"; id?: string }
-  | { name: "integrations" }
-  | { name: "packs" }
-  | { name: "evaluations" }
+  | { name: "integrations"; id?: string }
+  | { name: "packs"; id?: string }
+  | { name: "evaluations"; id?: string; caseId?: string }
   | { name: "audit" }
   | { name: "settings" };
 
 function parseRoute(hash: string): Route {
   const path = hash.replace(/^#\/?/, "");
-  const [head, id] = path.split("/");
+  const [head, id, extra] = path.split("/");
   if (head === "workflows") return { name: "workflows", id: id || undefined };
   if (head === "runs") return { name: "runs", id: id || undefined };
   if (head === "approvals") return { name: "approvals", id: id || undefined };
-  if (head === "integrations") return { name: "integrations" };
-  if (head === "packs") return { name: "packs" };
-  if (head === "evaluations") return { name: "evaluations" };
+  if (head === "integrations") return { name: "integrations", id: id || undefined };
+  if (head === "packs") return { name: "packs", id: id ? decodeURIComponent(id) : undefined };
+  if (head === "evaluations") return { name: "evaluations", id: id || undefined, caseId: extra ? decodeURIComponent(extra) : undefined };
   if (head === "audit") return { name: "audit" };
   if (head === "settings") return { name: "settings" };
   return { name: "overview" };
 }
 
 const NAV = [
-  { href: "#/", name: "overview", label: "Overview", icon: LayoutDashboard, ready: true },
-  { href: "#/workflows", name: "workflows", label: "Workflows", icon: Boxes, ready: true },
-  { href: "#/runs", name: "runs", label: "Runs", icon: Activity, ready: true },
-  { href: "#/approvals", name: "approvals", label: "Approvals", icon: ClipboardCheck, ready: true },
-  { href: "#/integrations", name: "integrations", label: "Integrations", icon: Plug, ready: true },
-  { href: "#/packs", name: "packs", label: "Capability Packs", icon: Gauge, ready: false },
-  { href: "#/evaluations", name: "evaluations", label: "Evaluations", icon: Shield, ready: false },
-  { href: "#/audit", name: "audit", label: "Audit", icon: ScrollText, ready: true },
-  { href: "#/settings", name: "settings", label: "Settings", icon: Settings, ready: false },
+  { href: "#/", name: "overview", label: "Overview", icon: LayoutDashboard },
+  { href: "#/workflows", name: "workflows", label: "Workflows", icon: Boxes },
+  { href: "#/runs", name: "runs", label: "Runs", icon: Activity },
+  { href: "#/approvals", name: "approvals", label: "Approvals", icon: ClipboardCheck },
+  { href: "#/integrations", name: "integrations", label: "Integrations", icon: Plug },
+  { href: "#/packs", name: "packs", label: "Capability Packs", icon: Gauge },
+  { href: "#/evaluations", name: "evaluations", label: "Evaluations", icon: Shield },
+  { href: "#/audit", name: "audit", label: "Audit", icon: ScrollText },
+  { href: "#/settings", name: "settings", label: "Settings", icon: Settings },
 ] as const;
 
 export function App() {
@@ -116,11 +118,11 @@ export function App() {
       case "workflows": return route.id ? "Workflow explorer" : "Workflows";
       case "runs": return route.id ? "Run inspector" : "Runs";
       case "approvals": return "Approvals";
-      case "integrations": return "Integrations";
-      case "packs": return "Capability Packs";
-      case "evaluations": return "Evaluations";
+      case "integrations": return "Integration Hub";
+      case "packs": return "Capability Library";
+      case "evaluations": return "Evaluation Lab";
       case "audit": return "Audit";
-      case "settings": return "Settings";
+      case "settings": return "Project";
     }
   }, [route]);
 
@@ -173,13 +175,6 @@ export function App() {
           {NAV.map((item) => {
             const Icon = item.icon;
             const active = route.name === item.name;
-            if (!item.ready) {
-              return (
-                <a key={item.name} href={item.href} className={active ? "active deferred" : "deferred"}>
-                  <Icon /> {item.label}
-                </a>
-              );
-            }
             return (
               <a key={item.name} href={item.href} className={active ? "active" : undefined} aria-current={active ? "page" : undefined}>
                 <Icon /> {item.label}
@@ -210,7 +205,9 @@ export function App() {
           <div className="page-head">
             <div>
               <h1>{title}</h1>
-              <p>{project?.operations.enabled ? "Canonical Framework execution through the trusted project host." : "Inspection session. Mutations require a host-attested requester or reviewer token."}</p>
+              {route.name === "overview" ? (
+                <p>{project?.operations.enabled ? "Canonical Framework execution through the trusted project host." : "Inspection session. Mutations require a host-attested requester or reviewer token."}</p>
+              ) : null}
             </div>
           </div>
           {projectError ? <div className="error">Project source unavailable: {projectError}</div> : null}
@@ -219,11 +216,11 @@ export function App() {
           {route.name === "runs" && !route.id ? <RunsPage key={refreshKey} /> : null}
           {route.name === "runs" && route.id ? <RunDetailPage key={refreshKey} runId={route.id} canExecute={session?.capabilities.execute === true} refreshKey={refreshKey} /> : null}
           {route.name === "approvals" ? <ApprovalsPage key={refreshKey} selectedId={route.id} canReview={session?.capabilities.resolveApprovals === true} /> : null}
-          {route.name === "integrations" ? <IntegrationsPage key={refreshKey} /> : null}
-          {route.name === "packs" ? <UnavailablePage title="Capability Packs" sprint="38" /> : null}
-          {route.name === "evaluations" ? <UnavailablePage title="Evaluations" sprint="38" /> : null}
+          {route.name === "integrations" ? <IntegrationsPage key={refreshKey} selectedId={route.id} /> : null}
+          {route.name === "packs" ? <PacksPage key={refreshKey} selectedId={route.id} /> : null}
+          {route.name === "evaluations" ? <EvaluationsPage key={refreshKey} selectedId={route.id} caseId={route.caseId} canExecute={session?.capabilities.execute === true} /> : null}
           {route.name === "audit" ? <AuditPage key={refreshKey} /> : null}
-          {route.name === "settings" ? <UnavailablePage title="Settings" sprint="38" /> : null}
+          {route.name === "settings" ? <SettingsPage key={refreshKey} session={session} /> : null}
         </main>
       </div>
     </div>

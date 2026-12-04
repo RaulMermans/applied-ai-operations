@@ -50,16 +50,39 @@ function executionResult(runId: string, workflowId: string, version: string, pla
     planFingerprint,
     status,
     failureCode,
-    result: result.ok && status === "COMPLETED" ? result.output ?? null : null,
   };
 }
 
-async function withWriter<T>(storeRoot: string | undefined, work: () => Promise<T>): Promise<T> {
-  try {
-    return await work();
-  } finally {
-    if (storeRoot) releaseLocalWriterLock(storeRoot);
+/**
+ * In-process exclusive mutation queue. The filesystem writer lock is
+ * re-entrant for the same PID, so two overlapping Studio requests in this
+ * process can otherwise claim the lock, finish independently, and let the
+ * first `finally` release ownership while the second is still writing.
+ * Cross-process exclusion remains the durability directory lock.
+ */
+let mutationTail: Promise<unknown> = Promise.resolve();
+
+export async function withWriter<T>(storeRoot: string | undefined, work: () => Promise<T>): Promise<T> {
+  const run = async () => {
+    try {
+      return await work();
+    } finally {
+      if (storeRoot) releaseLocalWriterLock(storeRoot);
+    }
+  };
+  const next = mutationTail.then(run, run);
+  mutationTail = next.then(() => undefined, () => undefined);
+  return next;
+}
+
+export function publicOperationError(err: unknown): { code: string; message: string } {
+  const code = err && typeof err === "object" && "code" in err ? String((err as { code: string }).code) : "STUDIO_OPERATION_FAILED";
+  const raw = err instanceof Error ? err.message : "Operation failed.";
+  const known = code.startsWith("STUDIO_") || code.startsWith("APPROVAL_") || code.startsWith("DURABILITY_") || code.startsWith("FRAMEWORK_") || code.startsWith("TOOL_EXTERNAL_");
+  if (known && raw.length <= 240 && !/api[_-]?key|password|secret|authorization|token=/i.test(raw)) {
+    return { code, message: raw };
   }
+  return { code, message: "The trusted host refused this operation. Inspect the durable Run, Approval, or Audit record for authorized operational detail." };
 }
 
 export async function createStudioOperationRuntime(projectRoot: string): Promise<StudioOperationRuntime> {

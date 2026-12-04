@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, type StudioRunDetail, type StudioWorkflowNode } from "../api";
+import { CopyId } from "../copy";
 import { StatusBadge } from "../status";
 import { WorkflowCanvas } from "../WorkflowCanvas";
 
@@ -86,9 +87,8 @@ export function RunDetailPage({
     <div className="inspector">
       <header className="exec-header">
         <div>
-          <p className="eyebrow">Run inspector</p>
           <h2>{detail.workflow?.name ?? run.workflowId}</h2>
-          <p className="mono run-id">{run.runId}</p>
+          <p className="mono run-id"><CopyId value={run.runId} label="run id" /></p>
         </div>
         <div className="exec-meta">
           <StatusBadge value={run.status} />
@@ -101,8 +101,8 @@ export function RunDetailPage({
         </div>
         <div className="row-actions">
           {waiting && durable?.wait?.approvalId ? <a className="btn" href={`#/approvals/${durable.wait.approvalId}`}>Open approval</a> : null}
-          <button className="btn btn-primary" type="button" disabled={!canExecute || busy || unresolved || run.status === "COMPLETED"} onClick={() => void resume()}>
-            {busy ? "Resuming…" : "Resume"}
+          <button className="btn btn-primary" type="button" disabled={!canExecute || busy || Boolean(unresolved) || run.status === "COMPLETED"} onClick={() => void resume()}>
+            {busy ? "Resuming…" : unresolved ? "Resume unavailable" : "Resume"}
           </button>
         </div>
       </header>

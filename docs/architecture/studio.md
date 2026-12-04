@@ -39,15 +39,17 @@ Tokens never go in the URL, `localStorage`, or committed files. An SDK-only inst
 
 ## Surfaces
 
-| Route | Sprint 37 |
+| Route | Sprint 38 |
 | --- | --- |
 | Overview | Metrics, recent Runs, unresolved external-action counts |
-| Workflow explorer | Compiled graph, node kinds, start Run (requester + enabled host) |
+| Workflow explorer | Compiled graph with topological layout, auto-fit, start Run |
 | Run inspector | Execution graph overlay, attempt timeline, context, external actions |
-| Approvals | Exact subject, before/after diff, approve/reject through the Approval API |
+| Approvals | Business change first, before/after, collapsible proposal JSON |
 | Audit | Authoritative records when the project audit store exists |
-| Integrations | Declarations only; live providers remain `NOT_VERIFIED` |
-| Capability Packs, Evaluations, Settings | Explicitly unavailable (Sprint 38) |
+| Integration Hub | Catalog vs declaration vs host-plan registration; connectivity stays `NOT_VERIFIED` without a probe |
+| Capability Library | Canonical packs, requirements checklist, READY only with trusted registration evidence |
+| Evaluation Lab | Foundation offline suite inspection and requester-triggered run; baseline comparison |
+| Project | Identity, durability, session authority, limitations |
 
 `--demo` does not execute Workflows. `--project` without a trusted host keeps operational controls disabled.
 
@@ -56,6 +58,14 @@ Tokens never go in the URL, `localStorage`, or committed files. An SDK-only inst
 See [ADR-045](../decisions/ADR-045-studio-operational-boundary.md) and [ADR-044](../decisions/ADR-044-studio-composition-and-local-operator-boundary.md).
 
 Protected project information is not available on unauthenticated `/`, `/control-center`, or `/api/v1/inspection/*` when Studio is serving a real project.
+
+Studio mutations are serialized in-process so overlapping requests cannot drop the durability writer lock while another mutation is still running. Cross-process exclusion remains the filesystem writer directory.
+
+Mutation responses return bounded status fields only. Workflow output, model messages, and Tool payloads are not copied onto those endpoints.
+
+## Independent distribution (Sprint 39)
+
+`aao studio` resolves `@aao/control-plane/studio` or the monorepo `apps/control-plane/dist/studio/start.js`. An installed Framework SDK does not include Studio (`AAO_STUDIO_UNAVAILABLE`). Remaining work is an optional install path (workspace packages or a qualified source distribution), not extra bundling infrastructure. Do not claim SDK-only users can open Studio.
 
 ## Evidence
 

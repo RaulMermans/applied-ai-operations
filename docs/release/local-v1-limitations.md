@@ -39,6 +39,9 @@ Sprint 32B adds deterministic collection and source-size bounds plus a shared `i
 - Control Center HTML is GET/HEAD-only and loopback-restricted. `--demo` is unauthenticated; `--project` requires a Studio session for those same routes.
 - Studio mutations use host-attested requester/reviewer tokens, exact Origin, and CSRF. A local bootstrap token is not enterprise SSO.
 - Default views are demo fixtures. `NOT_VERIFIED` pack compatibility means trusted registration evidence was not supplied, not that the Runtime is broken.
+- Studio Integration Hub does not infer connectivity from environment variables. There is no generic connector ping.
+- Evaluation Lab cannot promote baselines or grant execution authority.
+- Studio is not in the packed Framework SDK (`AAO_STUDIO_UNAVAILABLE` on SDK-only installs).
 - No authenticated remote operator access.
 
 ## Security claims that are out of scope

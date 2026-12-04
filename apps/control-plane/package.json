@@ -23,9 +23,11 @@
   },
   "dependencies": {
     "@aao/approval": "workspace:*",
+    "@aao/capability-packs": "workspace:*",
     "@aao/config": "workspace:*",
     "@aao/contracts": "workspace:*",
     "@aao/durability": "workspace:*",
+    "@aao/evaluation": "workspace:*",
     "@aao/framework": "workspace:*",
     "@aao/observability": "workspace:*",
     "@aao/operator-inspection": "workspace:*",

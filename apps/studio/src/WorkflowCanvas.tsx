@@ -1,11 +1,8 @@
-import { useMemo, useRef, useState, type PointerEvent, type WheelEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type WheelEvent } from "react";
 import type { StudioWorkflow, StudioWorkflowNode } from "./api";
+import { GRAPH_NODE, layoutGraph, type NodeOverlay } from "./graph-layout";
 
-export interface NodeOverlay {
-  status?: string;
-  planned?: boolean;
-  executed?: boolean;
-}
+export type { NodeOverlay };
 
 const KIND_CLASS: Record<string, string> = {
   model: "kind-model",
@@ -16,45 +13,9 @@ const KIND_CLASS: Record<string, string> = {
   agent: "kind-model",
 };
 
-const NODE_W = 176;
-const NODE_H = 64;
-const COL_W = 208;
-const ROW_H = 92;
-const COLS = 4;
-
-function layout(workflow: StudioWorkflow): Map<string, { x: number; y: number }> {
-  const incoming = new Map<string, number>();
-  for (const node of workflow.nodes) incoming.set(node.id, 0);
-  for (const edge of workflow.edges) incoming.set(edge.targetNodeId, (incoming.get(edge.targetNodeId) ?? 0) + 1);
-  const ranks = new Map<string, number>();
-  const queue = workflow.nodes.filter((node) => (incoming.get(node.id) ?? 0) === 0).map((node) => node.id);
-  if (!queue.includes(workflow.entryNodeId)) queue.unshift(workflow.entryNodeId);
-  while (queue.length > 0) {
-    const id = queue.shift()!;
-    const rank = ranks.get(id) ?? 0;
-    for (const edge of workflow.edges.filter((item) => item.sourceNodeId === id)) {
-      ranks.set(edge.targetNodeId, Math.max(ranks.get(edge.targetNodeId) ?? 0, rank + 1));
-      queue.push(edge.targetNodeId);
-    }
-    if (!ranks.has(id)) ranks.set(id, rank);
-  }
-  const positions = new Map<string, { x: number; y: number }>();
-  const columnBuckets = new Map<string, number>();
-  for (const node of workflow.nodes) {
-    const rank = ranks.get(node.id) ?? 0;
-    const col = rank % COLS;
-    const row = Math.floor(rank / COLS);
-    const key = `${col}:${row}`;
-    const stack = columnBuckets.get(key) ?? 0;
-    columnBuckets.set(key, stack + 1);
-    positions.set(node.id, { x: 28 + col * COL_W, y: 36 + row * (ROW_H * 2) + stack * ROW_H });
-  }
-  return positions;
-}
-
 function fitScale(width: number, height: number, box: { width: number; height: number }): number {
   if (box.width <= 0 || box.height <= 0) return 1;
-  return Math.min(1.15, Math.max(0.45, Math.min(box.width / width, box.height / height)));
+  return Math.min(1.15, Math.max(0.82, Math.min((box.width - 24) / width, (box.height - 24) / height)));
 }
 
 export function WorkflowCanvas({
@@ -71,20 +32,28 @@ export function WorkflowCanvas({
   const frame = useRef<HTMLDivElement>(null);
   const [pan, setPan] = useState({ x: 12, y: 8, scale: 1 });
   const drag = useRef<{ x: number; y: number; panX: number; panY: number } | undefined>(undefined);
-  const positions = useMemo(() => layout(workflow), [workflow]);
-  const width = Math.max(640, ...[...positions.values()].map((item) => item.x + NODE_W + 40));
-  const height = Math.max(280, ...[...positions.values()].map((item) => item.y + NODE_H + 40));
+  const positions = useMemo(() => layoutGraph(workflow), [workflow]);
+  const width = Math.max(640, ...[...positions.values()].map((item) => item.x + GRAPH_NODE.width + 40));
+  const height = Math.max(280, ...[...positions.values()].map((item) => item.y + GRAPH_NODE.height + 40));
 
   const fit = () => {
     const box = frame.current?.getBoundingClientRect();
     const scale = fitScale(width, height, { width: box?.width ?? 720, height: box?.height ?? 360 });
-    setPan({ x: 12, y: 8, scale });
+    setPan({ x: 16, y: 12, scale });
   };
+
+  useEffect(() => {
+    fit();
+    const node = frame.current;
+    if (!node || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => fit());
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [width, height, workflow.workflowId]);
 
   const onWheel = (event: WheelEvent<HTMLDivElement>) => {
     event.preventDefault();
-    const next = Math.min(1.8, Math.max(0.45, pan.scale + (event.deltaY > 0 ? -0.08 : 0.08)));
-    setPan((value) => ({ ...value, scale: next }));
+    setPan((value) => ({ ...value, scale: Math.min(1.8, Math.max(0.72, value.scale + (event.deltaY > 0 ? -0.08 : 0.08))) }));
   };
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
     if ((event.target as HTMLElement).closest("g.node")) return;
@@ -98,22 +67,37 @@ export function WorkflowCanvas({
       y: drag.current.panY + event.clientY - drag.current.y,
     });
   };
+  const onKey = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === "+" || event.key === "=") setPan((value) => ({ ...value, scale: Math.min(1.8, value.scale + 0.08) }));
+    if (event.key === "-" || event.key === "_") setPan((value) => ({ ...value, scale: Math.max(0.72, value.scale - 0.08) }));
+    if (event.key === "0") fit();
+    if (event.key === "ArrowRight" || event.key === "ArrowLeft" || event.key === "ArrowUp" || event.key === "ArrowDown") {
+      const nodes = workflow.nodes;
+      const index = Math.max(0, nodes.findIndex((item) => item.id === selectedId));
+      const next = event.key === "ArrowRight" || event.key === "ArrowDown"
+        ? nodes[(index + 1) % nodes.length]
+        : nodes[(index - 1 + nodes.length) % nodes.length];
+      if (next) onSelect?.(next);
+    }
+  };
 
   return (
     <div className="canvas-shell">
       <div className="canvas-toolbar">
         <button className="btn" type="button" onClick={fit}>Fit</button>
         <span className="crumb">{Math.round(pan.scale * 100)}%</span>
-        <span className="crumb">Inspection graph · not an execution source</span>
+        <span className="crumb">Inspection graph · arrows select · 0 fits</span>
       </div>
       <div
         ref={frame}
         className="canvas"
+        tabIndex={0}
         onWheel={onWheel}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={() => { drag.current = undefined; }}
         onPointerLeave={() => { drag.current = undefined; }}
+        onKeyDown={onKey}
       >
         <svg
           width={width}
@@ -126,10 +110,10 @@ export function WorkflowCanvas({
             const from = positions.get(edge.sourceNodeId);
             const to = positions.get(edge.targetNodeId);
             if (!from || !to) return null;
-            const x1 = from.x + NODE_W;
-            const y1 = from.y + NODE_H / 2;
+            const x1 = from.x + GRAPH_NODE.width;
+            const y1 = from.y + GRAPH_NODE.height / 2;
             const x2 = to.x;
-            const y2 = to.y + NODE_H / 2;
+            const y2 = to.y + GRAPH_NODE.height / 2;
             return (
               <path
                 key={`${edge.sourceNodeId}-${edge.targetNodeId}`}
@@ -144,21 +128,22 @@ export function WorkflowCanvas({
             const state = overlay?.[node.id];
             const selected = selectedId === node.id;
             const label = node.name ?? node.id;
+            const executed = state?.executed === true;
             return (
               <g
                 key={node.id}
-                className={`node ${KIND_CLASS[node.kind] ?? "kind-deterministic"} ${selected ? "selected" : ""} ${state?.executed ? "executed" : "planned"}`}
+                className={`node ${KIND_CLASS[node.kind] ?? "kind-deterministic"} ${selected ? "selected" : ""} ${executed ? "executed" : "planned"}`}
                 transform={`translate(${position.x} ${position.y})`}
                 onClick={() => onSelect?.(node)}
                 tabIndex={0}
                 role="button"
-                aria-label={`${label} ${node.kind}`}
+                aria-label={`${label} ${node.kind} ${executed ? "observed" : "planned"}`}
                 onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") onSelect?.(node); }}
               >
-                <rect width={NODE_W} height={NODE_H} rx="8" />
+                <rect width={GRAPH_NODE.width} height={GRAPH_NODE.height} rx="8" />
                 <text x="12" y="24" className="node-id">{label.length > 22 ? `${label.slice(0, 21)}…` : label}</text>
                 <text x="12" y="44" className="node-kind">
-                  {node.kind}{state?.executed ? " · observed" : " · planned"}{state?.status ? ` · ${state.status}` : ""}
+                  {node.kind}{executed ? " · observed" : " · planned"}{state?.status ? ` · ${state.status}` : ""}
                 </text>
               </g>
             );
