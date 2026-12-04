@@ -35,21 +35,24 @@ authorize(requester) on current Governance
         ↓
 canonical input schema = the proposal
         ↓
-Approval fingerprint matches this proposal (probe run revisions; nodeId is the approval node)
+Approval fingerprint matches this proposal (probe run revisions; nodeId is the approval node).
+The Approval is bound to one toolExecutionId; a second Tool node cannot reuse it.
         ↓
 persist intent (ExternalActionRecord)
         ↓
+persist invocation state `called` before the handler
+        ↓
 handler (at most once) with optional providerIdempotencyKey
         ↓
-read-back / handler result → persist outcome
+read-back / handler result with explicit `verified: true` evidence → persist outcome
 ```
 
 Denied, incomplete, or rebound cases never invoke the handler.
 
 ## Recovery
 
-- Confirmed persisted evidence is reused; the handler is not called again.
-- Unknown / unconfirmed outcomes refuse automatic re-execution (`TOOL_EXTERNAL_RECOVERY_BLOCKED`).
+- Confirmed persisted evidence is reused; the handler is not called again. Confirmation requires the handler's own `verified: true` object; the host never invents it.
+- Unknown / unconfirmed outcomes, and invoked-without-confirmation journal failures, refuse automatic re-execution (`TOOL_EXTERNAL_RECOVERY_BLOCKED`).
 - Duplicate `aao resume` of a completed Run returns the terminal checkpoint without a second mutation.
 - The reference CRM honors a stable idempotency key so a crash after commit and before local persistence can still read the same operation. That is provider-specific, not a generic transaction coordinator.
 

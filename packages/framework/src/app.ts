@@ -1,12 +1,12 @@
 import { createAgentNodeExecutor } from "@aao/agent-runtime";
 import { createApprovalEngine, createApprovalNodeExecutor, continueApprovedWorkflow } from "@aao/approval";
 import { authorizationContextFromAuthority, type AuthorizationContext } from "@aao/authorization";
-import { emitAuditSafely, type ApprovalRecord, type AuditPort, type ExternalActionRecord, type GovernanceConfiguration, type ModelPolicySpec, type NodeKind, type Principal, type ReliabilityPolicy, type RunState, type Workflow } from "@aao/contracts";
+import { emitAuditSafely, type ApprovalRecord, type AuditPort, type ExternalActionRecord, type GovernanceConfiguration, type JsonValue, type ModelPolicySpec, type NodeKind, type Principal, type ReliabilityPolicy, type RunState, type Workflow } from "@aao/contracts";
 import { DurabilityError, createDurableRuntimeHost, inspectDurableRun, listDurableApprovals, listDurableRuns, type DurabilityStore, type DurableApprovalInspection, type DurableRunInspection, type DurableRunResult } from "@aao/durability";
 import { createGovernanceRegistry, resolveAuthority, type GovernanceRegistry } from "@aao/governance";
 import { createModelNodeExecutor, type ModelAdapterDefinition } from "@aao/model-runtime";
 import { createDeterministicNodeExecutor, createNodeRegistry, createSystemClock, executeWorkflow, finalOutputExecutor, type DeterministicExecutor, type NodeExecutor, type RuntimeClock, type RuntimeExecutionState, type RuntimeTracePort, type WorkflowExecutionResult } from "@aao/runtime";
-import { createToolNodeExecutor, createToolRegistry, deriveToolExecutionId, type ExternalExecutionAdmission, type ToolAuthorizationTarget, type ToolRegistry } from "@aao/tool-runtime";
+import { createToolNodeExecutor, createToolRegistry, deriveToolExecutionId, isOpenExternalPrior, type ExternalExecutionAdmission, type ToolAuthorizationTarget, type ToolRegistry } from "@aao/tool-runtime";
 import { compileWorkflow } from "@aao/workflow-dsl";
 import { defineGovernance, defineWorkflow, type ToolDefinition } from "./definitions.js";
 import { asWorkflowResult, fingerprintHostBindings } from "./durable.js";
@@ -265,8 +265,9 @@ export function createAAO(options: AAOOptions): AAOApp {
       const approvals = (durableStore.approvals.list?.() ?? []).filter((record) => record.runId === target.runId);
       const requester = principalForRun(Object.freeze({ runId: target.runId }));
       const toolExecutionId = deriveToolExecutionId(target.runId, target.nodeId);
-      const previous = (await listExternalActions(target.runId)).find((item) => item.toolExecutionId === toolExecutionId);
-      const unresolved = previous?.outcome?.status === "unknown" || previous?.outcome?.status === "effect_unconfirmed";
+      const runExternalActions = await listExternalActions(target.runId);
+      const previous = runExternalActions.find((item) => item.toolExecutionId === toolExecutionId);
+      const unresolved = isOpenExternalPrior(previous);
       const write = async (record: ExternalActionRecord): Promise<void> => {
         await persistExternalAction(record);
       };
@@ -304,18 +305,30 @@ export function createAAO(options: AAOOptions): AAOApp {
         stateRevision: target.stateRevision,
         requestingPrincipal: requester,
         approvals,
+        runExternalActions,
         persistIntent: async (proposal, approval) => {
           const current = await base(approval, proposal);
           if (current.outcome?.status === "confirmed") return;
-          if (current.outcome?.status === "unknown" || current.outcome?.status === "effect_unconfirmed") {
+          if (isOpenExternalPrior(current)) {
             throw new Error("unresolved");
           }
           await write({ ...current, intentStatus: "recorded", providerInvocationState: current.providerInvocationState });
         },
+        persistInvocation: async (proposal, approval) => {
+          const current = await base(approval, proposal);
+          if (current.outcome?.status === "confirmed") return;
+          if (isOpenExternalPrior(current) && current.providerInvocationState === "called") {
+            throw new Error("unresolved");
+          }
+          await write({ ...current, intentStatus: "invoked", providerInvocationState: "called" });
+        },
         persistOutcome: async (input) => {
           const current = await base(input.approval, input.proposal);
+          if (input.outcome === "confirmed" && (input.evidence === undefined || input.evidence.verified !== true)) {
+            throw new Error("missing_verification_evidence");
+          }
           const confirmed = input.outcome === "confirmed"
-            ? { status: "confirmed" as const, verifiedAt: clock.now(), evidence: input.evidence ?? { verified: true } }
+            ? { status: "confirmed" as const, verifiedAt: clock.now(), evidence: input.evidence as Record<string, JsonValue> }
             : input.outcome === "unknown"
               ? { status: "unknown" as const, reasonCode: "external_outcome_unknown" }
               : input.outcome === "provider_rejected"

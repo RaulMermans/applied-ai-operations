@@ -106,7 +106,7 @@ File layout (local, single-host, single-writer; no database, SIEM, or audit vend
 - **Recorder behavior.** The recorder never throws into execution. Failures become bounded issues (`AUDIT_INVALID_EVENT`, `AUDIT_EVENT_TOO_LARGE`, `AUDIT_FORBIDDEN_CONTENT`, `AUDIT_EVENT_CONFLICT`, `AUDIT_SEQUENCE_CONFLICT`, `AUDIT_HASH_MISMATCH`, `AUDIT_STORE_FAILURE`, `AUDIT_STORE_CORRUPT`, `AUDIT_RECORDER_FAILURE`), with no raw exception text. `health()` and `streamHealth(streamId)` report `healthy` or `degraded`.
 - **Health.** `summarizeObservabilityHealth({ trace, audit })` reports both channels separately. Audit degraded with Trace complete still yields complete Metrics.
 - **Tested.** With a throwing `AuditStore`, Approval still resolves, Tool authorization and calls are identical, the Run outcome and Trace are unchanged, each Audit event is attempted exactly once, and health is degraded with the exception text hidden.
-- **Future fail-closed Audit.** For `external_side_effect`, `destructive`, and `sensitive_data`, AAO may later require healthy mandatory Audit before execution. That is not implemented, and those classes remain unsupported by the Tool Runtime.
+- **Future fail-closed Audit.** For `external_side_effect`, `destructive`, and `sensitive_data`, AAO may later require healthy mandatory Audit before execution. That is not implemented. `destructive` and `sensitive_data` remain unsupported; `external_side_effect` is host-gated independently of Audit health.
 
 ## Retention and privacy
 

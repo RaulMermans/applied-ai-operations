@@ -22,7 +22,7 @@ const spec = {
   version: "1.0.0",
   name: "Update",
   inputSchema: { type: "object", additionalProperties: true },
-  outputSchema: { type: "object", properties: { ok: { type: "boolean" } }, required: ["ok"], additionalProperties: false },
+  outputSchema: { type: "object", properties: { ok: { type: "boolean" }, verified: { type: "boolean" } }, required: ["ok", "verified"], additionalProperties: false },
   permissionClasses: ["external_side_effect"] as ["external_side_effect"],
 };
 
@@ -60,13 +60,15 @@ function admission(overrides: Partial<ExternalExecutionAdmission> = {}): Externa
     requestingPrincipal: { id: "user.alice", type: "user" },
     approvals: [approvalFor(proposal)],
     persistIntent: async (value) => { intents.push(value); },
+    persistInvocation: async () => undefined,
     persistOutcome: async () => undefined,
+    runExternalActions: [],
     ...overrides,
   };
 }
 
 function world() {
-  const handler = spyHandler(() => ({ ok: true, output: { ok: true } }));
+  const handler = spyHandler(() => ({ ok: true, output: { ok: true, verified: true } }));
   const tools = createToolRegistry();
   tools.register({
     spec,
@@ -128,7 +130,7 @@ describe("governed external executeTool", () => {
   });
 
   it("keeps destructive Tools unsupported even with admission", async () => {
-    const handler = spyHandler(() => ({ ok: true, output: { ok: true } }));
+    const handler = spyHandler(() => ({ ok: true, output: { ok: true, verified: true } }));
     const tools = createToolRegistry();
     tools.register({ spec: { ...spec, id: "crm.delete", permissionClasses: ["destructive"] }, handler });
     const outcome = await executeTool({
@@ -138,6 +140,144 @@ describe("governed external executeTool", () => {
       externalExecution: admission(),
     });
     expect(!outcome.ok && outcome.failure.code).toBe("TOOL_PERMISSION_UNSUPPORTED");
+    expect(handler.calls).toHaveLength(0);
+  });
+
+  it("does not let a second Tool execution reuse an Approval already bound to another operation", async () => {
+    const { tools, handler } = world();
+    const first = await executeTool({
+      request: { schemaVersion: 1, toolExecutionId: "exec.1", toolRef: proposal.toolRef, input: proposal },
+      tools,
+      authorizationContext: { schemaVersion: 1, principal: { id: "user.alice", type: "user" }, grantedPermissionClasses: ["external_side_effect"] },
+      externalExecution: admission(),
+    });
+    expect(first.ok).toBe(true);
+    const bound = approvalFor(proposal);
+    const second = await executeTool({
+      request: { schemaVersion: 1, toolExecutionId: "exec.2", toolRef: proposal.toolRef, input: proposal },
+      tools,
+      authorizationContext: { schemaVersion: 1, principal: { id: "user.alice", type: "user" }, grantedPermissionClasses: ["external_side_effect"] },
+      externalExecution: admission({
+        runExternalActions: [{
+          schemaVersion: 1,
+          runId: "run.ext",
+          workflowId: "wf.ext",
+          workflowVersion: "1.0.0",
+          toolExecutionId: "exec.1",
+          proposal,
+          requestingPrincipal: { id: "user.alice", type: "user" },
+          requiredPermissionClasses: ["external_side_effect"],
+          approvalId: bound.approvalId,
+          approvalRequestFingerprint: bound.requestFingerprint,
+          operationIdentity: "exec.1",
+          intentStatus: "completed",
+          providerInvocationState: "called",
+          outcome: { status: "confirmed", verifiedAt: "2026-10-08T12:02:00.000Z", evidence: { ok: true, verified: true } },
+          recoveryStatus: "not_needed",
+        }],
+      }),
+    });
+    expect(!second.ok && second.failure.code).toBe("TOOL_APPROVAL_BINDING_MISMATCH");
+    expect(handler.calls).toHaveLength(1);
+  });
+
+  it("reuses the same logical operation after a confirmed outcome", async () => {
+    const { tools, handler } = world();
+    const bound = approvalFor(proposal);
+    const evidence = { ok: true, verified: true };
+    const outcome = await executeTool({
+      request: { schemaVersion: 1, toolExecutionId: "exec.1", toolRef: proposal.toolRef, input: proposal },
+      tools,
+      authorizationContext: { schemaVersion: 1, principal: { id: "user.alice", type: "user" }, grantedPermissionClasses: ["external_side_effect"] },
+      externalExecution: admission({
+        prior: {
+          schemaVersion: 1,
+          runId: "run.ext",
+          workflowId: "wf.ext",
+          workflowVersion: "1.0.0",
+          toolExecutionId: "exec.1",
+          proposal,
+          requestingPrincipal: { id: "user.alice", type: "user" },
+          requiredPermissionClasses: ["external_side_effect"],
+          approvalId: bound.approvalId,
+          approvalRequestFingerprint: bound.requestFingerprint,
+          operationIdentity: "exec.1",
+          intentStatus: "completed",
+          providerInvocationState: "called",
+          outcome: { status: "confirmed", verifiedAt: "2026-10-08T12:02:00.000Z", evidence },
+          recoveryStatus: "not_needed",
+        },
+        runExternalActions: [],
+      }),
+    });
+    expect(outcome.ok).toBe(true);
+    expect(handler.calls).toHaveLength(0);
+  });
+
+  it("does not confirm a schema-valid handler result that lacks verification evidence", async () => {
+    const handler = spyHandler(() => ({ ok: true, output: { ok: true } }));
+    const tools = createToolRegistry();
+    tools.register({
+      spec: { ...spec, outputSchema: { type: "object", properties: { ok: { type: "boolean" } }, required: ["ok"], additionalProperties: false } },
+      handler,
+      idempotency: "execution_id",
+      external: { operation: "crm.update_account_status", targetSystem: "aao.reference.crm", providerIdempotency: "supported" },
+    });
+    const journals: string[] = [];
+    const outcome = await executeTool({
+      request: { schemaVersion: 1, toolExecutionId: "exec.1", toolRef: proposal.toolRef, input: proposal },
+      tools,
+      authorizationContext: { schemaVersion: 1, principal: { id: "user.alice", type: "user" }, grantedPermissionClasses: ["external_side_effect"] },
+      externalExecution: admission({
+        persistOutcome: async (input) => { journals.push(input.outcome); },
+      }),
+    });
+    expect(!outcome.ok && outcome.failure.code).toBe("TOOL_EXTERNAL_RECOVERY_BLOCKED");
+    expect(journals).toEqual(["unknown"]);
+    expect(handler.calls).toHaveLength(1);
+  });
+
+  it("fails closed when confirmation cannot be journaled after the handler ran", async () => {
+    const { tools, handler } = world();
+    const outcome = await executeTool({
+      request: { schemaVersion: 1, toolExecutionId: "exec.1", toolRef: proposal.toolRef, input: proposal },
+      tools,
+      authorizationContext: { schemaVersion: 1, principal: { id: "user.alice", type: "user" }, grantedPermissionClasses: ["external_side_effect"] },
+      externalExecution: admission({
+        persistOutcome: async () => { throw new Error("disk"); },
+      }),
+    });
+    expect(!outcome.ok && outcome.failure.code).toBe("TOOL_EXTERNAL_RECOVERY_BLOCKED");
+    expect(handler.calls).toHaveLength(1);
+  });
+
+  it("does not retry after an invoked-but-unconfirmed prior", async () => {
+    const { tools, handler } = world();
+    const bound = approvalFor(proposal);
+    const outcome = await executeTool({
+      request: { schemaVersion: 1, toolExecutionId: "exec.1", toolRef: proposal.toolRef, input: proposal },
+      tools,
+      authorizationContext: { schemaVersion: 1, principal: { id: "user.alice", type: "user" }, grantedPermissionClasses: ["external_side_effect"] },
+      externalExecution: admission({
+        recoveryPermitsExecution: true,
+        prior: {
+          schemaVersion: 1,
+          runId: "run.ext",
+          workflowId: "wf.ext",
+          workflowVersion: "1.0.0",
+          toolExecutionId: "exec.1",
+          proposal,
+          requestingPrincipal: { id: "user.alice", type: "user" },
+          requiredPermissionClasses: ["external_side_effect"],
+          approvalId: bound.approvalId,
+          approvalRequestFingerprint: bound.requestFingerprint,
+          operationIdentity: "exec.1",
+          intentStatus: "invoked",
+          providerInvocationState: "called",
+        },
+      }),
+    });
+    expect(!outcome.ok && outcome.failure.code).toBe("TOOL_EXTERNAL_RECOVERY_BLOCKED");
     expect(handler.calls).toHaveLength(0);
   });
 });

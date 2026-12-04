@@ -143,7 +143,7 @@ export function createToolNodeExecutor(dependencies: ToolNodeDependencies): Node
           enabled: true, durable: true, cancelled: false, recoveryPermitsExecution: true, eligibleTool: true,
           runId: "preflight.run", workflowId: "preflight.workflow", workflowVersion: "0", stateRevision: 0,
           requestingPrincipal: { id: "preflight", type: "system" }, approvals: [],
-          persistIntent: async () => undefined, persistOutcome: async () => undefined,
+          persistIntent: async () => undefined, persistInvocation: async () => undefined, persistOutcome: async () => undefined, runExternalActions: [],
         })
       : support.supported ? [] : support.unsupported;
     if (gated.length > 0) {

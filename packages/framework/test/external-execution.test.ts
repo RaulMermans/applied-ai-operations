@@ -40,8 +40,8 @@ describe("createAAO externalExecution", () => {
       governance: defineGovernance(governanceInput()),
       principalForRun: () => alice,
       tools: [defineTool({
-        spec: { schemaVersion: 1, id: "crm.update_account_status", version: "1.0.0", name: "Update", inputSchema, outputSchema: { type: "object", properties: { ok: { type: "boolean" } }, required: ["ok"], additionalProperties: false }, permissionClasses: ["external_side_effect"] },
-        handler: { execute: async () => ({ ok: true, output: { ok: true } }) },
+        spec: { schemaVersion: 1, id: "crm.update_account_status", version: "1.0.0", name: "Update", inputSchema, outputSchema: { type: "object", properties: { ok: { type: "boolean" }, verified: { type: "boolean" } }, required: ["ok", "verified"], additionalProperties: false }, permissionClasses: ["external_side_effect"] },
+        handler: { execute: async () => ({ ok: true, output: { ok: true, verified: true } }) },
         external: { operation: "crm.update_account_status", targetSystem: "aao.reference.crm", providerIdempotency: "supported" },
       })],
       externalExecution: { enabled: true, tools: [{ id: "crm.update_account_status", version: "1.0.0" }] },
@@ -53,10 +53,10 @@ describe("createAAO externalExecution", () => {
     roots.push(root);
     let calls = 0;
     const tool = defineTool({
-      spec: { schemaVersion: 1, id: "crm.update_account_status", version: "1.0.0", name: "Update", inputSchema, outputSchema: { type: "object", properties: { ok: { type: "boolean" } }, required: ["ok"], additionalProperties: false }, permissionClasses: ["external_side_effect"] },
+      spec: { schemaVersion: 1, id: "crm.update_account_status", version: "1.0.0", name: "Update", inputSchema, outputSchema: { type: "object", properties: { ok: { type: "boolean" }, verified: { type: "boolean" } }, required: ["ok", "verified"], additionalProperties: false }, permissionClasses: ["external_side_effect"] },
       idempotency: "execution_id",
       external: { operation: "crm.update_account_status", targetSystem: "aao.reference.crm", providerIdempotency: "supported" },
-      handler: { execute: async () => { calls += 1; return { ok: true, output: { ok: true } }; } },
+      handler: { execute: async () => { calls += 1; return { ok: true, output: { ok: true, verified: true } }; } },
     });
     const app = createAAO({
       governance: defineGovernance(governanceInput()),
@@ -95,5 +95,58 @@ describe("createAAO externalExecution", () => {
     const again = await prepared.resume("run.ext");
     expect(again.execution?.run.status).toBe("COMPLETED");
     expect(calls).toBe(1);
+  });
+
+  it("does not let a second Tool node reuse an Approval bound to a different operation", async () => {
+    const root = mkdtempSync(join(tmpdir(), "aao-ext-reuse-"));
+    roots.push(root);
+    const calls: string[] = [];
+    const tool = defineTool({
+      spec: { schemaVersion: 1, id: "crm.update_account_status", version: "1.0.0", name: "Update", inputSchema, outputSchema: { type: "object", properties: { ok: { type: "boolean" }, verified: { type: "boolean" } }, required: ["ok", "verified"], additionalProperties: false }, permissionClasses: ["external_side_effect"] },
+      idempotency: "execution_id",
+      external: { operation: "crm.update_account_status", targetSystem: "aao.reference.crm", providerIdempotency: "supported" },
+      handler: {
+        async execute({ toolExecutionId }) {
+          calls.push(toolExecutionId);
+          return { ok: true, output: { ok: true, verified: true } };
+        },
+      },
+    });
+    const app = createAAO({
+      governance: defineGovernance(governanceInput()),
+      principalForRun: () => alice,
+      tools: [tool],
+      clock: testClock(),
+      durability: { store: createFileDurabilityStore({ root }) },
+      externalExecution: { enabled: true, tools: [{ id: "crm.update_account_status", version: "1.0.0" }] },
+    });
+    const workflow = defineWorkflow({
+      schemaVersion: 1,
+      id: "ext.reuse",
+      version: "1.0.0",
+      name: "Reuse",
+      entryNodeId: "approve",
+      nodes: [
+        { id: "approve", kind: "approval", config: { subjectStateKey: "proposal", permissionClasses: ["external_side_effect"], requiredApproverRoleIds: ["manager"] } },
+        { id: "update_a", kind: "tool", config: { toolRef: { id: "crm.update_account_status", version: "1.0.0" }, inputStateKey: "proposal", resultStateKey: "resultA" } },
+        { id: "update_b", kind: "tool", config: { toolRef: { id: "crm.update_account_status", version: "1.0.0" }, inputStateKey: "proposal", resultStateKey: "resultB" } },
+        { id: "done", kind: "final_output", config: {} },
+      ],
+      edges: [
+        { sourceNodeId: "approve", targetNodeId: "update_a" },
+        { sourceNodeId: "update_a", targetNodeId: "update_b" },
+        { sourceNodeId: "update_b", targetNodeId: "done" },
+      ],
+    });
+    const prepared = app.prepareWorkflow(workflow);
+    const waiting = await prepared.execute({ runId: "run.reuse", initialState: { runId: "run.reuse", revision: 0, values: { proposal } } });
+    expect(waiting.execution?.run.status).toBe("WAITING_FOR_APPROVAL");
+    app.approvals.approve(app.approvals.list()[0]!.approvalId, bob);
+    const finished = await prepared.resume("run.reuse");
+    expect(finished.ok).toBe(false);
+    expect(calls).toHaveLength(1);
+    const inspection = await app.runs.inspect("run.reuse");
+    expect(inspection?.externalActions).toHaveLength(1);
+    expect(inspection?.externalActions?.[0]?.outcome?.status).toBe("confirmed");
   });
 });
