@@ -169,6 +169,18 @@ describe("local filesystem DurabilityStore", () => {
     expect(() => a.get(pending.approvalId)).toThrow("DURABILITY_CORRUPT_STATE");
   });
 
+  it("rejects a live concurrent writer and enumerates runs for inspection", async () => {
+    const { spawn } = await import("node:child_process");
+    const root = tempRoot();
+    const { w, runId, latest } = await seededRun(root);
+    expect(await w.store.listRunIds()).toEqual([runId]);
+    const sleeper = spawn("sleep", ["30"]);
+    writeFileSync(join(root, ".writer.lock"), `${JSON.stringify({ schemaVersion: 1, pid: sleeper.pid }, null, 2)}\n`);
+    const next = { ...latest, sequence: latest.sequence + 1, checkpointId: `checkpoint.${String(latest.sequence + 1).padStart(6, "0")}` };
+    expect(await rejectionCode(w.store.writeCheckpoint(next))).toBe("DURABILITY_CONCURRENT_WRITER");
+    sleeper.kill();
+  });
+
   it("never persists functions, class instances, or invalid manifests", async () => {
     const root = tempRoot();
     const store = createFileDurabilityStore({ root });

@@ -136,7 +136,7 @@ Local V1 is complete at its qualified source-distribution boundary. The followin
 | 32 | Project Scaffolding, Configuration & Execution CLI — technically qualified; dependency security blocked |
 | 32A | Dependency Security Closure & Schema Integrity — partial AI SDK and validation bounds; Zod closure blocked |
 | 32B | Zod isolation resolution — corpus and bounds on Zod 3; ADR-040 later accepted; canonical Zod 4.6.7; installed-runtime `SDK_SECURITY_PASS` on `0.1.0-alpha.5` |
-| 33 | Durable Framework API & Persistent Approvals |
+| 33 | Durable Framework API & Persistent Approvals — optional `createAAO({ durability })`, CLI resume/approvals, three-process installed proof; SDK `0.1.0-alpha.6` |
 | 34 | Governed External Side-Effect Execution |
 | 35 | Live Integration & Business Workflow Proof |
 | 36 | AAO Studio Foundation & Authenticated Operator API |

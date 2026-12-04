@@ -29,3 +29,4 @@ export type { DurabilityStore } from "./store.js";
 export { createFileDurabilityStore } from "./file-store.js";
 export { executionFromCheckpoint, planRecovery, type RecoveryPlan } from "./recovery.js";
 export { createDurableRuntimeHost, type DurableRuntimeHost, type DurableRuntimeHostOptions, type DurableRunResult, type DurableRunView, type DurabilityFailure, type CancellationRequest } from "./host.js";
+export { inspectDurableRun, listDurableRuns, inspectApprovalRecord, listDurableApprovals, type DurableRunInspection, type DurableApprovalInspection } from "./inspection.js";

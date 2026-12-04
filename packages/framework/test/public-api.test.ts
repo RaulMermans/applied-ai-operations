@@ -28,11 +28,11 @@ const indexSource = code(join(srcRoot, "index.ts"));
  * optional Trace port type. Concrete adapters stay in their own packages.
  */
 const PUBLIC_VALUE_EXPORTS = [
-  "AAOFrameworkError", "AAO_ADAPTER_CONTRACT_VERSION", "AAO_FRAMEWORK_API_VERSION", "AdapterContractError", "checkAdapterCompatibility", "createAAO", "defineAdapterManifest", "defineAgent", "defineEval", "defineGovernance", "defineModelAdapter", "defineModelPolicy", "defineTool", "defineWorkflow",
+  "AAOFrameworkError", "AAO_ADAPTER_CONTRACT_VERSION", "AAO_FRAMEWORK_API_VERSION", "AdapterContractError", "checkAdapterCompatibility", "createAAO", "createFileDurabilityStore", "defineAdapterManifest", "defineAgent", "defineEval", "defineGovernance", "defineModelAdapter", "defineModelPolicy", "defineTool", "defineWorkflow",
 ];
 const PUBLIC_TYPE_EXPORTS = [
-  "AAOApp", "AAOApprovals", "AAOClock", "AAOFrameworkDiagnostic", "AAOFrameworkErrorCode", "AAOOptions", "AdapterCapability", "AdapterCompatibilityResult", "AdapterConformanceReport", "AdapterKind", "AdapterManifest", "AdapterManifestInput", "AdapterRef",
-  "AgentDefinition", "AgentSpec", "ApprovalRecord", "DeterministicExecutor", "DeterministicExecutorContext", "DeterministicExecutorResult", "EvalDefinition", "ExecuteWorkflowInput", "GovernanceConfiguration",
+  "AAOApp", "AAOApprovals", "AAOClock", "AAOFrameworkDiagnostic", "AAOFrameworkErrorCode", "AAOOptions", "AAORuns", "AdapterCapability", "AdapterCompatibilityResult", "AdapterConformanceReport", "AdapterKind", "AdapterManifest", "AdapterManifestInput", "AdapterRef",
+  "AgentDefinition", "AgentSpec", "ApprovalRecord", "DeterministicExecutor", "DeterministicExecutorContext", "DeterministicExecutorResult", "DurabilityStore", "DurableApprovalInspection", "DurableRunInspection", "DurableRunResult", "EvalDefinition", "ExecuteWorkflowInput", "GovernanceConfiguration",
   "JsonObject", "JsonValue", "ModelAdapter", "ModelAdapterContext", "ModelAdapterDefinition", "ModelAdapterRequest", "ModelAdapterResult", "ModelBindingDefinition", "ModelPolicySpec", "ModelRequest", "ModelResult",
   "PermissionClass", "PrepareWorkflowOptions", "PreparedWorkflow", "Principal", "PrincipalForRun", "ReliabilityPolicy", "RetrySafety", "RunState", "RuntimeExecutionState", "RuntimeFailure", "RuntimeTracePort",
   "ToolDefinition", "ToolDefinitionInput", "ToolHandler", "ToolHandlerContext", "ToolHandlerResult", "ToolIdempotency", "ToolSpec", "Workflow", "WorkflowDiagnostic", "WorkflowExecutionResult",
@@ -144,7 +144,7 @@ describe("dependency boundaries", () => {
     visit(join(srcRoot, "index.ts"));
     expect([...visited].some((file) => file.includes(`${join("src", "cli")}`))).toBe(false);
     // Sprint 20: the adapter contract, the Model Runtime root (never its vercel-ai subpath), and the Agent Runtime. No vendor, MCP, Evaluation, or observability.
-    expect([...bare].sort()).toEqual(["@aao/adapters", "@aao/agent-runtime", "@aao/approval", "@aao/authorization", "@aao/contracts", "@aao/governance", "@aao/model-runtime", "@aao/runtime", "@aao/tool-runtime", "@aao/workflow-dsl", "node:crypto"]);
+    expect([...bare].sort()).toEqual(["@aao/adapters", "@aao/agent-runtime", "@aao/approval", "@aao/authorization", "@aao/contracts", "@aao/durability", "@aao/governance", "@aao/model-runtime", "@aao/runtime", "@aao/tool-runtime", "@aao/workflow-dsl", "node:crypto"]);
     expect([...visited].some((file) => file.includes(`${join("src", "conformance")}`))).toBe(false);
   });
 
@@ -163,7 +163,7 @@ describe("internal API integrity: the façade calls Core, it does not copy it", 
   const all = frameworkSources.map(code).join("\n");
 
   it("composes the canonical Core functions", () => {
-    for (const fn of ["compileWorkflow", "executeWorkflow", "continueApprovedWorkflow", "createToolRegistry", "createToolNodeExecutor", "createGovernanceRegistry", "resolveAuthority", "authorizationContextFromAuthority", "createApprovalEngine", "createApprovalNodeExecutor", "createNodeRegistry", "finalOutputExecutor", "parseWorkflowSource", "compileWorkflowSource", "createModelRegistry", "createModelPolicyRegistry", "createModelNodeExecutor", "createAgentRegistry", "createAgentNodeExecutor", "createDeterministicNodeExecutor", "defineModelAdapter"]) {
+    for (const fn of ["compileWorkflow", "executeWorkflow", "continueApprovedWorkflow", "createDurableRuntimeHost", "createToolRegistry", "createToolNodeExecutor", "createGovernanceRegistry", "resolveAuthority", "authorizationContextFromAuthority", "createApprovalEngine", "createApprovalNodeExecutor", "createNodeRegistry", "finalOutputExecutor", "parseWorkflowSource", "compileWorkflowSource", "createModelRegistry", "createModelPolicyRegistry", "createModelNodeExecutor", "createAgentRegistry", "createAgentNodeExecutor", "createDeterministicNodeExecutor", "defineModelAdapter"]) {
       expect(all, fn).toMatch(new RegExp(`\\b${fn}\\(|\\b${fn}\\b[),]`));
     }
   });

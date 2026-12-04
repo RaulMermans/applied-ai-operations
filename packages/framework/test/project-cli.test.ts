@@ -22,7 +22,7 @@ function saveManifest(project: string, value: unknown) { writeFileSync(join(proj
 function installed(project: string) {
   const target = join(project, "node_modules/@aao/framework");
   mkdirSync(target, { recursive: true });
-  writeFileSync(join(target, "package.json"), JSON.stringify({ version: "0.1.0-alpha.5" }));
+  writeFileSync(join(target, "package.json"), JSON.stringify({ version: "0.1.0-alpha.6" }));
 }
 function host(project: string, authorized = true) {
   const framework = pathToFileURL(join(import.meta.dirname, "../dist/index.js")).href;
@@ -66,11 +66,11 @@ describe("project contract and inert inspection", () => {
     ["host", { entry: "https://bad.example/x.js" }, "PROJECT_MANIFEST_INVALID"],
   ])("rejects malformed %s", async (key, value, code) => {
     const { project } = await starter(); const data = manifest(project); data[key] = value; saveManifest(project, data);
-    expect(inspectProject(project, "0.1.0-alpha.5").diagnostics[0]?.code).toBe(code);
+    expect(inspectProject(project, "0.1.0-alpha.6").diagnostics[0]?.code).toBe(code);
   });
   it("rejects duplicate workflow identity", async () => {
     const { project } = await starter(); const data = manifest(project); data.workflows.push(data.workflows[0]); saveManifest(project, data);
-    expect(inspectProject(project, "0.1.0-alpha.5").diagnostics[0]?.code).toBe("PROJECT_MANIFEST_INVALID");
+    expect(inspectProject(project, "0.1.0-alpha.6").diagnostics[0]?.code).toBe("PROJECT_MANIFEST_INVALID");
   });
   it("refuses workflow symlink escape and path traversal", async () => {
     const { root, project } = await starter();
@@ -78,7 +78,7 @@ describe("project contract and inert inspection", () => {
     writeFileSync(join(root, "outside.yaml"), "secret");
     rmSync(join(project, "workflows/account-lookup.yaml"));
     symlinkSync(join(root, "outside.yaml"), join(project, "workflows/account-lookup.yaml"));
-    expect(inspectProject(project, "0.1.0-alpha.5").diagnostics.some((item) => item.code === "PROJECT_WORKFLOW_UNAVAILABLE")).toBe(true);
+    expect(inspectProject(project, "0.1.0-alpha.6").diagnostics.some((item) => item.code === "PROJECT_WORKFLOW_UNAVAILABLE")).toBe(true);
   });
   it("reports missing environment names without printing values", async () => {
     const { project } = await starter(); installed(project); host(project);
@@ -112,7 +112,7 @@ describe("project contract and inert inspection", () => {
   it("reports an incompatible Framework installation", async () => {
     const { project } = await starter(); installed(project); host(project);
     writeFileSync(join(project, "node_modules/@aao/framework/package.json"), JSON.stringify({ version: "0.1.0-alpha.1" }));
-    expect(inspectProject(project, "0.1.0-alpha.5").diagnostics.some((item) => item.code === "PROJECT_FRAMEWORK_INSTALL_MISMATCH")).toBe(true);
+    expect(inspectProject(project, "0.1.0-alpha.6").diagnostics.some((item) => item.code === "PROJECT_FRAMEWORK_INSTALL_MISMATCH")).toBe(true);
   });
 });
 
@@ -207,6 +207,13 @@ edges:
     const { project } = await starter(); installed(project); host(project);
     expect((await cli(project, "run", "account-lookup", "--input", input, "--host", "dist/host.js", "--trust-host")).exitCode).toBe(2);
   });
+  it("static run listing requires an explicit durability root", async () => {
+    const { project } = await starter();
+    const missing = await cli(project, "runs", "list", "--format", "json");
+    expect(missing.exitCode).toBe(2);
+    expect(missing.stderr).toContain("durability.store.root");
+  });
+
   it("refuses unknown and ambiguous workflow selections", async () => {
     const { project } = await starter(); installed(project); host(project);
     expect((await cli(project, "run", "unknown", "--input", "examples/input.json")).exitCode).toBe(2);

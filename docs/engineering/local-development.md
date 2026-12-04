@@ -137,6 +137,7 @@ node packages/tool-runtime/test/governance-smoke.mjs     # SPRINT_11_GOVERNANCE_
 node packages/approval/smoke.mjs                         # SPRINT_12_APPROVAL_ENGINE_SMOKE_OK
 node packages/tool-runtime/test/reliability-smoke.mjs    # SPRINT_13_RELIABILITY_RUNTIME_SMOKE_OK
 pnpm --filter @aao/durability smoke                      # SPRINT_14_DURABLE_EXECUTION_SMOKE_OK
+pnpm proof:durable-framework                             # independently installed three-process Sprint 33 proof (needs packed SDK)
 pnpm --filter @aao/observability smoke                   # SPRINT_15_TRACE_RUNTIME_SMOKE_OK
 pnpm --filter @aao/observability smoke:metrics-audit     # SPRINT_16_METRICS_AUDIT_SMOKE_OK
 pnpm --filter @aao/evaluation smoke                      # SPRINT_17_EVALUATION_RUNTIME_SMOKE_OK

@@ -30,7 +30,7 @@ A model SDK will call a provider. An agent framework will loop until the model s
 
 - Authentication and session mapping (`principalForRun` or minted `AttestedActor`s).
 - Registering Tools, model adapters, and integration providers.
-- Durable storage roots, if you use `@aao/durability`.
+- Durable storage roots: `createFileDurabilityStore({ root })` on `createAAO({ durability })`, or omit durability for in-memory execution.
 - Any real network, CRM, or ERP system. Local V1 draft Tools write local drafts only.
 
 Base `createAAO()` is **not** an authentication provider. The Sprint 29 company-host hardening does not automatically apply to every `createAAO()` app.

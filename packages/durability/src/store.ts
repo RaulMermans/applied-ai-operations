@@ -14,8 +14,10 @@ import type { CancellationRecord, DurableCheckpoint, DurableOperation, RunManife
  * Concurrency contract: a single writer per Run. Mutations of one Run are
  * serialized inside one store instance; checkpoint sequences are
  * create-if-absent; operation, approval, and cancellation updates are
- * compare-and-set and reject stale writes. No lease, election, or
- * multi-process coordination is provided.
+ * compare-and-set and reject stale writes. The filesystem reference store
+ * additionally claims a process-level exclusive writer lock
+ * (`DURABILITY_CONCURRENT_WRITER`). There is no lease or distributed
+ * election.
  */
 export interface DurabilityStore {
   /** Atomically creates the Run with its manifest and checkpoint 0. `DURABLE_RUN_ALREADY_EXISTS` if the Run exists. */
@@ -36,6 +38,8 @@ export interface DurabilityStore {
   /** Idempotent: returns the existing request (with its original requester) if one was already persisted. */
   requestCancellation(runId: string, requestedAt: string, attribution?: Pick<CancellationRecord, "requestedBy" | "reasonCode">): Promise<CancellationRecord>;
   getCancellation(runId: string): Promise<CancellationRecord | undefined>;
+  /** Bounded enumeration of persisted Run ids for local inspection. Not a query engine. */
+  listRunIds(): Promise<string[]>;
   /** Durable-capable Approval storage implementing the `@aao/approval` repository port. */
   readonly approvals: ApprovalRepository;
 }

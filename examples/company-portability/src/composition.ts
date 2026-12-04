@@ -155,6 +155,7 @@ export interface CompanyApprovals {
   get(approvalId: string): ApprovalRecord | undefined;
   approve(approvalId: string, approver: Principal | AttestedActor): ApprovalRecord;
   reject(approvalId: string, approver: Principal | AttestedActor): ApprovalRecord;
+  list(): ReturnType<AAOApprovals["list"]>;
 }
 
 export interface ComposedCompanyAAO {
@@ -348,6 +349,7 @@ export function createCompanyAAO(options: CreateCompanyAAOOptions): ComposedComp
       get: (approvalId: string) => approvals.get(approvalId),
       approve: (approvalId: string, input: Principal | AttestedActor) => approvals.approve(approvalId, approver(input)),
       reject: (approvalId: string, input: Principal | AttestedActor) => approvals.reject(approvalId, approver(input)),
+      list: () => approvals.list(),
     });
   };
 
