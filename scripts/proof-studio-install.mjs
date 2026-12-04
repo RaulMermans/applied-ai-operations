@@ -61,7 +61,12 @@ try {
   }
   if (resolved.includes(ROOT)) throw new Error(`Consumer resolved into the monorepo:\n${resolved}`);
 
-  const child = spawn("npx", ["--no-install", "aao", "studio", "--demo", "--port", "4011"], { cwd: withStudio, env: { ...env, AAO_CONTROL_PLANE_PORT: "4011" }, stdio: ["ignore", "pipe", "pipe"] });
+  const child = spawn("npx", ["--no-install", "aao", "studio", "--demo", "--port", "4011"], {
+    cwd: withStudio,
+    env: { ...env, AAO_CONTROL_PLANE_PORT: "4011" },
+    stdio: ["ignore", "pipe", "pipe"],
+    detached: true,
+  });
   let stdout = "";
   let stderr = "";
   let started = false;
@@ -96,8 +101,28 @@ try {
     req.end();
   });
   if (page.status !== 200 || !page.body.includes("root")) throw new Error(`Studio assets not served (${page.status})`);
-  child.kill("SIGTERM");
-  await new Promise((resolveClose) => child.once("exit", resolveClose));
+  try {
+    process.kill(-child.pid, "SIGTERM");
+  } catch {
+    child.kill("SIGTERM");
+  }
+  await Promise.race([
+    new Promise((resolveClose) => child.once("exit", resolveClose)),
+    new Promise((resolveKill) => {
+      const timer = setTimeout(() => {
+        try {
+          process.kill(-child.pid, "SIGKILL");
+        } catch {
+          child.kill("SIGKILL");
+        }
+        resolveKill();
+      }, 5_000);
+      child.once("exit", () => {
+        clearTimeout(timer);
+        resolveKill();
+      });
+    }),
+  ]);
   process.stdout.write("AAO_STUDIO_INDEPENDENT_INSTALL_VERIFIED\n");
   process.stdout.write(`consumer=${withStudio}\n`);
 } finally {
