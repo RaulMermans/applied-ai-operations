@@ -86,7 +86,7 @@ The attempt promise races the injected sleeper. On timeout the attempt's `AbortS
 - In-memory by default. With `@aao/durability` (Sprint 14), each attempt's intent and validated outcome are persisted, so attempt numbering and the `maxAttempts` budget survive restart.
 - Snapshots stay schema version 2 and are never captured mid-attempt.
 - Retry safety ≠ recovery safety ≠ idempotency; there is no exactly-once execution.
-- `external_side_effect`, `destructive`, and `sensitive_data` remain unsupported; nothing with side effects is retried.
+- `destructive` and `sensitive_data` remain unsupported. Host-gated `external_side_effect` is not retried; unresolved outcomes stay unresolved.
 - No backoff, jitter, circuit breaker, distributed queue, MCP reconnect, or provider retry headers.
 
 ## Sprint 14 durable retry accounting

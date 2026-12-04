@@ -27,8 +27,15 @@ export interface ExternalExecutionAdmission {
   stateRevision: number;
   requestingPrincipal: Principal;
   approvals: readonly ApprovalRecord[];
+  /** Every journaled external action for this Run. Used to bind an Approval to one logical operation. */
+  runExternalActions: readonly ExternalActionRecord[];
   prior?: ExternalActionRecord;
   persistIntent: (proposal: GovernedExternalActionProposal, approval: ApprovalRecord) => Promise<void>;
+  /**
+   * Marks the provider invocation as `called` before the handler runs so a
+   * crash after the HTTP call cannot be mistaken for a never-invoked intent.
+   */
+  persistInvocation: (proposal: GovernedExternalActionProposal, approval: ApprovalRecord) => Promise<void>;
   persistOutcome: (input: {
     proposal: GovernedExternalActionProposal;
     approval: ApprovalRecord;
@@ -62,12 +69,18 @@ export function fingerprintApprovalSubject(runId: string, nodeId: string, revisi
   return createHash("sha256").update(canonicalJsonStringify({ runId, nodeId, revision, subject })).digest("hex");
 }
 
+/**
+ * An Approval authorizes one logical Tool operation (`toolExecutionId`).
+ * Identical proposals on a different Tool node cannot consume the same Approval.
+ */
 export function matchingApprovedRecord(params: {
   runId: string;
   revision: number;
   proposal: GovernedExternalActionProposal;
   toolRef: ToolRef;
+  toolExecutionId: string;
   approvals: readonly ApprovalRecord[];
+  runExternalActions?: readonly ExternalActionRecord[];
 }): ApprovalRecord | undefined {
   const matches = params.approvals.filter((record) => {
     if (record.runId !== params.runId || record.status !== "approved") return false;
@@ -79,7 +92,29 @@ export function matchingApprovedRecord(params: {
     }
     return false;
   });
-  return matches.length === 1 ? matches[0] : undefined;
+  if (matches.length !== 1) return undefined;
+  const approval = matches[0]!;
+  const boundElsewhere = (params.runExternalActions ?? []).some(
+    (record) => record.approvalId === approval.approvalId && record.toolExecutionId !== params.toolExecutionId,
+  );
+  return boundElsewhere ? undefined : approval;
+}
+
+export function isOpenExternalPrior(prior: ExternalActionRecord | undefined): boolean {
+  if (prior === undefined) return false;
+  const status = prior.outcome?.status;
+  if (status === "unknown" || status === "effect_unconfirmed") return true;
+  if (prior.providerInvocationState === "called" && status !== "confirmed" && status !== "provider_rejected") return true;
+  return false;
+}
+
+/**
+ * Confirmation evidence must be the handler's own schema-valid object and must
+ * explicitly assert `verified: true`. The host never invents that flag.
+ */
+export function isExternalConfirmationEvidence(value: unknown): value is Record<string, JsonValue> {
+  if (!isJsonSafe(value) || value === null || typeof value !== "object" || Array.isArray(value)) return false;
+  return value.verified === true;
 }
 
 export function assertRegisteredExternalBinding(binding: ToolBinding, proposal: GovernedExternalActionProposal): string | undefined {
@@ -94,4 +129,3 @@ export function parseProposal(input: unknown): GovernedExternalActionProposal | 
   if (!isJsonSafe(input)) return undefined;
   return parseGovernedExternalActionProposal(input);
 }
-

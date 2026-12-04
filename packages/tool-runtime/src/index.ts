@@ -38,6 +38,7 @@ export type {
 export { compileToolSchema, type CompiledToolSchema } from "./schema-validator.js";
 export { SUPPORTED_TOOL_PERMISSION_CLASSES, checkToolPermissionSupport } from "./permissions.js";
 export type { ExternalExecutionAdmission } from "./external-gate.js";
+export { isExternalConfirmationEvidence, isOpenExternalPrior, matchingApprovedRecord } from "./external-gate.js";
 export { createToolRegistry, type ToolRegistry } from "./registry.js";
 export { executeTool, type ToolRuntimeDependencies, type ExecuteToolParams, type ToolExecutionObserver } from "./executor.js";
 export type { ToolAccessAuditBinding } from "./tool-audit.js";

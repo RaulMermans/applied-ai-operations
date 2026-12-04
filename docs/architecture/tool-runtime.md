@@ -57,7 +57,7 @@ Runtime-managed patch     success: { [resultStateKey]: ToolResult } → one revi
                           failure: no patch; NODE_EXECUTION_FAILED + executorFailure { tool, <ToolFailureCode> }
 ```
 
-A Tool requiring `destructive` or `sensitive_data` (alone or mixed) fails `RUNTIME_PREFLIGHT_FAILED` before any workflow node executes. `external_side_effect` preflight succeeds only when the Framework listed the Tool as eligible; execution still requires a bound Approval inside `executeTool`. Without the registered executor, a `tool` node fails with `NODE_EXECUTOR_NOT_FOUND`: `@aao/runtime` knows nothing about Tools.
+A Tool requiring `destructive` or `sensitive_data` (alone or mixed) fails `RUNTIME_PREFLIGHT_FAILED` before any workflow node executes. `external_side_effect` preflight succeeds only when the Framework listed the Tool as eligible; execution still requires a bound Approval inside `executeTool`, consumed by one `toolExecutionId`. Confirmation requires explicit `verified: true` evidence. Without the registered executor, a `tool` node fails with `NODE_EXECUTOR_NOT_FOUND`: `@aao/runtime` knows nothing about Tools.
 
 Failure causality stays layered and decoupled:
 
@@ -104,7 +104,7 @@ Input-mismatch `issues` are Ajv messages with the instance path and never the of
 
 ## Permission support gate
 
-`read_only` and `write_draft` are supported. `external_side_effect`, `destructive`, and `sensitive_data` are refused. **All** of a Tool's classes must be supported. Only `write_draft` metadata is supported; no draft writer exists.
+`read_only` and `write_draft` are listed in `SUPPORTED_TOOL_PERMISSION_CLASSES`. `external_side_effect` is admitted only through the host gate in `executeTool` (durability, bound Approval consumed by one `toolExecutionId`, explicit verification evidence). `destructive` and `sensitive_data` are refused. **All** of a Tool's listed baseline classes must be supported. Only `write_draft` metadata is supported; no draft writer exists.
 
 **Registered ≠ supported ≠ authorized.** See [permission model](../security/permission-model.md). The gate says which Tool kinds this runtime version can execute and runs before authorization, so no grant can enable an unsupported class. Who may invoke a supported Tool is decided by `@aao/authorization` ([authorization](authorization.md)).
 
@@ -161,7 +161,7 @@ The Tool Node maps these to `tool.call.blocked`, `tool.call.started`, `tool.call
 
 ## Audit (Sprint 16)
 
-`ToolNodeDependencies.audit` (or `executeTool({ audit })`) is an optional, emit-only Audit binding. `tool-audit.ts` records each Authorization decision as `tool.access.allowed` or `tool.access.denied`: access accountability for the attempt, correlated with Trace by `toolExecutionId` and attempt. Allowed means the invocation path may continue, not that the Tool succeeded. Tool input and output are never recorded. A failing Audit port changes nothing and causes no retry. The support gate is unchanged: `external_side_effect`, `destructive`, and `sensitive_data` remain unsupported even with Audit present. See [audit](audit.md).
+`ToolNodeDependencies.audit` (or `executeTool({ audit })`) is an optional, emit-only Audit binding. `tool-audit.ts` records each Authorization decision as `tool.access.allowed` or `tool.access.denied`: access accountability for the attempt, correlated with Trace by `toolExecutionId` and attempt. Allowed means the invocation path may continue, not that the Tool succeeded. Tool input and output are never recorded. A failing Audit port changes nothing and causes no retry. The support gate is unchanged for `destructive` and `sensitive_data`. `external_side_effect` still requires host admission even with Audit present. See [audit](audit.md) and [governed external execution](governed-external-execution.md).
 
 ## Evaluation (Sprint 17)
 
@@ -171,4 +171,4 @@ The Tool Node maps these to `tool.call.blocked`, `tool.call.started`, `tool.call
 - `tool.call.blocked` means the support gate, Authorization, or validation stopped the call, and handler calls = 0. It is never counted as an invocation.
 - Physical invocations (handler starts) and logical executions (distinct `toolExecutionId`s) stay distinct.
 
-Because Tool input is validated before the handler runs, a started call already implies schema-valid input. Semantic argument quality is not inferred from Trace, which never carries arguments. An EvalResult has no path to the support gate: `external_side_effect`, `destructive`, and `sensitive_data` remain unsupported whatever an evaluation concludes. See [evaluation runtime](evaluation-runtime.md).
+Because Tool input is validated before the handler runs, a started call already implies schema-valid input. Semantic argument quality is not inferred from Trace, which never carries arguments. An EvalResult has no path to the support gate: `destructive` and `sensitive_data` remain unsupported, and `external_side_effect` still requires host admission, whatever an evaluation concludes. See [evaluation runtime](evaluation-runtime.md).

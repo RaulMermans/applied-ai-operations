@@ -1,0 +1,37 @@
+{
+  "name": "@aao/integration-espocrm",
+  "private": true,
+  "version": "0.0.0",
+  "license": "MIT",
+  "description": "AAO Integration Fabric: narrowly scoped EspoCRM account qualification Tools around a host-supplied provider. Optional; not part of the Framework SDK closure.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist/**/*.js",
+    "dist/**/*.d.ts",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=22.23.4 <23.0.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@aao/framework": "workspace:*"
+  },
+  "devDependencies": {
+    "@aao/contracts": "workspace:*",
+    "@aao/tool-runtime": "workspace:*"
+  }
+}

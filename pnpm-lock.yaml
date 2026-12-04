@@ -94,6 +94,22 @@ importers:
         specifier: workspace:*
         version: link:../../packages/workflow-dsl
 
+  examples/account-qualification:
+    dependencies:
+      '@aao/framework':
+        specifier: workspace:*
+        version: link:../../packages/framework
+      '@aao/integration-espocrm':
+        specifier: workspace:*
+        version: link:../../packages/integration-espocrm
+    devDependencies:
+      '@types/node':
+        specifier: ^22.15.3
+        version: 22.20.4
+      typescript:
+        specifier: ^5.8.3
+        version: 5.9.3
+
   examples/capability-packs:
     dependencies:
       '@aao/capability-packs':
@@ -651,6 +667,19 @@ importers:
       '@aao/observability':
         specifier: workspace:*
         version: link:../observability
+      '@aao/tool-runtime':
+        specifier: workspace:*
+        version: link:../tool-runtime
+
+  packages/integration-espocrm:
+    dependencies:
+      '@aao/framework':
+        specifier: workspace:*
+        version: link:../framework
+    devDependencies:
+      '@aao/contracts':
+        specifier: workspace:*
+        version: link:../contracts
       '@aao/tool-runtime':
         specifier: workspace:*
         version: link:../tool-runtime

@@ -1,6 +1,6 @@
 # SDK distribution contract
 
-The current local candidate identity is `0.1.0-alpha.7` after Sprint 34 added governed external execution. `0.1.0-alpha.6` remains the Sprint 33 durability candidate. See [ADR-042](../decisions/ADR-042-governed-external-execution.md), [ADR-041](../decisions/ADR-041-framework-durability-composition.md), [ADR-040](../decisions/ADR-040-proposed-zod-isolation-exception.md), and the [Sprint 34 record](sprint-34-completion.md).
+The current local candidate identity is `0.1.0-alpha.8` after Sprint 35 tightened Approval consumption and confirmation evidence and added optional EspoCRM Tools. `0.1.0-alpha.7` remains the Sprint 34 governed-execution candidate. `0.1.0-alpha.6` remains the Sprint 33 durability candidate. See [ADR-042](../decisions/ADR-042-governed-external-execution.md), [ADR-041](../decisions/ADR-041-framework-durability-composition.md), [ADR-040](../decisions/ADR-040-proposed-zod-isolation-exception.md), and the [Sprint 34 record](sprint-34-completion.md).
 
 Sprint 32A's local candidate identity is `0.1.0-alpha.3` because dependency and validation changes alter the archives. Its security verdict remains blocked by Zod 3. That record is historical.
 
@@ -41,7 +41,7 @@ The MCP connector includes one explicit runtime asset, `conformance/server.mjs`,
 
 ## Excluded packages
 
-`@aao/toolbox`, `@aao/integration-public-web`, and `@aao/integration-documents` remain optional source integrations outside the Framework archive closure. `@aao/durability` is an internal SDK dependency as of `0.1.0-alpha.6`; its host API stays non-public except `createFileDurabilityStore` and inspection types on `@aao/framework`. Sprint 34 does not add packages to the closure. Apps, examples, benchmarks, substrate spikes, and the local Control Plane remain development or proof packages.
+`@aao/toolbox`, `@aao/integration-public-web`, `@aao/integration-documents`, and `@aao/integration-espocrm` remain optional source integrations outside the Framework archive closure. `@aao/durability` is an internal SDK dependency as of `0.1.0-alpha.6`; its host API stays non-public except `createFileDurabilityStore` and inspection types on `@aao/framework`. Sprint 35 does not add EspoCRM to the Framework closure; it may be packed independently. Apps, examples, benchmarks, substrate spikes, and the local Control Plane remain development or proof packages.
 
 The staged packages have no `workspace:`, `link:`, or `file:` dependency references. Runtime dependencies are carried in `dependencies`. Package declarations resolve from `dist` in an external TypeScript project. The consumer harness verifies npm and pnpm registry-style resolution from packed tarballs in disposable loopback registries.
 
