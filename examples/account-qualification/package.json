@@ -13,7 +13,8 @@
   },
   "dependencies": {
     "@aao/framework": "workspace:*",
-    "@aao/integration-espocrm": "workspace:*"
+    "@aao/integration-espocrm": "workspace:*",
+    "@aao/observability": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^22.15.3",

@@ -1,35 +1,11 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { OperatorInspectionError, normalizeInspectionError } from "@aao/operator-inspection";
 import { StudioOverviewSchema, StudioProjectSchema, StudioSessionSchema } from "./contracts.js";
-import { parseCookie, type StudioSessionStore } from "./session.js";
+import { parseCookie, type StudioSessionRecord, type StudioSessionStore } from "./session.js";
 import type { StudioHostContext } from "./project-source.js";
+import { isExactStudioOrigin } from "./origin.js";
 
-const LOOPBACK_NAMES = new Set(["127.0.0.1", "localhost", "::1", "[::1]"]);
-
-function hostnameOf(hostHeader: string): string {
-  const trimmed = hostHeader.trim().toLowerCase();
-  if (trimmed.startsWith("[")) {
-    const end = trimmed.indexOf("]");
-    return end > 0 ? trimmed.slice(0, end + 1) : trimmed;
-  }
-  return trimmed.split(":")[0] ?? "";
-}
-
-export function isLoopbackRequest(request: FastifyRequest): boolean {
-  const host = request.headers.host;
-  if (typeof host !== "string" || !LOOPBACK_NAMES.has(hostnameOf(host))) return false;
-  if (request.headers["sec-fetch-site"] === "cross-site") return false;
-  const origin = request.headers.origin;
-  if (origin !== undefined) {
-    try {
-      const url = new URL(origin);
-      if (!LOOPBACK_NAMES.has(url.hostname.toLowerCase())) return false;
-    } catch {
-      return false;
-    }
-  }
-  return true;
-}
+const MUTATION_LIMIT = 64 * 1024;
 
 function sendError(reply: FastifyReply, err: unknown): FastifyReply {
   const normalized = normalizeInspectionError(err);
@@ -41,6 +17,35 @@ function queryString(request: FastifyRequest, key: string): string | undefined {
   return typeof value === "string" && value.length > 0 ? value : undefined;
 }
 
+function studioError(reply: FastifyReply, status: number, code: string, message: string) {
+  return reply.header("cache-control", "no-store").code(status).send({ error: { code, message } });
+}
+
+function sessionPayload(host: StudioHostContext, session: StudioSessionRecord) {
+  return StudioSessionSchema.parse({
+    authenticated: true,
+    identity: {
+      id: session.identity.principal.id,
+      type: "user",
+      authority: session.identity.authority,
+    },
+    csrfToken: session.csrfToken,
+    capabilities: {
+      inspect: true,
+      execute: session.identity.authority === "execute" && host.operations?.capability.enabled === true,
+      resolveApprovals: session.identity.authority === "review" && host.operations?.capability.enabled === true,
+    },
+    boundHost: "loopback",
+    expiresAt: new Date(session.expiresAt).toISOString(),
+    dataClass: host.dataClass,
+  });
+}
+
+function withOperations<T extends { operations?: unknown }>(host: StudioHostContext, project: T): T {
+  const operations = host.operations?.describe() ?? { enabled: false, reason: "Operational runtime is not configured." };
+  return { ...project, operations };
+}
+
 export function registerStudioRoutes(
   app: FastifyInstance,
   host: StudioHostContext,
@@ -50,8 +55,8 @@ export function registerStudioRoutes(
     const path = request.url.split("?")[0] ?? "";
     const studio = path.startsWith("/api/v1/studio") || path === "/studio" || path.startsWith("/studio/");
     if (!studio) return;
-    if (!isLoopbackRequest(request)) {
-      return reply.code(403).send({ error: { code: "INSPECTION_INVALID_REQUEST", message: "Studio accepts loopback requests only." } });
+    if (!isExactStudioOrigin(request, host.allowedOrigin)) {
+      return studioError(reply, 403, "INSPECTION_INVALID_REQUEST", "Studio accepts the exact loopback origin of this process only.");
     }
   });
 
@@ -59,71 +64,102 @@ export function registerStudioRoutes(
     const sid = parseCookie(request.headers.cookie, sessions.cookieName());
     const session = sid ? sessions.get(sid) : undefined;
     if (!session) {
-      return reply.code(401).send({ error: { code: "STUDIO_UNAUTHENTICATED", message: "Studio requires an operator session issued by this process." } });
+      studioError(reply, 401, "STUDIO_UNAUTHENTICATED", "Studio requires an operator session issued by this process.");
+      return undefined;
     }
     return session;
   };
 
-  app.post("/api/v1/studio/session", async (request, reply) => {
-    if (request.headers["sec-fetch-site"] === "cross-site") {
-      return reply.code(403).send({ error: { code: "INSPECTION_INVALID_REQUEST", message: "Cross-origin session requests are refused." } });
+  const requireCsrf = (request: FastifyRequest, reply: FastifyReply, session: StudioSessionRecord) => {
+    const header = request.headers["x-aao-studio-csrf"];
+    if (typeof header !== "string" || header !== session.csrfToken) {
+      studioError(reply, 403, "STUDIO_CSRF", "Mutation requests require the session CSRF token.");
+      return false;
     }
+    return true;
+  };
+
+  const requireJson = (request: FastifyRequest, reply: FastifyReply) => {
+    const type = request.headers["content-type"] ?? "";
+    if (!type.toLowerCase().startsWith("application/json")) {
+      studioError(reply, 415, "STUDIO_UNSUPPORTED_MEDIA", "Mutations require application/json.");
+      return false;
+    }
+    const length = Number(request.headers["content-length"] ?? 0);
+    if (Number.isFinite(length) && length > MUTATION_LIMIT) {
+      studioError(reply, 413, "STUDIO_PAYLOAD_TOO_LARGE", "Mutation body exceeds 64 KiB.");
+      return false;
+    }
+    return true;
+  };
+
+  app.post("/api/v1/studio/session", async (request, reply) => {
+    if (!requireJson(request, reply)) return;
     const body = request.body;
     const token = body && typeof body === "object" && "token" in body && typeof (body as { token: unknown }).token === "string"
       ? (body as { token: string }).token
       : "";
     const issued = sessions.issue(token);
     if (!issued) {
-      return reply.code(401).send({ error: { code: "STUDIO_UNAUTHENTICATED", message: "Operator token is invalid." } });
+      return studioError(reply, 401, "STUDIO_UNAUTHENTICATED", "Operator token is invalid or has already been consumed.");
     }
-    const payload = StudioSessionSchema.parse({
-      authenticated: true,
-      operator: { id: "local.studio.operator", type: "user" },
-      boundHost: "loopback",
-      expiresAt: new Date(issued.expiresAt).toISOString(),
-      dataClass: host.dataClass,
-    });
     return reply
       .header("set-cookie", sessions.cookieHeader(issued.id))
       .header("cache-control", "no-store")
-      .send(payload);
+      .send(sessionPayload(host, issued));
   });
 
   app.get("/api/v1/studio/session", async (request, reply) => {
     const session = await requireSession(request, reply);
     if (!session) return;
-    return reply.header("cache-control", "no-store").send(StudioSessionSchema.parse({
-      authenticated: true,
-      operator: { id: "local.studio.operator", type: "user" },
-      boundHost: "loopback",
-      expiresAt: new Date(session.expiresAt).toISOString(),
-      dataClass: host.dataClass,
-    }));
+    return reply.header("cache-control", "no-store").send(sessionPayload(host, session));
   });
 
   app.post("/api/v1/studio/session/revoke", async (request, reply) => {
     const sid = parseCookie(request.headers.cookie, sessions.cookieName());
     if (sid) sessions.revoke(sid);
-    return reply.header("set-cookie", sessions.cookieHeader("", true)).code(204).send();
+    return reply.header("set-cookie", sessions.cookieHeader("", true)).header("cache-control", "no-store").code(204).send();
   });
 
   const read = <T>(handler: (request: FastifyRequest) => Promise<T>) =>
     async (request: FastifyRequest, reply: FastifyReply) => {
       const session = await requireSession(request, reply);
       if (!session) return;
-      if (request.method !== "GET" && request.method !== "HEAD") {
-        return reply.code(405).header("allow", "GET, HEAD").send({ error: { code: "INSPECTION_INVALID_REQUEST", message: "Studio inspection is read-only." } });
-      }
       try {
-        return await handler(request);
+        return reply.header("cache-control", "no-store").send(await handler(request));
       } catch (err) {
         if (err instanceof OperatorInspectionError) return sendError(reply, err);
         return sendError(reply, err);
       }
     };
 
-  app.get("/api/v1/studio/project", read(async () => StudioProjectSchema.parse(await host.studio.project())));
-  app.get("/api/v1/studio/overview", read(async () => StudioOverviewSchema.parse(await host.studio.overview())));
+  const mutate = (authority: "execute" | "review", handler: (request: FastifyRequest, session: StudioSessionRecord) => Promise<unknown>) =>
+    async (request: FastifyRequest, reply: FastifyReply) => {
+      const session = await requireSession(request, reply);
+      if (!session) return;
+      if (!requireJson(request, reply)) return;
+      if (!requireCsrf(request, reply, session)) return;
+      if (session.identity.authority !== authority) {
+        return studioError(reply, 403, "STUDIO_FORBIDDEN", "This session is not authorized for the requested mutation.");
+      }
+      if (!host.operations?.capability.enabled) {
+        return studioError(reply, 403, "STUDIO_OPERATIONS_DISABLED", host.operations?.capability.reason ?? "Operational controls are disabled.");
+      }
+      try {
+        return reply.header("cache-control", "no-store").send(await handler(request, session));
+      } catch (err) {
+        const code = err && typeof err === "object" && "code" in err ? String((err as { code: string }).code) : "STUDIO_OPERATION_FAILED";
+        const message = err instanceof Error ? err.message : "Operation failed.";
+        const status = code === "STUDIO_NOT_FOUND" ? 404 : code === "STUDIO_FORBIDDEN" || code.startsWith("APPROVAL_") ? 403 : code === "STUDIO_INVALID_REQUEST" || code === "STUDIO_STALE_PROPOSAL" || code === "STUDIO_SUBJECT_UNAVAILABLE" ? 409 : 400;
+        return studioError(reply, status, code, message);
+      }
+    };
+
+  app.get("/api/v1/studio/project", read(async () => StudioProjectSchema.parse(withOperations(host, await host.studio.project()))));
+  app.get("/api/v1/studio/overview", read(async () => {
+    const overview = await host.studio.overview();
+    return StudioOverviewSchema.parse({ ...overview, project: withOperations(host, overview.project) });
+  }));
   app.get("/api/v1/studio/workflows", read(async () => ({ workflows: await host.studio.workflows() })));
   app.get("/api/v1/studio/workflows/:id", read(async (request) => {
     const id = (request.params as { id: string }).id;
@@ -148,11 +184,57 @@ export function registerStudioRoutes(
       summary: detail.summary,
       durable: detail.durable ?? null,
       inspection: detail.inspection ?? null,
+      advanced: detail.advanced ?? null,
+      operations: detail.operations ?? [],
+      workflow: detail.workflow ?? null,
     };
   }));
   app.get("/api/v1/studio/approvals", read(async () => ({ approvals: await host.studio.approvals() })));
+  app.get("/api/v1/studio/approvals/:id", read(async (request) => {
+    const detail = await host.studio.approval((request.params as { id: string }).id);
+    if (!detail) throw new OperatorInspectionError("INSPECTION_NOT_FOUND", "Unknown approval.");
+    return { approval: detail };
+  }));
   app.get("/api/v1/studio/integrations", read(async () => ({
     liveProviderVerification: "NOT_VERIFIED",
     integrations: await host.studio.integrations(),
   })));
+  app.get("/api/v1/studio/audit", read(async (request) => ({
+    events: await host.studio.audit({
+      runId: queryString(request, "runId"),
+      type: queryString(request, "type"),
+    }),
+    source: host.operations?.durabilityRoot ? "configured" : host.mode === "demo" ? "unavailable" : "configured",
+  })));
+
+  app.post("/api/v1/studio/workflows/:id/runs", mutate("execute", async (request, session) => {
+    const workflowId = (request.params as { id: string }).id;
+    const body = request.body as { input?: unknown; runId?: unknown };
+    if (!body || typeof body !== "object" || body.input === undefined || typeof body.input !== "object" || Array.isArray(body.input)) {
+      throw Object.assign(new Error("Provide a JSON object input."), { code: "STUDIO_INVALID_REQUEST" });
+    }
+    return host.operations!.startRun(session.identity, {
+      workflowId,
+      values: body.input as Record<string, unknown>,
+      ...(typeof body.runId === "string" ? { runId: body.runId } : {}),
+    });
+  }));
+  app.post("/api/v1/studio/runs/:id/resume", mutate("execute", async (request, session) =>
+    host.operations!.resumeRun(session.identity, (request.params as { id: string }).id)));
+  app.post("/api/v1/studio/runs/:id/cancel", mutate("execute", async (request, session) =>
+    host.operations!.cancelRun(session.identity, (request.params as { id: string }).id)));
+  app.post("/api/v1/studio/approvals/:id/resolve", mutate("review", async (request, session) => {
+    const body = request.body as { decision?: unknown; expectedFingerprint?: unknown };
+    if (body.decision !== "approved" && body.decision !== "rejected") {
+      throw Object.assign(new Error("Decision must be approved or rejected."), { code: "STUDIO_INVALID_REQUEST" });
+    }
+    if (typeof body.expectedFingerprint !== "string" || !/^[a-f0-9]{64}$/.test(body.expectedFingerprint)) {
+      throw Object.assign(new Error("expectedFingerprint must be the current Approval fingerprint."), { code: "STUDIO_INVALID_REQUEST" });
+    }
+    return host.operations!.resolveApproval(session.identity, {
+      approvalId: (request.params as { id: string }).id,
+      decision: body.decision,
+      expectedFingerprint: body.expectedFingerprint,
+    });
+  }));
 }
