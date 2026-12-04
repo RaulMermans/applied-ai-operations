@@ -557,7 +557,7 @@ describe("Sprint 28C: read-only purity (measured)", () => {
 
   it("by construction the package cannot invoke models, Tools, approvals, workflows, or Evals", () => {
     const pkg = JSON.parse(readFileSync(join(__dirname, "../package.json"), "utf8")) as { dependencies: Record<string, string> };
-    const executionPackages = ["@aao/runtime", "@aao/model-runtime", "@aao/tool-runtime", "@aao/agent-runtime", "@aao/approval", "@aao/evaluation", "@aao/durability", "@aao/integration-public-web", "@aao/integration-documents", "@aao/adapters"];
+    const executionPackages = ["@aao/runtime", "@aao/model-runtime", "@aao/tool-runtime", "@aao/agent-runtime", "@aao/approval", "@aao/evaluation", "@aao/durability", "@aao/integration-public-web", "@aao/integration-documents", "@aao/integration-espocrm", "@aao/adapters"];
     expect(Object.keys(pkg.dependencies).filter((d) => executionPackages.includes(d))).toEqual([]);
     const srcDir = join(__dirname, "../src");
     const imports = readdirSync(srcDir).flatMap((f) => [...readFileSync(join(srcDir, f), "utf8").matchAll(/from "(@aao\/[^"]+)"/g)].map((m) => m[1]!));

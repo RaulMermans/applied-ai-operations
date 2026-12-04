@@ -96,10 +96,11 @@ describe("dependency boundaries", () => {
   // the public Framework root by design. Its own tests prove no Core package, app, or the Framework imports it.
   // @aao/integration-public-web (Sprint 22, ADR-027) is the Integration Fabric's first capability, likewise above Core.
   // @aao/integration-documents (Sprint 23, ADR-028) is the Integration Fabric's second capability, likewise above Core.
-  const FRAMEWORK_CONSUMERS = ["toolbox", "integration-public-web", "integration-documents"];
+  // @aao/integration-espocrm (Sprint 35, ADR-043) is the third Integration Fabric capability, likewise above Core.
+  const FRAMEWORK_CONSUMERS = ["toolbox", "integration-public-web", "integration-documents", "integration-espocrm"];
   const corePackages = readdirSync(join(repositoryRoot, "packages")).filter((name) => name !== "framework" && !FRAMEWORK_CONSUMERS.includes(name) && existsSync(join(repositoryRoot, "packages", name, "package.json")));
 
-  it("the Framework consumers inside packages/ (@aao/toolbox, @aao/integration-public-web, @aao/integration-documents) use only the public root", () => {
+  it("the Framework consumers inside packages/ (@aao/toolbox, @aao/integration-public-web, @aao/integration-documents, @aao/integration-espocrm) use only the public root", () => {
     for (const consumer of FRAMEWORK_CONSUMERS.filter((name) => name !== "toolbox")) {
       const consumerManifest = JSON.parse(readFileSync(join(repositoryRoot, "packages", consumer, "package.json"), "utf8")) as { dependencies: Record<string, string> };
       expect(consumerManifest.dependencies).toHaveProperty("@aao/framework");
