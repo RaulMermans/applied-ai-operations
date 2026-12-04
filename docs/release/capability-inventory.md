@@ -2,7 +2,7 @@
 
 This inventory describes the source-distributed Local V1 baseline. The separate [Sprint 31 SDK distribution](sdk-distribution.md) packages the same governed runtime for independent local consumption; publication and live providers remain unverified.
 
-Sprint 33 additions are optional Framework durability, CLI `runs` / `approvals` / `resume` / `cancel`, and an independently installed three-process account-update proof. External side effects and Studio remain deferred. Publication remains unauthorized.
+Sprint 34 additions are host-gated `external_side_effect` execution, a governed action contract, and an independently installed four-process HTTP mutation proof. Destructive and sensitive-data classes and Studio remain deferred. Publication remains unauthorized.
 
 Classifications:
 
@@ -15,11 +15,11 @@ Classifications:
 | --- | --- | --- |
 | Workflow Runtime | IMPLEMENTED_AND_VERIFIED | Sequential graphs; node kinds `tool`, `approval`, `model`, `agent`, `deterministic`, `final_output`. `evaluator` refused at Framework preparation. Conditional routing DSL is not a product feature. |
 | Model Runtime | IMPLEMENTED_WITH_LIMITATIONS | Native + Vercel AI SDK adapters, structured output, cancellation forwarding. Proofs and benchmarks use fake adapters. Live provider inference is host-supplied and unverified here. |
-| Tool Runtime | IMPLEMENTED_AND_VERIFIED | `read_only` and `write_draft` execute. Other permission classes fail closed. Authorization before handler. |
+| Tool Runtime | IMPLEMENTED_AND_VERIFIED | `read_only` and `write_draft` execute. `external_side_effect` executes only with trusted-host admission, durability, and a bound Approval. Other permission classes fail closed. Authorization before handler. |
 | MCP | IMPLEMENTED_WITH_LIMITATIONS | stdio sessions, host-owned bindings, metadata is not authority. No HTTP/OAuth MCP. No executable sandbox. |
 | Governance | IMPLEMENTED_AND_VERIFIED | Host-attested actors, roles, deny policies. Authorization decisions are AAO's `authorize()` / `resolveAuthority`, never the model. |
 | Approval | IMPLEMENTED_WITH_LIMITATIONS | Exact-request fingerprint, separation of duties, continuation ownership. Default Framework Approvals are in-memory; `createAAO({ durability })` persists them through the canonical repository. |
-| Durability | IMPLEMENTED_WITH_LIMITATIONS | Filesystem checkpoints, exclusive local writer lock, recovery-safe replay for trusted operations, corrupt checkpoint refusal. Public via Framework store factory. Not exactly-once external IO. |
+| Durability | IMPLEMENTED_WITH_LIMITATIONS | Filesystem checkpoints, exclusive local directory writer lock, recovery-safe replay for trusted operations, corrupt checkpoint refusal, external-action journal. Public via Framework store factory. Not exactly-once external IO. |
 | Observability | IMPLEMENTED_AND_VERIFIED | Trace, derived Metrics, hash-chained Audit. Metadata only. Audit failure does not grant authority. |
 | Evaluation | IMPLEMENTED_AND_VERIFIED | Deterministic graders, Foundation CI gate, adapter conformance. No model-judge merge gate. |
 | Company configuration | IMPLEMENTED_AND_VERIFIED | `CompanyManifestV1` preflight; Northstar Commerce and Arbor Consulting run the same three workflows. Process-local isolation, not distributed multitenancy. |

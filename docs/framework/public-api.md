@@ -22,7 +22,9 @@ Optional durability: `createAAO({ durability: { store: createFileDurabilityStore
 
 **Supported node kinds through `createAAO`:** `tool`, `approval`, `model`, `agent`, `deterministic`, `final_output`. `evaluator` nodes are refused at preparation.
 
-**Supported Tool permission classes that can execute:** `read_only`, `write_draft`. Other classes fail closed at the Tool Runtime support gate.
+**Supported Tool permission classes that can execute:** `read_only`, `write_draft`. `external_side_effect` executes only when `createAAO({ durability, externalExecution: { enabled: true, tools } })` lists that Tool and `executeTool` has a bound human Approval of the exact action. `destructive` and `sensitive_data` fail closed. See [governed external execution](../architecture/governed-external-execution.md).
+
+Optional `externalExecution` does not replace Governance or the Approval Engine. Inspection type `ExternalActionInspection` is included on durable Run inspect when a governed external action exists.
 
 `createAAO()` is not an authentication system. Hardened actor tokens and persistent Run bindings exist on `createCompanyAAO({ trustedIdentity })` in the company-portability proof, not on every Framework app.
 

@@ -124,6 +124,7 @@ console.log(final.execution?.run.status); // COMPLETED — the draft ran exactly
 - **Rejection.** `app.approvals.reject(approvalId, ben)` followed by `continue` fails the Run with `APPROVAL_REJECTED`, and the Tool never runs.
 - **Continuing too early.** Calling `continue` before anyone decides returns `APPROVAL_STILL_PENDING`.
 - **Restarts.** The default app is in-memory. For restart-safe waits, pass `durability: { store: createFileDurabilityStore({ root: "./.aao/state" }) }` into `createAAO` (import `createFileDurabilityStore` from `@aao/framework`) and call `update.resume("run-042")` in a new process. `resume` reloads persisted truth. A second resume of a completed Run returns the completed outcome without calling the draft handler again. See [ADR-041](../decisions/ADR-041-framework-durability-composition.md) and the [durable account-update proof](../proofs/durable-account-update.md).
+- **External mutation.** Add `externalExecution: { enabled: true, tools: [{ id, version }] }` plus Tool `external` metadata. A global flag is not enough. See [ADR-042](../decisions/ADR-042-governed-external-execution.md) and the [governed CRM proof](../proofs/governed-crm-update.md).
 
 ## 3. A model step through an explicit adapter
 

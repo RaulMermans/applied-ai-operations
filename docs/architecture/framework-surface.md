@@ -41,7 +41,7 @@ Lower-level packages evolve under their own contracts.
 | --- | --- | --- |
 | `AAO_FRAMEWORK_API_VERSION` | `1` | Framework-surface contract version (not semver, not Workflow `schemaVersion`) |
 | `AAOFrameworkError` | class | Preparation/composition errors: `code`, bounded `diagnostics` |
-| `createAAO` | function | The application host; optional `durability.store` |
+| `createAAO` | function | The application host; optional `durability.store` and `externalExecution` |
 | `createFileDurabilityStore` | function | Public factory for the local file `DurabilityStore` |
 | `defineWorkflow`, `defineTool`, `defineGovernance`, `defineEval`, `defineAgent`, `defineModelPolicy` | functions | Canonical definition validators |
 | `AAO_ADAPTER_CONTRACT_VERSION` | `1` | Adapter-contract version (Sprint 20), from `@aao/adapters` |

@@ -20,7 +20,7 @@ aao resume <run-id> --host dist/requester-host.js --trust-host --format json
 aao cancel <run-id> --host dist/host.js --trust-host --format json
 ```
 
-List/inspect open the store read-only and never import host code. Approve, reject, resume, and cancel require `--host` matching `host.entry` or optional `host.reviewEntry` plus `--trust-host`. The reviewer identity is `createProjectHost().attestedPrincipal`. In-memory hosts still wait in-process only.
+List/inspect open the store read-only and never import host code. `aao runs inspect` includes `externalActions` when the Run journaled a governed external action. Approve, reject, resume, and cancel require `--host` matching `host.entry` or optional `host.reviewEntry` plus `--trust-host`. The reviewer identity is `createProjectHost().attestedPrincipal`. In-memory hosts still wait in-process only. There is no separate external-execution CLI.
 
 `aao` is the single, canonical command line for AAO. It is TypeScript in `packages/framework/src/cli/`, compiled to `packages/framework/dist/cli/main.js`, which is the `@aao/framework` package `bin`. There is one implementation; the repository's `pnpm eval:*` scripts are aliases to it. See [ADR-024](../decisions/ADR-024-public-framework-surface.md).
 
