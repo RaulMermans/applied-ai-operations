@@ -43,6 +43,17 @@ Trusted project (fixture CRM, not live EspoCRM):
 AAO_EXECUTION_MODE=fixture npx aao studio --project ./account-qualification
 ```
 
+Operational journey from that install (fixture CRM, labelled `demo.analyst` / `demo.manager`):
+
+```sh
+# copy examples/account-qualification into the consumer directory, then:
+AAO_EXECUTION_MODE=fixture npx aao studio --project ./account-qualification --port 4000
+```
+
+Paste the requester token, inspect the workflow, start a Run, sign in as the reviewer to resolve the exact Approval, sign back in as the requester to resume, inspect the confirmed outcome, then Ctrl+C.
+
+`pnpm proof:studio-install` automates that path against packed tarballs. It is **not** independent human adoption.
+
 Shut down with Ctrl+C. Tokens are process-scoped and must not be placed in URLs or committed files.
 
 ## Source checkout fallback

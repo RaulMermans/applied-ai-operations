@@ -34,6 +34,7 @@
     "sdk:pack": "node scripts/sdk-package.mjs",
     "studio:pack": "node scripts/studio-package.mjs",
     "proof:studio-install": "node scripts/proof-studio-install.mjs",
+    "release:verify:studio-security": "node scripts/studio-security.mjs",
     "sdk:consumer": "node scripts/sdk-consumer.mjs",
     "proof:developer-experience": "node scripts/proof-developer-experience.mjs",
     "proof:durable-framework": "node scripts/proof-durable-framework.mjs",

@@ -1,6 +1,13 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type WheelEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type WheelEvent } from "react";
 import type { StudioWorkflow, StudioWorkflowNode } from "./api";
-import { edgePath, layoutGraph } from "./graph-layout";
+import {
+  centerNodeTransform,
+  edgePath,
+  fitViewTransform,
+  layoutGraph,
+  type GraphLayout,
+  type LaidOutNode,
+} from "./graph-layout";
 import {
   executionDisplay,
   isObservedTransition,
@@ -22,19 +29,44 @@ const KIND_CLASS: Record<string, string> = {
   agent: "kind-model",
 };
 
-function containScale(width: number, height: number, box: { width: number; height: number }): number {
-  if (box.width <= 0 || box.height <= 0) return 1;
-  return Math.min(1, (box.width - 20) / width, (box.height - 20) / height);
-}
+const KIND_CAPTION: Record<string, string> = {
+  model: "Model",
+  agent: "Agent",
+  deterministic: "Deterministic",
+  tool: "Tool",
+  approval: "Approval",
+  final_output: "Output",
+};
+
+const ZOOM_MIN = 0.05;
+const ZOOM_MAX = 2.2;
 
 function wrapLabel(label: string, width: number): [string, string?] {
-  const max = Math.max(18, Math.floor((width - 24) / 7.2));
+  const max = Math.max(16, Math.floor((width - 36) / 7.1));
   if (label.length <= max) return [label];
   const cut = label.slice(0, max);
   const space = cut.lastIndexOf(" ");
   const first = space > 8 ? cut.slice(0, space) : cut;
   const rest = label.slice(first.length).trim();
   return [first, rest.length > max ? `${rest.slice(0, max - 1)}…` : rest];
+}
+
+function kindMark(kind: string): string {
+  if (kind === "model" || kind === "agent") return "M 4,8 L 8,4 L 12,8 L 8,12 Z";
+  if (kind === "tool") return "M 3,5 L 13,5 L 13,11 L 3,11 Z";
+  if (kind === "approval") return "M 5,4 L 7,4 L 7,12 L 5,12 Z M 9,4 L 11,4 L 11,12 L 9,12 Z";
+  if (kind === "final_output") return "M 8,4 A 4,4 0 1 1 7.99,4";
+  return "M 4,4 L 12,4 L 12,12 L 4,12 Z";
+}
+
+function statusCaption(display: string): string | undefined {
+  if (display === "waiting") return "Waiting";
+  if (display === "executed") return "Done";
+  if (display === "failed") return "Failed";
+  if (display === "unresolved") return "Unresolved";
+  if (display === "not_observed") return "Not observed";
+  if (display === "evidence_unavailable") return "No evidence";
+  return undefined;
 }
 
 export function WorkflowCanvas({
@@ -47,6 +79,7 @@ export function WorkflowCanvas({
   currentNodeId,
   traversal,
   listFallback = true,
+  initialFocus = "overview",
 }: {
   workflow: StudioWorkflow;
   overlay?: Record<string, NodeOverlay>;
@@ -57,13 +90,16 @@ export function WorkflowCanvas({
   currentNodeId?: string;
   traversal?: TraversalEvidence;
   listFallback?: boolean;
+  initialFocus?: "overview" | "waitpoint";
 }) {
   const frame = useRef<HTMLDivElement>(null);
+  const [viewport, setViewport] = useState({ width: 960, height: 400 });
   const [pan, setPan] = useState({ x: 12, y: 8, scale: 1 });
   const [query, setQuery] = useState("");
   const [list, setList] = useState(false);
+  const [lock, setLock] = useState<"overview" | "waitpoint" | "free">(initialFocus === "waitpoint" ? "waitpoint" : "overview");
   const drag = useRef<{ x: number; y: number; panX: number; panY: number } | undefined>(undefined);
-  const layout = useMemo(() => layoutGraph(workflow), [workflow]);
+  const layout = useMemo(() => layoutGraph(workflow, { viewport }), [workflow, viewport]);
   const related = useMemo(() => {
     if (!selectedId) return { upstream: new Set<string>(), downstream: new Set<string>() };
     const hop = neighbors(workflow, selectedId);
@@ -76,33 +112,74 @@ export function WorkflowCanvas({
     return new Set(workflow.nodes.filter((node) => `${node.id} ${node.name ?? ""}`.toLowerCase().includes(q)).map((node) => node.id));
   }, [query, workflow.nodes]);
 
-  const applyPan = (x: number, y: number, scale: number) => {
-    setPan({ x, y, scale: Math.min(2.2, Math.max(0.2, scale)) });
+  const boxOf = () => frame.current?.getBoundingClientRect() ?? { width: viewport.width, height: viewport.height };
+
+  const applyView = (next: { x: number; y: number; scale: number }, nextLock?: "overview" | "waitpoint" | "free") => {
+    setPan({ x: next.x, y: next.y, scale: Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, next.scale)) });
+    if (nextLock) setLock(nextLock);
   };
 
-  const fit = () => {
-    const box = frame.current?.getBoundingClientRect();
-    const scale = containScale(layout.width, layout.height, { width: box?.width ?? 720, height: box?.height ?? 360 });
-    applyPan(10, 10, scale);
-  };
+  const fitAll = useCallback((graph: GraphLayout = layout) => {
+    const box = boxOf();
+    applyView(fitViewTransform(graph, { width: box.width, height: box.height }), "overview");
+  }, [layout]);
+
+  const focusNode = useCallback((node: LaidOutNode | undefined, graph: GraphLayout, nextLock: "waitpoint" | "free") => {
+    const box = boxOf();
+    if (!node) {
+      applyView(fitViewTransform(graph, { width: box.width, height: box.height }), "overview");
+      return;
+    }
+    const contained = fitViewTransform(graph, { width: box.width, height: box.height }).scale;
+    const scale = Math.max(contained, Math.min(1, contained < 0.7 ? 0.85 : 1));
+    applyView(centerNodeTransform(node, { width: box.width, height: box.height }, scale), nextLock);
+  }, []);
 
   const centerOn = (nodeId: string | undefined) => {
     const node = layout.nodes.find((item) => item.id === nodeId);
-    const box = frame.current?.getBoundingClientRect();
-    if (!node || !box) return;
-    const scale = pan.scale;
-    applyPan(box.width / 2 - (node.x + node.width / 2) * scale, box.height / 2 - (node.y + node.height / 2) * scale, scale);
+    focusNode(node, layout, "free");
   };
 
   useEffect(() => {
-    const box = frame.current?.getBoundingClientRect();
-    const contained = containScale(layout.width, layout.height, { width: box?.width ?? 720, height: box?.height ?? 360 });
-    applyPan(16, 16, contained >= 0.92 ? contained : 1);
-  }, [layout.width, layout.height, workflow.workflowId]);
+    const el = frame.current;
+    if (!el) return;
+    const applySize = (width: number, height: number) => {
+      if (width < 40 || height < 40) return;
+      setViewport((current) => (
+        Math.abs(current.width - width) < 10 && Math.abs(current.height - height) < 10
+          ? current
+          : { width, height }
+      ));
+    };
+    applySize(el.clientWidth, el.clientHeight);
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (!entry) return;
+      applySize(entry.contentRect.width, entry.contentRect.height);
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [workflow.workflowId]);
+
+  useEffect(() => {
+    if (lock === "free") return;
+    if (lock === "waitpoint") {
+      const wait = layout.nodes.find((item) => item.id === currentNodeId);
+      if (wait) focusNode(wait, layout, "waitpoint");
+      else {
+        const box = boxOf();
+        applyView(fitViewTransform(layout, { width: box.width, height: box.height }), "waitpoint");
+      }
+      return;
+    }
+    fitAll(layout);
+  }, [layout, currentNodeId, fitAll, focusNode, lock]);
 
   const onWheel = (event: WheelEvent<HTMLDivElement>) => {
     event.preventDefault();
-    setPan((value) => ({ ...value, scale: Math.min(2.2, Math.max(0.2, value.scale + (event.deltaY > 0 ? -0.08 : 0.08))) }));
+    setLock("free");
+    setPan((value) => ({ ...value, scale: Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, value.scale + (event.deltaY > 0 ? -0.08 : 0.08))) }));
   };
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
     if ((event.target as HTMLElement).closest("g.node")) return;
@@ -110,6 +187,7 @@ export function WorkflowCanvas({
   };
   const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
     if (!drag.current) return;
+    setLock("free");
     setPan({
       ...pan,
       x: drag.current.panX + event.clientX - drag.current.x,
@@ -121,13 +199,20 @@ export function WorkflowCanvas({
     if (node) onSelect?.(node);
   };
   const onKey = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === "+" || event.key === "=") setPan((value) => ({ ...value, scale: Math.min(2.2, value.scale + 0.08) }));
-    if (event.key === "-" || event.key === "_") setPan((value) => ({ ...value, scale: Math.max(0.2, value.scale - 0.08) }));
-    if (event.key === "0") fit();
+    if (event.key === "+" || event.key === "=") {
+      setLock("free");
+      setPan((value) => ({ ...value, scale: Math.min(ZOOM_MAX, value.scale + 0.08) }));
+    }
+    if (event.key === "-" || event.key === "_") {
+      setLock("free");
+      setPan((value) => ({ ...value, scale: Math.max(ZOOM_MIN, value.scale - 0.08) }));
+    }
+    if (event.key === "0") fitAll();
     if (event.key === "f" && currentNodeId) {
       event.preventDefault();
       selectById(currentNodeId);
-      centerOn(currentNodeId);
+      const node = layout.nodes.find((item) => item.id === currentNodeId);
+      focusNode(node, layout, "waitpoint");
     }
     if (event.key === "c" && selectedId) {
       event.preventDefault();
@@ -161,10 +246,10 @@ export function WorkflowCanvas({
             </button>
           ))}
         </div>
-        <button className="btn" type="button" onClick={fit}>Fit</button>
-        <button className="btn" type="button" disabled={!selectedId} onClick={() => centerOn(selectedId)}>Center</button>
-        <button className="btn" type="button" disabled={!currentNodeId} onClick={() => { if (currentNodeId) { selectById(currentNodeId); centerOn(currentNodeId); } }}>Focus waitpoint</button>
-        <span className="crumb">{Math.round(pan.scale * 100)}%</span>
+        <button className="btn" type="button" onClick={() => fitAll()}>Fit all</button>
+        <button className="btn" type="button" disabled={!selectedId} onClick={() => { if (selectedId) { selectById(selectedId); centerOn(selectedId); } }}>Inspect node</button>
+        <button className="btn" type="button" disabled={!currentNodeId} onClick={() => { if (currentNodeId) { selectById(currentNodeId); const node = layout.nodes.find((item) => item.id === currentNodeId); focusNode(node, layout, "waitpoint"); } }}>Focus waitpoint</button>
+        <span className="crumb">{Math.round(pan.scale * 100)}% · {lock === "overview" ? "overview" : lock === "waitpoint" ? "waitpoint" : "detail"}</span>
         <input
           className="input canvas-search"
           value={query}
@@ -182,8 +267,8 @@ export function WorkflowCanvas({
         <ol className="graph-list">
           {layout.nodes.map((node) => (
             <li key={node.id}>
-              <button type="button" className="linkish" onClick={() => selectById(node.id)}>
-                {node.label} · {node.kind.replaceAll("_", " ")}
+              <button type="button" className="linkish" onClick={() => { selectById(node.id); centerOn(node.id); }}>
+                {node.label} · {KIND_CAPTION[node.kind] ?? node.kind.replaceAll("_", " ")}
                 {node.group ? ` · ${node.group}` : ""}
               </button>
             </li>
@@ -243,26 +328,30 @@ export function WorkflowCanvas({
             const [line1, line2] = wrapLabel(node.label, node.width);
             const hit = query && matches.size > 0 && !matches.has(node.id);
             const relatedNode = related.upstream.has(node.id) || related.downstream.has(node.id);
+            const kindText = KIND_CAPTION[node.kind] ?? node.kind.replaceAll("_", " ");
             const sub = mode === "governance"
-              ? `${node.kind.replaceAll("_", " ")}${source.permissionClasses?.length ? ` · ${source.permissionClasses.join(", ")}` : ""}${source.requiredApproverRoleIds?.length ? ` · review ${source.requiredApproverRoleIds.join(", ")}` : ""}`
+              ? `${kindText}${source.requiredApproverRoleIds?.length ? ` · ${source.requiredApproverRoleIds.join(", ")}` : source.permissionClasses?.length ? ` · ${source.permissionClasses[0]}` : ""}`
               : mode === "execution"
-                ? `${display.replaceAll("_", " ")}${state?.status ? ` · ${state.status}` : ""}`
-                : `${node.kind.replaceAll("_", " ")}${source.toolRef ? ` · ${source.toolRef}` : ""}${source.modelPolicyId ? ` · ${source.modelPolicyId}` : ""}`;
+                ? (statusCaption(display) ?? kindText)
+                : kindText;
+            const waiting = currentNodeId === node.id;
             return (
               <g
                 key={node.id}
-                className={`node ${KIND_CLASS[node.kind] ?? "kind-deterministic"} exec-${display} ${selected ? "selected" : ""} ${relatedNode ? "related" : ""} ${hit ? "dim" : ""} ${currentNodeId === node.id ? "current" : ""}`}
+                className={`node ${KIND_CLASS[node.kind] ?? "kind-deterministic"} exec-${display} ${selected ? "selected" : ""} ${relatedNode ? "related" : ""} ${hit ? "dim" : ""} ${waiting ? "current" : ""}`}
                 transform={`translate(${node.x} ${node.y})`}
                 onClick={() => onSelect?.(source)}
                 tabIndex={0}
                 role="button"
-                aria-label={`${node.label} ${node.kind} ${display}`}
+                aria-label={`${node.label} ${kindText} ${display}`}
                 onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") onSelect?.(source); }}
               >
                 <rect width={node.width} height={node.height} rx="8" />
-                <text x="12" y={line2 ? 22 : 28} className="node-id">{line1}</text>
-                {line2 ? <text x="12" y="38" className="node-id">{line2}</text> : null}
-                <text x="12" y={line2 ? 56 : 50} className="node-kind">{sub.length > 42 ? `${sub.slice(0, 41)}…` : sub}</text>
+                <rect className="kind-bar" x="0" y="0" width="5" height={node.height} rx="2" />
+                <path className="kind-mark" d={kindMark(node.kind)} transform="translate(10,8)" />
+                <text x="30" y={line2 ? 22 : 28} className="node-id">{line1}</text>
+                {line2 ? <text x="30" y="38" className="node-id">{line2}</text> : null}
+                <text x="12" y={line2 ? 58 : 52} className="node-kind">{sub.length > 36 ? `${sub.slice(0, 35)}…` : sub}</text>
               </g>
             );
           })}

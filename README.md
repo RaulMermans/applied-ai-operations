@@ -2,7 +2,7 @@
 
 # Applied AI Operations
 
-**Local product candidate:** SDK `0.1.0-alpha.9` plus optional Studio. Not published to npm. Live EspoCRM/Ollama and independent human onboarding are **not verified** in the default environment.
+**Local product candidate:** SDK `0.1.0-alpha.9` plus optional Studio. Not published to npm. Live EspoCRM/Ollama and independent human onboarding are **not verified** in the default environment. Automated packed-tarball Studio install and fixture consumer journey are separate from human adoption.
 
 **Governed AI workflows that a model can't talk its way out of.**
 
@@ -74,7 +74,7 @@ AAO_EXECUTION_MODE=fixture pnpm aao studio --project examples/account-qualificat
 
 From packed tarballs, outside the monorepo: [independent Studio installation](docs/release/studio-installation.md).
 
-Open `http://127.0.0.1:4000/studio` and paste a process-issued token from stdout. The graph has Architecture, Execution, and Governance modes. Changing mode does not execute anything.
+Open `http://127.0.0.1:4000/studio` and paste a process-issued token from stdout. Architecture, Execution, and Governance share one compiled plan. **Fit all** contains the whole graph (no 20% scale floor). Run Inspector focuses the current waitpoint; **Fit all** returns to the overview.
 
 ![Workflow Explorer](docs/release/studio-39/07-workflow-architecture-1440.png)
 
@@ -105,7 +105,8 @@ Open `http://127.0.0.1:4000/studio` and paste a process-issued token from stdout
 | Document intelligence | `pnpm proof:document-intelligence` |
 | Operational request | `pnpm proof:operational-request` |
 | Account qualification (fixture CRM) | `pnpm proof:account-qualification` |
-| Independent Studio install | `pnpm proof:studio-install` |
+| Independent Studio install + automated fixture journey | `pnpm proof:studio-install` |
+| Studio distribution security (SDK + control-plane + bundled frontend) | `pnpm release:verify:studio-security` |
 
 ## Contributing
 
