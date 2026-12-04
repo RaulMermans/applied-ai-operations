@@ -2,6 +2,11 @@ import { createAAO, createFileDurabilityStore, defineGovernance, defineModelPoli
 import { createEspoCrmHttpProvider, createEspoCrmTools } from "@aao/integration-espocrm";
 import { join } from "node:path";
 import { qualificationExecutors } from "./executors.js";
+import {
+  persistLiveProviderIdentity,
+  resolveLiveProviders,
+  resolveQualificationExecutionMode,
+} from "./execution-mode.js";
 import { SYNTHETIC_ACCOUNTS, createFixtureCrm, type FixtureCrm } from "./fixture-crm.js";
 import { createOllamaQualificationAdapter } from "./live-model.js";
 import { ASSESS_POLICY_REF } from "./model-request.js";
@@ -30,44 +35,75 @@ export interface QualificationHostOptions {
   scenario?: string;
   fixture?: FixtureCrm;
   stateRoot?: string;
+  env?: NodeJS.ProcessEnv;
 }
 
 export function createQualificationApp(options: QualificationHostOptions) {
+  const env = options.env ?? process.env;
   const scenario = options.scenario ?? "well_supported";
+  const stateRoot = options.stateRoot ?? join(process.cwd(), ".aao", "state");
+  const mode = resolveQualificationExecutionMode(env);
   const fixture = options.fixture ?? createFixtureCrm(
     SYNTHETIC_ACCOUNTS[scenario] ?? SYNTHETIC_ACCOUNTS.well_supported!,
-    process.env.AAO_FIXTURE_CRM_STATE,
+    mode === "fixture" ? env.AAO_FIXTURE_CRM_STATE : undefined,
   );
-  const liveBase = process.env.AAO_ESPOCRM_BASE_URL;
-  const liveKey = process.env.AAO_ESPOCRM_API_KEY;
-  const allowed = (process.env.AAO_ESPOCRM_ALLOWED_ACCOUNT_IDS ?? "acc001").split(",").map((value) => value.trim()).filter(Boolean);
-  const tools = createEspoCrmTools({
-    provider: liveBase && liveKey
-      ? createEspoCrmHttpProvider({ baseUrl: liveBase, apiKey: liveKey, allowedAccountIds: allowed })
-      : fixture.provider,
-  });
-  const ollamaModel = process.env.AAO_OLLAMA_MODEL;
-  const ollamaBase = process.env.AAO_OLLAMA_BASE_URL;
-  const liveModel = process.env.AAO_MODEL_PROVIDER === "ollama" && ollamaModel && ollamaBase
-    ? createOllamaQualificationAdapter({ baseUrl: ollamaBase, model: ollamaModel })
-    : createScriptedQualificationAdapter(scenario);
+
+  if (mode === "live") {
+    const live = resolveLiveProviders(env);
+    persistLiveProviderIdentity(stateRoot, live.identity);
+    const tools = createEspoCrmTools({
+      provider: createEspoCrmHttpProvider({
+        baseUrl: live.identity.crm.baseUrl,
+        apiKey: live.apiKey,
+        allowedAccountIds: [...live.identity.allowedAccountIds],
+      }),
+    });
+    const liveModel = createOllamaQualificationAdapter({
+      baseUrl: live.identity.model.baseUrl,
+      model: live.identity.model.model,
+    });
+    const app = createAAO({
+      governance,
+      principalForRun: () => options.principal,
+      tools: [tools.getAccount, tools.getEvidence, tools.applyQualification],
+      durability: { store: createFileDurabilityStore({ root: stateRoot }) },
+      externalExecution: { enabled: true, tools: [{ id: "espocrm.account.apply_qualification", version: "1.0.0" }] },
+      deterministicExecutors: [...qualificationExecutors],
+      modelAdapters: [liveModel],
+      modelBindings: [{
+        id: "qualification.model",
+        priority: 10,
+        capabilities: ["model.text_generation", "model.structured_output"],
+        identity: { provider: "ollama", model: live.identity.model.model },
+        adapterRef: { id: liveModel.manifest.id, version: liveModel.manifest.version },
+      }],
+      modelPolicies: [defineModelPolicy({
+        schemaVersion: 1,
+        id: ASSESS_POLICY_REF,
+        version: "1.0.0",
+        name: "Account qualification assessment",
+        requiredCapabilities: ["model.text_generation", "model.structured_output"],
+      })],
+    });
+    return { app, fixture, tools, executionMode: mode, providerIdentity: live.identity };
+  }
+
+  const tools = createEspoCrmTools({ provider: fixture.provider });
+  const scripted = createScriptedQualificationAdapter(scenario);
   const app = createAAO({
     governance,
     principalForRun: () => options.principal,
     tools: [tools.getAccount, tools.getEvidence, tools.applyQualification],
-    durability: { store: createFileDurabilityStore({ root: options.stateRoot ?? join(process.cwd(), ".aao", "state") }) },
+    durability: { store: createFileDurabilityStore({ root: stateRoot }) },
     externalExecution: { enabled: true, tools: [{ id: "espocrm.account.apply_qualification", version: "1.0.0" }] },
     deterministicExecutors: [...qualificationExecutors],
-    modelAdapters: [liveModel],
+    modelAdapters: [scripted],
     modelBindings: [{
       id: "qualification.model",
       priority: 10,
       capabilities: ["model.text_generation", "model.structured_output"],
-      identity: {
-        provider: process.env.AAO_MODEL_PROVIDER === "ollama" ? "ollama" : "scripted",
-        model: ollamaModel ?? "scripted-qualification",
-      },
-      adapterRef: { id: liveModel.manifest.id, version: liveModel.manifest.version },
+      identity: { provider: "scripted", model: "scripted-qualification" },
+      adapterRef: { id: scripted.manifest.id, version: scripted.manifest.version },
     }],
     modelPolicies: [defineModelPolicy({
       schemaVersion: 1,
@@ -77,5 +113,5 @@ export function createQualificationApp(options: QualificationHostOptions) {
       requiredCapabilities: ["model.text_generation", "model.structured_output"],
     })],
   });
-  return { app, fixture, tools };
+  return { app, fixture, tools, executionMode: mode, providerIdentity: undefined };
 }
