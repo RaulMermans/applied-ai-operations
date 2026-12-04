@@ -4,6 +4,10 @@
   "version": "0.0.0",
   "license": "MIT",
   "type": "module",
+  "exports": {
+    "./package.json": "./package.json"
+  },
+  "files": ["dist", "README.md"],
   "scripts": {
     "dev": "vite",
     "build": "tsc -p tsconfig.json --noEmit && vite build",

@@ -32,6 +32,8 @@
     "benchmark:local-v1": "pnpm --filter @aao/benchmarks-local-v1 benchmark",
     "release:verify:local-v1": "node scripts/release-verify-local-v1.mjs",
     "sdk:pack": "node scripts/sdk-package.mjs",
+    "studio:pack": "node scripts/studio-package.mjs",
+    "proof:studio-install": "node scripts/proof-studio-install.mjs",
     "sdk:consumer": "node scripts/sdk-consumer.mjs",
     "proof:developer-experience": "node scripts/proof-developer-experience.mjs",
     "proof:durable-framework": "node scripts/proof-durable-framework.mjs",
