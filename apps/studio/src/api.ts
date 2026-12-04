@@ -54,7 +54,14 @@ export const api = {
   run: (id: string) => request<StudioRunDetail>(`/api/v1/studio/runs/${encodeURIComponent(id)}`),
   approvals: () => request<{ approvals: StudioApproval[] }>("/api/v1/studio/approvals"),
   approval: (id: string) => request<{ approval: StudioApprovalDetail }>(`/api/v1/studio/approvals/${encodeURIComponent(id)}`),
-  integrations: () => request<{ liveProviderVerification: string; integrations: StudioIntegration[] }>("/api/v1/studio/integrations"),
+  integrations: () => request<{ liveProviderVerification: string; integrations: StudioIntegration[]; details: StudioIntegrationDetail[] }>("/api/v1/studio/integrations"),
+  integration: (id: string) => request<{ integration: StudioIntegrationDetail }>(`/api/v1/studio/integrations/${encodeURIComponent(id)}`),
+  packs: (query = "") => request<{ packs: StudioPackRow[] }>(`/api/v1/studio/packs${query}`),
+  pack: (id: string) => request<{ pack: StudioPackDetail }>(`/api/v1/studio/packs/${encodeURIComponent(id)}`),
+  evaluations: () => request<{ suites: StudioEvalSuiteRow[]; diagnostic?: string }>("/api/v1/studio/evaluations"),
+  evaluation: (id: string) => request<{ suite: StudioEvalSuite }>(`/api/v1/studio/evaluations/${encodeURIComponent(id)}`),
+  runEvaluation: (id: string) => request<{ suite: StudioEvalSuite }>(`/api/v1/studio/evaluations/${encodeURIComponent(id)}/run`, { method: "POST", body: JSON.stringify({}) }),
+  settings: () => request<StudioSettings>("/api/v1/studio/settings"),
   audit: (query = "") => request<{ events: StudioAuditEvent[]; source: string }>(`/api/v1/studio/audit${query}`),
   startRun: (workflowId: string, input: Record<string, unknown>, runId?: string) =>
     request<StudioMutationResult>(`/api/v1/studio/workflows/${encodeURIComponent(workflowId)}/runs`, {
@@ -229,6 +236,145 @@ export interface StudioIntegration {
   kind: string;
   status: string;
   note: string;
+  catalog?: boolean;
+  declaredByProject?: boolean;
+  hostRegistered?: boolean;
+  connectivityVerified?: boolean;
+}
+
+export interface StudioIntegrationDetail {
+  id: string;
+  identity: string;
+  version: string;
+  kind: string;
+  purpose: string;
+  capabilities: string[];
+  requirements: { name: string; envNames?: string[]; note: string }[];
+  catalog: boolean;
+  declaredByProject: boolean;
+  hostRegistered: boolean;
+  adapterConformanceVerified: boolean;
+  connectivityVerified: boolean;
+  liveExecutionVerified: boolean;
+  status: string;
+  permissionClasses: string[];
+  associatedWorkflows: string[];
+  limitations: string[];
+  operationalFailures: string[];
+  documentation: string[];
+  remediation: string[];
+  setup: string[];
+  probe: { available: false; status: string; reason: string };
+}
+
+export interface StudioPackRow {
+  id: string;
+  identity: string;
+  name: string;
+  version: string;
+  category: string;
+  description: string;
+  outcomeClass: string;
+  compatibility: string;
+  verified: boolean;
+}
+
+export interface StudioPackDetail {
+  summary: {
+    id: string;
+    version: string;
+    identity: string;
+    name: string;
+    description: string;
+    category: string;
+    tags: string[];
+    outcomeClass: string;
+    workflow: { id: string; version: string; planFingerprint: string };
+    requirements: {
+      toolRefs: { id: string; version: string }[];
+      modelPolicyRefs: string[];
+      modelCapabilities: string[];
+      integrationSlots: { slot: string; description?: string }[];
+      preliminaryPermissions: string[];
+      approval: { required: boolean; requiredRoleIds?: string[]; permissionClasses?: string[] };
+    };
+    evalProfileRef: string;
+  };
+  businessPurpose: string;
+  limitations: string[];
+  adoption: string[];
+  compatibility: {
+    status: string;
+    verified: boolean;
+    diagnostic: string;
+    requirements: { category: string; name: string; requiredRef: string; status: string; diagnostic?: string; remediation?: string }[];
+  };
+}
+
+export interface StudioEvalSuiteRow {
+  id: string;
+  name: string;
+  dataset: string;
+  mode: string;
+  registeredByHost: boolean;
+  executed: boolean;
+  provenance: string;
+}
+
+export interface StudioEvalSuite {
+  suiteId: string;
+  executed: boolean;
+  dataset: { id: string; version: string; name?: string };
+  graderNote: string;
+  summary?: {
+    casesTotal: number;
+    expectationsMatched: number;
+    expectationsMismatched: number;
+    expectationErrors: number;
+    expectationMatchRate: number;
+    rawStatuses: { passed: number; failed: number; error: number };
+  };
+  cases: {
+    caseId: string;
+    expectation: string;
+    expectedStatus: string;
+    actualStatus: string;
+    matched: boolean;
+    categories: string[];
+    reasonCodes: string[];
+    expectedReasonCodes?: string[];
+    graderRef: string;
+    evalRef: string;
+    investigation: string;
+  }[];
+  comparison?: {
+    baselineId: string;
+    baselineVersion: string;
+    summary: Record<string, number>;
+    findings: { caseId: string; classification: string; severity: string; reasonCodes: string[] }[];
+    entries: { caseId: string; classification: string }[];
+  };
+  gate?: { passed: boolean; outcome: string; policy: string; hardFailures: string[] };
+  provenance: string;
+  limitations: string[];
+}
+
+export interface StudioSettings {
+  project: {
+    id: string;
+    name: string;
+    frameworkVersion: string | null;
+    readiness: string;
+    executionMode: string;
+    durabilityBackend: string;
+    durabilityRoot: string | null;
+  };
+  operations: StudioProject["operations"];
+  liveProviderVerification: string;
+  evidenceSources: StudioProject["inspectionSources"];
+  permissionClasses: string[];
+  governance: { selfApproval: string; studioAuthority: string };
+  limitations: string[];
 }
 
 export interface StudioAuditEvent {
