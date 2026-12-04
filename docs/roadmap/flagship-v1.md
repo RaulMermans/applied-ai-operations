@@ -139,12 +139,12 @@ Local V1 is complete at its qualified source-distribution boundary. The followin
 | 33 | Durable Framework API & Persistent Approvals — optional `createAAO({ durability })`, CLI resume/approvals, three-process installed proof; SDK `0.1.0-alpha.6` |
 | 34 | Governed External Side-Effect Execution — host-gated `external_side_effect`, approval-bound HTTP mutation proof, SDK `0.1.0-alpha.7` |
 | 35 | Live Integration & Business Workflow Proof — optional EspoCRM qualification Tools, governed Workflow, SDK `0.1.0-alpha.8`; live EspoCRM/Ollama remain environment-dependent |
-| 36 | AAO Studio Foundation & Authenticated Operator API |
+| 36 | AAO Studio Foundation & Authenticated Operator API | Complete (`SPRINT_36_STUDIO_FOUNDATION_COMPLETE`); live EspoCRM/Ollama remain `SPRINT_35_LIVE_INTEGRATION_NOT_VERIFIED` |
 | 37 | Studio Workflow Explorer, Run Inspector & Approval Inbox |
 | 38 | Studio Integration Hub, Capability Library & Evaluation Lab |
 | 39 | Independent Adoption, Release Qualification & Product Completion |
 
-**AAO Studio boundary.** Studio is an optional visual control center for developers and operators, connected to authoritative runtime state. Workflow diagrams derive from compiled plans; timelines from canonical traces; approvals go through backend authorization; integration readiness comes from verified registrations; evaluation views show actual evidence. Studio owns no execution or authorization logic and invents no operational metrics. Sprint 32 does not implement Studio or add frontend infrastructure. Its reusable project inspection contract is the future Studio input.
+**AAO Studio boundary.** Studio is an optional visual control center for developers and operators, connected to authoritative runtime state. Sprint 36 delivers the authenticated local shell, read-only Studio API, Overview/Workflows/Runs/Approvals/Integrations, and project-root inspection ([ADR-044](../decisions/ADR-044-studio-composition-and-local-operator-boundary.md), [Studio](../architecture/studio.md)). Workflow graph inspection and Approval mutations belong to Sprint 37. Studio owns no execution engine and invents no operational metrics.
 
 ## Stable milestones
 

@@ -4,7 +4,8 @@ This document describes only what exists in the repository today. It does not de
 
 ```text
 apps/
-  control-plane/     AAO Control Plane — a local Fastify HTTP process
+  control-plane/     AAO Control Plane — local Fastify HTTP process, Control Center, Studio API
+  studio/             Optional AAO Studio frontend (Vite/React; not in the SDK closure)
   worker/             AAO Worker — a local, separate process boundary
 
 packages/

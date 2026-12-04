@@ -52,8 +52,11 @@ aao
 │       └── propose --id <baseline-id> --version <version> [--root <dir>]
 ├── adapters
 │   └── matrix    [--format json|markdown]
+├── studio [--demo | --project <dir>] [--port <n>]
 └── --help
 ```
+
+`aao studio` starts the optional control-plane Studio host when `@aao/control-plane` is present in this repository. It does not add frontend dependencies to the Framework SDK. An SDK-only install exits `AAO_STUDIO_UNAVAILABLE`.
 
 `aao --help` lists the complete command tree, including the `inspect` commands. Every option is declared per command; an unknown or duplicate option or surplus argument is an error.
 
