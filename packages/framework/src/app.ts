@@ -261,7 +261,7 @@ export function createAAO(options: AAOOptions): AAOApp {
       });
       return Object.freeze({
         workflow,
-        planFingerprint,
+        planFingerprint: host.planFingerprint,
         execute: async (request: ExecuteWorkflowInput) => asWorkflowResult(await host.execute({ runId: request?.runId, initialState: request?.initialState })),
         continue: async (execution: RuntimeExecutionState) => asWorkflowResult(await host.resume(execution?.run?.runId)),
         resume: async (runId: string) => asWorkflowResult(await host.resume(runId)),
