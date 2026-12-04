@@ -138,7 +138,7 @@ Local V1 is complete at its qualified source-distribution boundary. The followin
 | 32B | Zod isolation resolution — corpus and bounds on Zod 3; ADR-040 later accepted; canonical Zod 4.6.7; installed-runtime `SDK_SECURITY_PASS` on `0.1.0-alpha.5` |
 | 33 | Durable Framework API & Persistent Approvals — optional `createAAO({ durability })`, CLI resume/approvals, three-process installed proof; SDK `0.1.0-alpha.6` |
 | 34 | Governed External Side-Effect Execution — host-gated `external_side_effect`, approval-bound HTTP mutation proof, SDK `0.1.0-alpha.7` |
-| 35 | Live Integration & Business Workflow Proof |
+| 35 | Live Integration & Business Workflow Proof — optional EspoCRM qualification Tools, governed Workflow, SDK `0.1.0-alpha.8`; live EspoCRM/Ollama remain environment-dependent |
 | 36 | AAO Studio Foundation & Authenticated Operator API |
 | 37 | Studio Workflow Explorer, Run Inspector & Approval Inbox |
 | 38 | Studio Integration Hub, Capability Library & Evaluation Lab |

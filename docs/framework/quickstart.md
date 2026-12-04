@@ -207,7 +207,7 @@ What the adapter contract guarantees:
 
 - **Node kinds.** It runs `tool`, `approval`, `model`, `agent`, `deterministic`, and `final_output` nodes. `evaluator` nodes are refused at `prepareWorkflow` with `FRAMEWORK_FEATURE_NOT_AVAILABLE`.
 - **Adapters.** There is no LangGraph or other `agent_runtime` adapter, no adapter discovery or module loading, and no concrete adapter exported from `@aao/framework`. Verify your own adapter with `@aao/framework/conformance` ([adapter contract](../architecture/adapter-contract.md)).
-- **Tool permission classes.** Tools requiring `external_side_effect`, `destructive`, or `sensitive_data` stay unsupported, whatever the grants or an adapter's claims.
+- **Tool permission classes.** `external_side_effect` requires `createAAO({ durability, externalExecution })` and a bound Approval. `destructive` and `sensitive_data` stay unsupported. See [governed external execution](../architecture/governed-external-execution.md) and [real-provider integration](../guides/integrate-real-provider.md).
 - **Identity.** It does not authenticate anyone. `principalForRun` is your host's identity boundary.
 - **Secrets.** Keep credentials out of definitions and manifests. Your handlers and adapters own their own dependencies.
 

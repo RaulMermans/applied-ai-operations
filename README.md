@@ -2,7 +2,7 @@
 
 # Applied AI Operations
 
-**SDK release candidate:** Sprint 31 qualified `@aao/framework` and its 16 required dependencies as local tarballs. Sprint 32 is adding a versioned project contract, `aao init`, static diagnostics, workflow discovery, and explicit trusted-host execution. The [installation guide](docs/release/sdk-installation.md), [distribution contract](docs/release/sdk-distribution.md), and [independent examples](examples/sdk-consumer/) describe the verified path. Public npm publication has not occurred.
+**SDK release candidate:** `0.1.0-alpha.8`. Sprint 35 adds optional EspoCRM qualification Tools and a governed account-qualification Workflow. Live CRM/model remain host-supplied and were not verified in the default environment. The [installation guide](docs/release/sdk-installation.md), [distribution contract](docs/release/sdk-distribution.md), and [independent examples](examples/sdk-consumer/) describe the verified path. Public npm publication has not occurred.
 
 **Governed AI workflows that a model can't talk its way out of.**
 
@@ -118,6 +118,7 @@ Each proof is a full end-to-end workflow. All of them run offline from fixtures,
 | 📦 [Capability Packs](docs/guides/use-capability-packs.md) | Versioned, reusable workflow packs adopted across companies | `pnpm proof:capability-packs` |
 | 🛰️ [Operator Inspection](docs/guides/operator-control-center.md) | A read-only control center: CLI, a GET-only API, and a local page | `pnpm proof:operator-inspection` |
 | 🛡️ [Security Hardening](docs/architecture/security-boundaries.md) | Trusted host identity, immutable Run binding, original-requester continuation, Audit coverage; cases in `examples/security-hardening` | `pnpm proof:security-hardening` |
+| 🧾 [Account qualification](docs/proofs/account-qualification.md) | Governed EspoCRM qualification Workflow (fixture + scripted model offline) | `pnpm proof:account-qualification` |
 | 📦 [Local V1 consumer](docs/guides/getting-started-local-v1.md) | Offline golden path, pack adoption, and release smoke | `pnpm --filter @aao/example-release-consumer smoke:sprint30` |
 
 ## What's inside
@@ -143,7 +144,7 @@ Each proof is a full end-to-end workflow. All of them run offline from fixtures,
 | `@aao/mcp-connector` | MCP Tools bound as governed AAO Tools |
 | `@aao/toolbox` | Curated, deterministic, provider-neutral Tools |
 | `@aao/capability-packs` · `@aao/config` | Reusable workflow packs and company manifests |
-| `@aao/integration-*` | Public-web and document integrations behind host-injected providers |
+| `@aao/integration-*` | Public-web, documents, and optional EspoCRM behind host-injected providers |
 | `@aao/operator-inspection` | Read-only inspection layer |
 
 </details>

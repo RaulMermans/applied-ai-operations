@@ -9,6 +9,7 @@ apps/
 
 packages/
   framework/               @aao/framework — public developer surface: define* helpers, createAAO host, the aao CLI (Sprint 19)
+  integration-espocrm/     @aao/integration-espocrm — optional EspoCRM qualification Tools (Sprint 35; outside the SDK closure)
   toolbox/                 @aao/toolbox — curated reusable Tools + catalog; the AAO Core Toolbox (Sprint 21; above the Framework)
   adapters/                @aao/adapters — vendor-free adapter and portability contract (Sprint 20)
   config/                  @aao/config — deterministic runtime configuration
