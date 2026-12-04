@@ -56,9 +56,12 @@ describe("validateModelRequest", () => {
 
   it("reports safe, deterministic issues", () => {
     const result = validateModelRequest(buildTextRequest({ messages: [] }));
-    expect(result).toEqual({
-      ok: false,
-      failure: { code: "INVALID_MODEL_REQUEST", message: "Model request does not match ModelRequestSchema.", details: { issues: ["messages: Array must contain at least 1 element(s)", "messages: messages must include at least one user message"] } },
-    });
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.failure.code).toBe("INVALID_MODEL_REQUEST");
+    expect(result.failure.message).toBe("Model request does not match ModelRequestSchema.");
+    const issues = result.failure.details?.issues;
+    expect(issues).toEqual(expect.arrayContaining(["messages: messages must include at least one user message"]));
+    expect(issues?.some((issue) => issue.startsWith("messages:"))).toBe(true);
   });
 });

@@ -3,7 +3,7 @@ import { AAOFrameworkError, type AAOFrameworkDiagnostic, type AAOFrameworkErrorC
 
 /** The structural shape of a canonical schema's `safeParse` (every AAO contract is a Zod schema). */
 interface CanonicalSchema<T> {
-  safeParse(input: unknown): { success: true; data: T } | { success: false; error: { issues: ReadonlyArray<{ path: ReadonlyArray<string | number>; message: string }> } };
+  safeParse(input: unknown): { success: true; data: T } | { success: false; error: { issues: ReadonlyArray<{ path: ReadonlyArray<PropertyKey>; message: string }> } };
 }
 
 /** Recursively freezes a JSON-safe value the framework owns (never a caller's object). */
@@ -18,7 +18,7 @@ export function deepFreeze<T>(value: T): T {
 /** A detached JSON copy: the caller can never alias framework-owned definition state. */
 export const jsonClone = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 
-export function schemaDiagnostics(issues: ReadonlyArray<{ path: ReadonlyArray<string | number>; message: string }>): AAOFrameworkDiagnostic[] {
+export function schemaDiagnostics(issues: ReadonlyArray<{ path: ReadonlyArray<PropertyKey>; message: string }>): AAOFrameworkDiagnostic[] {
   return issues.map((issue) => ({ code: "SCHEMA_VALIDATION_ERROR", message: issue.message, ...(issue.path.length > 0 ? { path: issue.path.map(String).join(".") } : {}) }));
 }
 

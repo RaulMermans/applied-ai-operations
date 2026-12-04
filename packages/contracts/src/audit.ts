@@ -150,11 +150,12 @@ export const AuditEventDraftSchema = z.discriminatedUnion(
   "type",
   AUDIT_EVENT_TYPES.map((type) =>
     z.object({ type: z.literal(type), runId: RunIdSchema, actor: PrincipalSchema, target: AuditTargetSchema, occurredAt: isoTimestampSchema.optional(), key: AuditEventKeySchema, payload: AUDIT_EVENT_PAYLOAD_SCHEMAS[type] }).strict(),
-  ) as unknown as [z.ZodDiscriminatedUnionOption<"type">, ...z.ZodDiscriminatedUnionOption<"type">[]],
+  ) as unknown as Parameters<typeof z.discriminatedUnion>[1],
 ).superRefine((draft, ctx) => {
-  const type = draft.type as AuditEventType;
-  if ((draft.target as AuditTarget).kind !== TARGET_KIND[type]) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["target"], message: `target must be a ${TARGET_KIND[type]}` });
-  if (AUDIT_SOURCE_TIMED_EVENT_TYPES.includes(type) && draft.occurredAt === undefined) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["occurredAt"], message: `"${type}" requires its authoritative source time` });
+  const event = draft as { type: AuditEventType; target: AuditTarget; occurredAt?: string };
+  const type = event.type;
+  if (event.target.kind !== TARGET_KIND[type]) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["target"], message: `target must be a ${TARGET_KIND[type]}` });
+  if (AUDIT_SOURCE_TIMED_EVENT_TYPES.includes(type) && event.occurredAt === undefined) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["occurredAt"], message: `"${type}" requires its authoritative source time` });
 });
 export type AuditEventDraft = {
   [T in AuditEventType]: { type: T; runId: string; actor: { id: string; type: "user" | "service" | "system" }; target: AuditTarget; occurredAt?: string; key: AuditEventKey; payload: AuditPayload<T> };

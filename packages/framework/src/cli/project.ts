@@ -8,7 +8,7 @@ import { inspectProject, projectFile, type ProjectManifest, type ProjectInspecti
 import { formatOption, parseOptions } from "./args.js";
 import { CliError, safeLine, type CliResult } from "./output.js";
 
-const SDK_VERSION = "0.1.0-alpha.4";
+const SDK_VERSION = "0.1.0-alpha.5";
 interface Host { app: AAOApp; registrations: ProjectManifest["workflows"] }
 const output = (body: unknown, format: "text" | "json", text: string, exitCode: CliResult["exitCode"] = 0): CliResult => ({ exitCode, stdout: format === "json" ? `${JSON.stringify(body, null, 2)}\n` : text, stderr: "" });
 const error = (code: string, message: string, exitCode: CliResult["exitCode"]): CliResult => ({ exitCode, stdout: "", stderr: `ERROR ${code}: ${safeLine(message)}\n` });

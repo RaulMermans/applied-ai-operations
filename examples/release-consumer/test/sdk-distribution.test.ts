@@ -40,7 +40,7 @@ describe("SDK distribution contract", () => {
 
   it("rewrites only the selected package closure and rejects monorepo-only specs", () => {
     const selected = new Set(["@aao/contracts"]);
-    expect(releaseDependencies({ "@aao/contracts": "workspace:*", zod: "^3.24.3" }, selected)).toEqual({ "@aao/contracts": SDK_VERSION, zod: "^3.24.3" });
+    expect(releaseDependencies({ "@aao/contracts": "workspace:*", zod: "^4.6.7" }, selected)).toEqual({ "@aao/contracts": SDK_VERSION, zod: "^4.6.7" });
     expect(() => releaseDependencies({ "@aao/missing": "workspace:*" }, selected)).toThrow(/Unresolved local dependency/);
     expect(() => releaseDependencies({ outside: "link:../outside" }, selected)).toThrow(/Unresolved local dependency/);
   });

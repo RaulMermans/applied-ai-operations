@@ -81,7 +81,7 @@ export function validateAdapterManifest(input: unknown): AdapterManifestValidati
   const version = (input as { adapterContractVersion?: unknown }).adapterContractVersion;
   if (version !== AAO_ADAPTER_CONTRACT_VERSION) return { ok: false, code: "ADAPTER_CONTRACT_VERSION_UNSUPPORTED", issues: [`adapterContractVersion: ${JSON.stringify(version ?? null)} is not supported; this contract is version ${AAO_ADAPTER_CONTRACT_VERSION}`] };
   const parsed = AdapterManifestSchema.safeParse(jsonClone(input));
-  if (!parsed.success) return { ok: false, code: "ADAPTER_MANIFEST_INVALID", issues: parsed.error.issues.map((issue) => `${issue.path.join(".") || "(manifest)"}: ${issue.message}`) };
+  if (!parsed.success) return { ok: false, code: "ADAPTER_MANIFEST_INVALID", issues: parsed.error.issues.map((issue) => `${issue.path.map(String).join(".") || "(manifest)"}: ${issue.message}`) };
   return { ok: true, manifest: canonicalManifest(parsed.data) };
 }
 

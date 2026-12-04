@@ -92,7 +92,7 @@ export async function executeTool(params: ExecuteToolParams): Promise<ToolExecut
     return fail({
       code: "INVALID_TOOL_REQUEST",
       message: "Tool execution request does not match ToolExecutionRequestSchema.",
-      issues: parsed.error.issues.map((issue) => `${issue.path.join(".") || "(root)"}: ${issue.message}`),
+      issues: parsed.error.issues.map((issue) => `${issue.path.map(String).join(".") || "(root)"}: ${issue.message}`),
     });
   }
   const request = parsed.data;

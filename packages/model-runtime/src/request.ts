@@ -20,7 +20,7 @@ export function validateModelRequest(value: unknown): { ok: true; request: Model
       failure: {
         code: "INVALID_MODEL_REQUEST",
         message: "Model request does not match ModelRequestSchema.",
-        details: { issues: parsed.error.issues.map((issue) => `${issue.path.join(".") || "(root)"}: ${issue.message}`) },
+        details: { issues: parsed.error.issues.map((issue) => `${issue.path.map(String).join(".") || "(root)"}: ${issue.message}`) },
       },
     };
   }

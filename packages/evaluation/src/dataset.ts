@@ -50,7 +50,7 @@ function parseSource(source: string, format: EvalSourceFormat): { ok: true; valu
   return { ok: true, value };
 }
 
-const zodIssues = (error: z.ZodError): EvalSourceIssue[] => error.issues.slice(0, 32).map((issue) => ({ path: ["$", ...issue.path].join("."), message: issue.message }));
+const zodIssues = (error: z.ZodError): EvalSourceIssue[] => error.issues.slice(0, 32).map((issue) => ({ path: ["$", ...issue.path.map(String)].join("."), message: issue.message }));
 
 /** A superseded dataset schema is refused with an explicit migration message — never reinterpreted. */
 function supersededSchema(value: unknown): EvalSourceIssue[] {

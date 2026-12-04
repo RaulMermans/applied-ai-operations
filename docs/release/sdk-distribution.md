@@ -1,6 +1,6 @@
 # SDK distribution contract
 
-Sprint 32B's local candidate identity is `0.1.0-alpha.4` because schema collection bounds and JSON-safety exports alter the archives. Its security verdict remains blocked by Zod 3 and the unapproved isolation exception in [ADR-040](../decisions/ADR-040-proposed-zod-isolation-exception.md). The distribution graph, package allowlist, and namespace prerequisite below remain in force. See [ADR-039](../decisions/ADR-039-dependency-security-and-schema-integrity.md), [Sprint 32A record](sprint-32a-completion.md), and [Sprint 32B record](sprint-32b-completion.md).
+The current local candidate identity is `0.1.0-alpha.5` after ADR-040 acceptance and the Zod 4.6.7 migration. Sprint 32B's `0.1.0-alpha.4` record remains historical. The distribution graph, package allowlist, and namespace prerequisite below remain in force. See [ADR-039](../decisions/ADR-039-dependency-security-and-schema-integrity.md), [ADR-040](../decisions/ADR-040-proposed-zod-isolation-exception.md), and [Sprint 32B record](sprint-32b-completion.md).
 
 Sprint 32A's local candidate identity is `0.1.0-alpha.3` because dependency and validation changes alter the archives. Its security verdict remains blocked by Zod 3. That record is historical.
 

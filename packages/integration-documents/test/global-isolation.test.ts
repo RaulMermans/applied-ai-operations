@@ -51,11 +51,30 @@ const keysAfterImport = Object.getOwnPropertyNames(globalThis);
 const newKeysAfterImport = keysAfterImport.filter((k) => !keysBeforeImport.has(k));
 const newSymbolsAfterImport = Object.getOwnPropertySymbols(globalThis).filter((s) => !symbolsBeforeImport.has(s));
 
+function assertNarrowZodGlobals(added, phase) {
+  const allowed = new Set(["__zod_globalConfig", "__zod_globalRegistry"]);
+  const unexpected = added.filter((key) => !allowed.has(key));
+  assert.deepStrictEqual(unexpected, [], phase + ": no unexpected globalThis keys");
+  for (const key of added) {
+    const d = Object.getOwnPropertyDescriptor(globalThis, key);
+    assert.equal(d.enumerable, true, phase + ": " + key + " enumerable");
+    assert.equal(d.writable, true, phase + ": " + key + " writable");
+    assert.equal(d.configurable, true, phase + ": " + key + " configurable");
+    assert.equal(typeof d.value, "object", phase + ": " + key + " object");
+    if (key === "__zod_globalConfig") {
+      assert.equal(d.value.constructor.name, "Object", phase + ": config constructor");
+    }
+    if (key === "__zod_globalRegistry") {
+      assert.equal(d.value.constructor.name, "$ZodRegistry", phase + ": registry constructor");
+    }
+  }
+}
+
 assert.deepStrictEqual(descAfterImport, descBeforeImport, "globalThis.Iterator descriptor must remain unchanged after import");
 assert.deepStrictEqual(Object.getOwnPropertyDescriptor(Object.prototype, "toString"), objectToStringBefore, "Object.prototype.toString must remain unchanged after import");
 assert.deepStrictEqual(Object.getOwnPropertyDescriptor(Array.prototype, "push"), arrayPushBefore, "Array.prototype.push must remain unchanged after import");
 assert.deepStrictEqual(Object.getOwnPropertyDescriptor(Function.prototype, "bind"), functionBindBefore, "Function.prototype.bind must remain unchanged after import");
-assert.deepStrictEqual(newKeysAfterImport, [], "No new globalThis keys permitted on import");
+assertNarrowZodGlobals(newKeysAfterImport, "import");
 assert.deepStrictEqual(newSymbolsAfterImport, [], "No new globalThis symbols permitted on import");
 assert.deepStrictEqual({ ...process.env }, envBeforeImport, "process.env must not change on import");
 
@@ -122,7 +141,7 @@ assert.deepStrictEqual(descAfterParse, descBeforeImport, "globalThis.Iterator de
 assert.deepStrictEqual(Object.getOwnPropertyDescriptor(Object.prototype, "toString"), objectToStringBefore, "Object.prototype.toString must remain unchanged after PDF extraction");
 assert.deepStrictEqual(Object.getOwnPropertyDescriptor(Array.prototype, "push"), arrayPushBefore, "Array.prototype.push must remain unchanged after PDF extraction");
 assert.deepStrictEqual(Object.getOwnPropertyDescriptor(Function.prototype, "bind"), functionBindBefore, "Function.prototype.bind must remain unchanged after PDF extraction");
-assert.deepStrictEqual(newKeysAfterParse, [], "No new globalThis keys permitted after parsing");
+assertNarrowZodGlobals(newKeysAfterParse, "parse");
 assert.deepStrictEqual(newSymbolsAfterParse, [], "No new globalThis symbols permitted after parsing");
 assert.deepStrictEqual({ ...process.env }, envBeforeImport, "process.env must not change after parsing");
 
@@ -137,17 +156,35 @@ console.log("FRESH_PROCESS_ISOLATION_OK");
     expect(output).toContain("FRESH_PROCESS_ISOLATION_OK");
   });
 
-  it("fails closed on unexpected host-global additions, including the patched Zod 4 property names", () => {
+  it("fails closed on unexpected host-global additions, including non-Zod names", () => {
     const script = `
 import assert from "node:assert";
 const keysBefore = new Set(Object.getOwnPropertyNames(globalThis));
 Object.defineProperty(globalThis, "__unexpected_polyfill", { value: {}, enumerable: true, writable: true, configurable: true });
+const allowed = new Set(["__zod_globalConfig", "__zod_globalRegistry"]);
+const added = Object.getOwnPropertyNames(globalThis).filter((k) => !keysBefore.has(k));
+const unexpected = added.filter((key) => !allowed.has(key));
+assert.deepStrictEqual(unexpected, [], "No unexpected globalThis keys");
+`;
+    expect(() => execFileSync(process.execPath, ["--input-type=module", "-e", script], { encoding: "utf8" })).toThrow(/No unexpected globalThis keys/);
+  });
+
+  it("fails closed when Zod-named globals do not match the reviewed descriptors", () => {
+    const script = `
+import assert from "node:assert";
 Object.defineProperty(globalThis, "__zod_globalConfig", { value: {}, enumerable: true, writable: true, configurable: true });
 Object.defineProperty(globalThis, "__zod_globalRegistry", { value: {}, enumerable: true, writable: true, configurable: true });
-const added = Object.getOwnPropertyNames(globalThis).filter((k) => !keysBefore.has(k)).sort();
-assert.deepStrictEqual(added, [], "No new globalThis keys permitted");
+Object.defineProperty(globalThis, "__zod_extra", { value: {}, enumerable: true, writable: true, configurable: true });
+const allowed = new Set(["__zod_globalConfig", "__zod_globalRegistry"]);
+const added = ["__zod_globalConfig", "__zod_globalRegistry", "__zod_extra"];
+const unexpected = added.filter((key) => !allowed.has(key));
+assert.deepStrictEqual(unexpected, [], "wildcard __zod_* names are not permitted");
+const registry = Object.getOwnPropertyDescriptor(globalThis, "__zod_globalRegistry");
+assert.equal(registry.value.constructor.name, "$ZodRegistry", "registry constructor must match reviewed Zod 4");
 `;
-    expect(() => execFileSync(process.execPath, ["--input-type=module", "-e", script], { encoding: "utf8" })).toThrow(/No new globalThis keys permitted/);
+    expect(() => execFileSync(process.execPath, ["--input-type=module", "-e", script], { encoding: "utf8" })).toThrow(
+      /wildcard __zod_\* names are not permitted|registry constructor must match reviewed Zod 4/,
+    );
   });
 
   it("fails closed when an unexpected built-in prototype property is added", () => {

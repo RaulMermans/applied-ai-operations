@@ -70,7 +70,7 @@ export function createDeterministicNodeExecutor(executors: readonly Deterministi
 
   function resolve(config: JsonObject): { ok: true; execute: DeterministicExecutor["execute"] } | { ok: false; issues: string[] } {
     const parsed = DeterministicNodeConfigSchema.safeParse(config);
-    if (!parsed.success) return { ok: false, issues: parsed.error.issues.map((issue) => `${issue.path.join(".") || "(config)"}: ${issue.message}`) };
+    if (!parsed.success) return { ok: false, issues: parsed.error.issues.map((issue) => `${issue.path.map(String).join(".") || "(config)"}: ${issue.message}`) };
     const execute = registered.get(refKey(parsed.data.executorRef));
     if (execute === undefined) return { ok: false, issues: [`executorRef: deterministic executor "${parsed.data.executorRef.id}" version "${parsed.data.executorRef.version}" is not registered`] };
     return { ok: true, execute };

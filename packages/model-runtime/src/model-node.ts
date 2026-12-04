@@ -50,7 +50,7 @@ export function createModelNodeExecutor(dependencies: ModelNodeExecutorDependenc
   function validate(config: JsonObject): { ok: true; config: ModelNodeConfig } | { ok: false; issues: string[] } {
     const parsed = ModelNodeConfigSchema.safeParse(config);
     if (!parsed.success) {
-      return { ok: false, issues: parsed.error.issues.map((issue) => `${issue.path.join(".") || "(config)"}: ${issue.message}`) };
+      return { ok: false, issues: parsed.error.issues.map((issue) => `${issue.path.map(String).join(".") || "(config)"}: ${issue.message}`) };
     }
     const policy = policies.get(parsed.data.modelPolicyRef);
     if (policy === undefined) return { ok: false, issues: [`modelPolicyRef: model policy "${parsed.data.modelPolicyRef}" is not registered`] };
