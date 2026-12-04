@@ -54,6 +54,7 @@ export function createQualificationApp(options: QualificationHostOptions) {
   const fixture = options.fixture ?? createFixtureCrm(
     SYNTHETIC_ACCOUNTS[scenario] ?? SYNTHETIC_ACCOUNTS.well_supported!,
     mode === "fixture" ? env.AAO_FIXTURE_CRM_STATE : undefined,
+    { ambiguousApply: scenario === "ambiguous_apply" },
   );
 
   if (mode === "live") {

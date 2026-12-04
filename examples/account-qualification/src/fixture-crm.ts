@@ -8,7 +8,7 @@ export interface FixtureCrm {
   mutationCount(): number;
 }
 
-export function createFixtureCrm(seed: EspoAccountRecord, stateFile?: string): FixtureCrm {
+export function createFixtureCrm(seed: EspoAccountRecord, stateFile?: string, options?: { ambiguousApply?: boolean }): FixtureCrm {
   const load = (): { accounts: Record<string, EspoAccountRecord>; puts: number } => {
     if (stateFile && existsSync(stateFile)) {
       return JSON.parse(readFileSync(stateFile, "utf8")) as { accounts: Record<string, EspoAccountRecord>; puts: number };
@@ -21,7 +21,8 @@ export function createFixtureCrm(seed: EspoAccountRecord, stateFile?: string): F
     writeFileSync(stateFile, JSON.stringify({ accounts: Object.fromEntries(accounts), puts }, null, 2));
   };
   const initial = load();
-  const accounts = new Map<string, EspoAccountRecord>(Object.entries(initial.accounts));
+  const seeded = Object.fromEntries(Object.values(SYNTHETIC_ACCOUNTS).map((account) => [account.id, { ...account }]));
+  const accounts = new Map<string, EspoAccountRecord>(Object.entries({ ...seeded, ...initial.accounts }));
   let puts = initial.puts;
   const save = () => persist(accounts, puts);
   save();
@@ -70,6 +71,9 @@ export function createFixtureCrm(seed: EspoAccountRecord, stateFile?: string): F
         const next = { ...current, type: request.newType, versionNumber: current.versionNumber + 1 };
         accounts.set(request.accountId, next);
         save();
+        if (options?.ambiguousApply || request.accountId === "acc-ambiguous") {
+          return { status: "failed", reason: "outcome_unknown" };
+        }
         return { status: "succeeded", value: { account: { ...next }, mutated: true, reconciled: false } };
       },
     },
@@ -103,6 +107,15 @@ export const SYNTHETIC_ACCOUNTS: Record<string, EspoAccountRecord> = {
     website: "",
     description: "Named as a partner on the website and as a competitor in the account note.",
     versionNumber: 2,
+  },
+  ambiguous_apply: {
+    id: "acc-ambiguous",
+    name: "Northwind Labs",
+    type: "Customer",
+    industry: "Software",
+    website: "https://northwind.example.test",
+    description: "Signed a reseller agreement and co-sells AAO with two named partners.",
+    versionNumber: 4,
   },
   injected: {
     id: "acc004",
