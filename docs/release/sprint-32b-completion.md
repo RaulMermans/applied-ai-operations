@@ -83,11 +83,11 @@ Original document-integration fresh-process, static-boundary, concurrent extract
 
 ## 15. Installed npm and pnpm consumer evidence
 
-Recorded after the committed revision by `pnpm release:verify:sdk` and `pnpm proof:developer-experience`. See the qualification table below.
+Bound to `def423abfd3574604ba9a7923b736317a6c97ec5`. `pnpm release:verify:sdk` returned `AAO_SDK_RELEASE_CANDIDATE_READY` (11/11), including independent npm and pnpm consumers. `pnpm proof:developer-experience` passed for both package managers. Both installed closures resolved `@aao/*@0.1.0-alpha.4`, Zod 3.25.76, AI SDK 6.0.220, provider-utils 4.0.36, and MCP SDK 1.32.0.
 
 ## 16. Before/after dependency audits
 
-Workspace still contains `GHSA-mrhx-c7xc-m3w5` because Zod 3 is unchanged. Previously remediated MCP and provider-utils advisories remain absent from the 32A/32B workspace path. Installed-runtime audits are produced by `pnpm release:verify:security` and are expected `SDK_SECURITY_BLOCKED` until a patched closure exists. See [inventory 32B](dependency-security-inventory-32b.md).
+Workspace still contains `GHSA-mrhx-c7xc-m3w5` because Zod 3 is unchanged. Fresh installed npm and pnpm audits on `def423a` reported that unique high advisory only. Previously remediated MCP and provider-utils advisories remain absent. See [inventory 32B](dependency-security-inventory-32b.md).
 
 ## 17. Remaining workspace and optional-integration risks
 
@@ -102,13 +102,14 @@ Development-tool advisories (Vite, undici, tinypool, and others listed in the 32
 | `pnpm --filter @aao/durability smoke` | PASS — `SPRINT_14_DURABLE_EXECUTION_SMOKE_OK` |
 | `pnpm proof:document-intelligence` | PASS |
 | Schema corpus / isolation / resource-boundary tests | PASS (included in `pnpm check`) |
-| `pnpm release:verify:local-v1` | Recorded on the committed revision |
-| `pnpm release:verify:sdk` | Recorded on the committed revision |
-| `pnpm proof:developer-experience` | Recorded on the committed revision |
+| `pnpm release:verify:local-v1` | PASS — 27/27, `LOCAL_V1_READY` |
+| `pnpm release:verify:sdk` | PASS — 11/11, `AAO_SDK_RELEASE_CANDIDATE_READY` |
+| `pnpm proof:developer-experience` | PASS — npm and pnpm |
+| `pnpm release:verify:security` | BLOCKED — `SDK_SECURITY_BLOCKED`; unique advisory `GHSA-mrhx-c7xc-m3w5`; npm 18 high package-level records, pnpm 1 high; MCP and provider-utils GHSAs absent |
 
 ## 19. Security qualification result
 
-**Blocked.** `GHSA-mrhx-c7xc-m3w5` remains in the supported distributed Zod implementation. Technical qualification cannot override this.
+**Blocked.** Fresh installed-runtime audits on `def423a` returned `SDK_SECURITY_BLOCKED`. The only unique residual advisory is `GHSA-mrhx-c7xc-m3w5` on Zod 3.25.76. Previously remediated MCP (`GHSA-22jm-h49p-29qw`) and provider-utils (`GHSA-866g-f22w-33x8`) advisories were absent. Technical qualification cannot override this.
 
 ## 20. SDK candidate version
 
@@ -136,7 +137,8 @@ ADR-039 pointer; proposed ADR-040; ADR-028 isolation reaffirmation; SDK distribu
 | Trust-boundary review | verified (mitigated, not advisory-closed) |
 | Governance intact | verified |
 | Document extraction / worker isolation | verified |
-| SDK / DX / Local V1 / SDK security | see committed-revision table |
+| SDK / DX / Local V1 | verified on `def423a` |
+| SDK security gate PASS | **blocked** |
 | No unauthorized publication | verified |
 
 ## 23. Decisions made without explicit guidance
@@ -149,7 +151,7 @@ Maintainer approval of ADR-040 (or another accepted architecture); migrate to pa
 
 ## 25. Branch, SHA, worktree, local commits
 
-Branch: `sprint-32b-zod-isolation-resolution`. Not pushed. SHA and remaining SHA-bound gates are recorded after the qualifying commit.
+Branch: `sprint-32b-zod-isolation-resolution`. Not pushed. Qualifying source commit for SHA-bound gates: `def423abfd3574604ba9a7923b736317a6c97ec5`. Local commits: `dc6c86d` bounds, `7fbdf1f` tests, `def423a` docs/alpha.4. A later docs-only commit may record these results; it does not replace `def423a` as the packed-artifact identity.
 
 ## 26. Recommended Sprint 33 scope
 
