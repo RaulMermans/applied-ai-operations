@@ -7,6 +7,10 @@ import {
   type OperatorInspectionService,
   type OperatorInspectionSource,
 } from "@aao/operator-inspection";
+import { registerStudioRoutes } from "./studio/routes.js";
+import { registerStudioStatic } from "./studio/static.js";
+import { createStudioSessionStore, type StudioSessionStore } from "./studio/session.js";
+import type { StudioHostContext } from "./studio/project-source.js";
 import {
   renderControlCenterHtml,
   renderIntegrationDiagnosticsHtml,
@@ -25,6 +29,10 @@ export interface BuildAppOptions {
    * inspection routes are registered. Requests can never supply sources or paths.
    */
   readonly inspectionSource?: OperatorInspectionSource;
+  /** Trusted Studio host selected at process startup. Browser requests cannot supply a project root. */
+  readonly studio?: StudioHostContext;
+  readonly studioSessions?: StudioSessionStore;
+  readonly studioDistRoot?: string;
 }
 
 const LOOPBACK_NAMES = new Set(["127.0.0.1", "localhost", "::1", "[::1]"]);
@@ -72,6 +80,12 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
 
   // Have the dependencies that currently exist initialized successfully?
   app.get("/health/ready", async () => healthPayload());
+
+  const studioSessions = options.studioSessions ?? (options.studio ? createStudioSessionStore() : undefined);
+  if (options.studio && studioSessions) {
+    registerStudioRoutes(app, options.studio, studioSessions);
+    registerStudioStatic(app, options.studioDistRoot);
+  }
 
   if (options.inspectionSource === undefined) return app;
 

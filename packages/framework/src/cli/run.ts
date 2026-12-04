@@ -14,6 +14,7 @@ import { runInspectCommand } from "./inspect.js";
 import { initProject } from "./init.js";
 import { approvalsCommand, cancelCommand, resumeCommand, runsCommand } from "./durable.js";
 import { doctorCommand, listCommand, runProjectCommand } from "./project.js";
+import { studioCommand } from "./studio.js";
 import { CliError, cliErrorResult, type CliResult, type CommandOutput } from "./output.js";
 import { compileWorkflowFile, validateWorkflowFile } from "./workflow.js";
 
@@ -47,6 +48,7 @@ Usage:
   aao inspect evals [--company <company-id>] [--pack <pack-ref>] [--run <run-id>] [--format text|json]
   aao inspect approvals [<approval-id>] [--format text|json]
   aao inspect overview [--format text|json]
+  aao studio [--demo | --project <dir>] [--port <n>]
   aao --help
 
 Workflow files are .yaml, .yml, or .json. Project execution requires explicit trusted host selection.
@@ -160,6 +162,7 @@ export async function runCli(argv: readonly string[], context: CliContext): Prom
     if (group === "eval") return await evalCommand(rest, context);
     if (group === "adapters") return await adaptersCommand(rest);
     if (group === "inspect") return await inspectCommand(rest, context);
+    if (group === "studio") return await studioCommand(rest, context.cwd);
     if (group?.startsWith("-")) throw new CliError("AAO_CLI_UNKNOWN_OPTION", `unknown option ${group}`);
     throw new CliError("AAO_CLI_UNKNOWN_COMMAND", `unknown command "${group}"`);
   } catch (error) {
