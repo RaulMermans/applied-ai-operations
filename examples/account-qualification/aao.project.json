@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "id": "account-qualification",
+  "displayName": "CRM account qualification",
+  "framework": {
+    "package": "@aao/framework",
+    "version": "0.1.0-alpha.8"
+  },
+  "host": {
+    "entry": "dist/requester-host.js",
+    "reviewEntry": "dist/reviewer-host.js"
+  },
+  "workflows": [
+    {
+      "id": "account-qualification",
+      "version": "1.0.0",
+      "source": "workflows/account-qualification.yaml"
+    }
+  ],
+  "requirements": {
+    "environment": ["AAO_ESPOCRM_BASE_URL", "AAO_ESPOCRM_API_KEY", "AAO_ESPOCRM_ALLOWED_ACCOUNT_IDS", "AAO_MODEL_PROVIDER"],
+    "integrations": ["espocrm"],
+    "models": ["qualification.assess"]
+  },
+  "durability": {
+    "store": {
+      "kind": "file",
+      "root": ".aao/state"
+    }
+  }
+}
