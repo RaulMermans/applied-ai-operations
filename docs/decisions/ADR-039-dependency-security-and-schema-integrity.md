@@ -8,4 +8,6 @@ The initial migration trial changed canonical Zod imports to 4.6.6 and updated A
 
 Canonical AAO schemas therefore remain on Zod 3 pending a migration that preserves this contract or an explicitly approved contract change with evidence. The high advisory remains a publication blocker. The compatible AI SDK 6.0.220 update and bounded JSON inspection are retained as independent reductions in risk. The bounded check rejects cycles, getters, non-JSON values, excessive depth, oversized arrays, and excessive aggregate text before canonical parse or JSON cloning. These limits do not establish complete protection for every supported Zod entry point, so they do not close the advisory.
 
+Sprint 32B independently reproduced the same Zod 4 host-global initialization on 4.6.6 and 4.6.7, completed a schema-compatibility corpus and additional resource bounds on Zod 3, and recorded [ADR-040](ADR-040-proposed-zod-isolation-exception.md) as a **proposed** isolation exception. ADR-040 is not accepted. Do not migrate canonical schemas until that invariant change is explicitly approved.
+
 The Sprint 32 blocked record remains historical. This ADR does not authorize npm publication, deployment, tags, or a new SDK API boundary.

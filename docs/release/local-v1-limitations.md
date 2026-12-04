@@ -6,6 +6,8 @@ This is the historical **Local V1 source** boundary. Sprint 31 separately stages
 
 For the Sprint 32 candidate, see the [project-host ADR](../decisions/ADR-038-project-host-and-execution-cli.md) and [dependency security review](sprint-32-security.md). The CLI's trusted host is not sandboxed; Approval waits cannot continue across processes; the generated identity and provider are demonstrations; external side effects remain unsupported; installed-closure advisories block publication pending remediation or a supported risk decision.
 
+Sprint 32B adds deterministic collection and source-size bounds plus a shared `isJsonSafe` walk before several untrusted schema parses (workflow source, eval datasets, company manifests, MCP wire JSON, inspection evidence, project manifests, execution history). Those bounds do not close the Zod advisory: they do not cover every Zod entry point, and they do not protect a compromised trusted host. Canonical schemas remain on Zod 3.25.76. A narrow Zod 4 `globalThis` exception is proposed, not accepted ([ADR-040](../decisions/ADR-040-proposed-zod-isolation-exception.md)).
+
 ## Distribution
 
 - The repository is the supported distribution. Packages remain `private: true` at version `0.0.0` with `workspace:*` internal dependencies.

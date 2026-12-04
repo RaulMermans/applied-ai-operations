@@ -135,6 +135,7 @@ Local V1 is complete at its qualified source-distribution boundary. The followin
 | 31 | SDK Distribution & Developer Adoption |
 | 32 | Project Scaffolding, Configuration & Execution CLI — technically qualified; dependency security blocked |
 | 32A | Dependency Security Closure & Schema Integrity — partial AI SDK and validation bounds; Zod closure blocked |
+| 32B | Zod isolation resolution — corpus, resource bounds, and proposed ADR-040; Zod 4 not adopted; security still blocked |
 | 33 | Durable Framework API & Persistent Approvals |
 | 34 | Governed External Side-Effect Execution |
 | 35 | Live Integration & Business Workflow Proof |
