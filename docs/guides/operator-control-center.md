@@ -53,7 +53,9 @@ GET /api/v1/inspection/runs/:runId/analysis                              # Advan
 
 ```bash
 pnpm dev:control-plane   # loopback host (default 127.0.0.1:4000)
-# open http://127.0.0.1:4000/
+# open http://127.0.0.1:4000/ for the HTML Control Center
+# AAO Studio (optional): pnpm --filter @aao/studio build && node apps/control-plane/dist/server.js --demo
+# open http://127.0.0.1:4000/studio and paste AAO_STUDIO_OPERATOR_TOKEN
 ```
 
 Views:

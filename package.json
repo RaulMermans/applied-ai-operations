@@ -9,6 +9,8 @@
   },
   "scripts": {
     "dev:control-plane": "tsx watch apps/control-plane/src/server.ts",
+    "studio": "pnpm --filter @aao/studio build && node apps/control-plane/dist/server.js --demo",
+    "studio:project": "pnpm --filter @aao/studio build && node apps/control-plane/dist/server.js --project",
     "dev:worker": "tsx watch apps/worker/src/main.ts",
     "typecheck": "pnpm build && pnpm -r --if-present run typecheck",
     "lint": "eslint . --max-warnings=0",

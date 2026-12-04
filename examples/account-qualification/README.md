@@ -2,7 +2,7 @@
 
 Governed EspoCRM Account qualification: retrieve evidence, bound model assessment, human Approval, exact mutation, read-back.
 
-Default execution uses a **synthetic fixture CRM** and a **scripted model**. That is not live EspoCRM. The project manifest does not require live environment keys, so `aao doctor` can pass the fixture path. Configure `AAO_ESPOCRM_*` and `AAO_MODEL_PROVIDER=ollama` in the host environment only against an authorized disposable instance (names in `.env.example`).
+Default execution uses a **synthetic fixture CRM** and a **scripted model** (`AAO_EXECUTION_MODE=fixture`). That is not live EspoCRM. Setting any live provider variable without `AAO_EXECUTION_MODE=live` (complete CRM URL, API key, explicit allowlist of real record ids, Ollama base URL and model) fails closed — it does not fall back to fixtures. Provider identity is recorded under the durability root so a later target change cannot silently retarget an approved operation.
 
 ```sh
 npm run build

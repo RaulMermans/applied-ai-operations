@@ -19,6 +19,7 @@ Status: Sprint 29 (ADR-034). Scope: AAO running locally inside one trusted host 
 | Continuation state | Untrusted unless it is exactly what the host recorded | Run binding + waitpoint digest + Runtime continuation checks |
 | Durable checkpoint / binding record | Integrity-checked recovery evidence, not authority | Schema validation on read; corrupt records fail closed |
 | Local inspection API | Local-only, **not authenticated** | Loopback Host/Origin/Sec-Fetch-Site guard, GET-only, demo data by default |
+| AAO Studio API | Local-only, **process-issued operator session** | Loopback binding, HttpOnly SameSite cookie, no URL tokens, read-only inspection; not SSO or multi-user OS isolation |
 | Capability Pack metadata | Requirements, not authority | Pack compatibility is evidence-backed (ADR-031/033) |
 
 ## Attacker capabilities tested

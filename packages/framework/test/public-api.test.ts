@@ -118,7 +118,11 @@ describe("dependency boundaries", () => {
       expect({ ...manifest.dependencies, ...manifest.devDependencies, ...manifest.peerDependencies }, name).not.toHaveProperty("@aao/framework");
       for (const dir of ["src", "conformance"]) for (const file of sourceFiles(join(repositoryRoot, "packages", name, dir))) expect(code(file), relative(repositoryRoot, file)).not.toMatch(/@aao\/framework|packages\/framework|\.\.\/framework\//);
     }
-    for (const app of readdirSync(join(repositoryRoot, "apps"))) for (const file of sourceFiles(join(repositoryRoot, "apps", app, "src"))) expect(code(file), relative(repositoryRoot, file)).not.toMatch(/@aao\/framework/);
+    const frameworkApps = new Set(["control-plane", "studio"]);
+    for (const app of readdirSync(join(repositoryRoot, "apps"))) {
+      if (frameworkApps.has(app)) continue;
+      for (const file of sourceFiles(join(repositoryRoot, "apps", app, "src"))) expect(code(file), relative(repositoryRoot, file)).not.toMatch(/@aao\/framework/);
+    }
   });
 
   it("the framework imports no provider or framework SDK, and declares none as a dependency", () => {

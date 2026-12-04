@@ -2,7 +2,7 @@
 
 # Applied AI Operations
 
-**SDK release candidate:** `0.1.0-alpha.8`. Sprint 35 adds optional EspoCRM qualification Tools and a governed account-qualification Workflow. Live CRM/model remain host-supplied and were not verified in the default environment. The [installation guide](docs/release/sdk-installation.md), [distribution contract](docs/release/sdk-distribution.md), and [independent examples](examples/sdk-consumer/) describe the verified path. Public npm publication has not occurred.
+**SDK release candidate:** `0.1.0-alpha.8`. Sprint 36 adds optional [AAO Studio](docs/architecture/studio.md) for inspecting persisted Runs. Live CRM/model remain host-supplied and were not verified in the default environment. The [installation guide](docs/release/sdk-installation.md), [distribution contract](docs/release/sdk-distribution.md), and [independent examples](examples/sdk-consumer/) describe the verified path. Public npm publication has not occurred.
 
 **Governed AI workflows that a model can't talk its way out of.**
 
