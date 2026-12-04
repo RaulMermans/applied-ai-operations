@@ -1,6 +1,7 @@
 /** Versioned, inert AAO project metadata. Reading this module never imports host code. */
 import { lstatSync, readFileSync, realpathSync } from "node:fs";
 import { extname, isAbsolute, relative, resolve, sep } from "node:path";
+import { isJsonSafe } from "@aao/contracts";
 import { compileWorkflowSource, type WorkflowDiagnostic } from "@aao/workflow-dsl";
 import { z } from "zod";
 import { fingerprintCompiledPlan } from "../plan-fingerprint.js";
@@ -57,6 +58,7 @@ export function inspectProject(root: string, installedFrameworkVersion: string):
     const stat = lstatSync(file);
     if (!stat.isFile() || stat.size > 256 * 1024) throw new Error("manifest unavailable or too large");
     const parsed: unknown = JSON.parse(readFileSync(file, "utf8"));
+    if (!isJsonSafe(parsed)) throw new Error("manifest is not bounded JSON-safe data");
     if (parsed && typeof parsed === "object" && "schemaVersion" in parsed && (parsed as { schemaVersion: unknown }).schemaVersion !== 1) {
       diagnostics.push(failure("PROJECT_SCHEMA_UNSUPPORTED", "aao.project.json", "Project manifest schema version is unsupported.", "Use schemaVersion 1 or a compatible AAO CLI."));
       return { status: "BLOCKED", diagnostics, workflows: [] };

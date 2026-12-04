@@ -1,7 +1,8 @@
-import type { JsonValue } from "@aao/contracts";
+import { isJsonSafe, type JsonValue } from "@aao/contracts";
 
-/** Wire boundary guard: reject prototypes, cycles, accessors and lossy JSON before cloning. */
+/** Wire boundary guard: reject prototypes, cycles, accessors, sparse arrays, and oversized JSON before cloning. */
 export function isWireJson(value: unknown, ancestors = new Set<object>(), depth = 0): value is JsonValue {
+  if (depth === 0 && !isJsonSafe(value)) return false;
   if (depth > 64) return false;
   if (value === null || typeof value === "string" || typeof value === "boolean") return true;
   if (typeof value === "number") return Number.isFinite(value);

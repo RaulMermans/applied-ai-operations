@@ -28,7 +28,7 @@ export const NodeExecutionRecordSchema = z
     stateRevisionBefore: z.number().int().nonnegative(),
     stateRevisionAfter: z.number().int().nonnegative(),
     attemptCount: z.number().int().min(1),
-    attemptFailures: z.array(NodeAttemptFailureSchema).optional(),
+    attemptFailures: z.array(NodeAttemptFailureSchema).max(64).optional(),
   })
   .strict();
 
@@ -64,7 +64,7 @@ export function parseNodeAttemptOutcome(raw: unknown): NodeAttemptOutcome | unde
 
 export function parseExecutionHistory(raw: unknown): NodeExecutionRecord[] | undefined {
   if (!isJsonSafe(raw)) return undefined;
-  const parsed = z.array(NodeExecutionRecordSchema).safeParse(raw);
+  const parsed = z.array(NodeExecutionRecordSchema).max(10_000).safeParse(raw);
   return parsed.success ? (parsed.data as NodeExecutionRecord[]) : undefined;
 }
 

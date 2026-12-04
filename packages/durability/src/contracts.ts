@@ -45,7 +45,7 @@ export const DurableCheckpointSchema = z
     planFingerprint: sha256Hex,
     createdAt: isoTimestampSchema,
     executionSnapshot: RuntimeExecutionSnapshotSchema,
-    executionHistory: z.array(NodeExecutionRecordSchema),
+    executionHistory: z.array(NodeExecutionRecordSchema).max(10_000),
     /** Bounded terminal-failure evidence on a FAILED/CANCELLED boundary. */
     failure: RuntimeFailureSchema.optional(),
     /** Evidence of the Governance configuration in force at an approval wait. Never authority. */

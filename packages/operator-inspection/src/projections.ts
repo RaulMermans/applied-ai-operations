@@ -5,6 +5,7 @@ import {
   TRACE_TERMINAL_EVENT_TYPES,
   WorkflowSchema,
   canonicalJsonStringify,
+  isJsonSafe,
   type ApprovalRecord,
   type JsonValue,
   type PermissionClass,
@@ -461,6 +462,9 @@ export function projectWorkflowSummary(
   rawWorkflow: Workflow | unknown,
   options?: { expectedPlanFingerprint?: string }
 ): WorkflowSummary {
+  if (!isJsonSafe(rawWorkflow)) {
+    throw new OperatorInspectionError("INSPECTION_EVIDENCE_INVALID", "Invalid Workflow definition: value is not bounded JSON-safe data");
+  }
   const parsed = WorkflowSchema.safeParse(rawWorkflow);
   if (!parsed.success) {
     throw new OperatorInspectionError(
@@ -583,6 +587,9 @@ export function projectWorkflowSummary(
 // --- 5. Approval Summary Projection ---
 
 export function projectApprovalSummary(rawRecord: ApprovalRecord | unknown): ApprovalSummary {
+  if (!isJsonSafe(rawRecord)) {
+    throw new OperatorInspectionError("INSPECTION_EVIDENCE_INVALID", "Invalid ApprovalRecord: value is not bounded JSON-safe data");
+  }
   const parsed = ApprovalRecordSchema.safeParse(rawRecord);
   if (!parsed.success) {
     throw new OperatorInspectionError(
@@ -917,6 +924,9 @@ export interface KnownRunEvidence {
 export function projectRunSummary(evidence: KnownRunEvidence): RunSummary {
   let validatedRun: RunRecord | undefined;
   if (evidence.authoritativeRun !== undefined) {
+    if (!isJsonSafe(evidence.authoritativeRun)) {
+      throw new OperatorInspectionError("INSPECTION_EVIDENCE_INVALID", `Invalid authoritative RunRecord for '${evidence.runId}': value is not bounded JSON-safe data`);
+    }
     const parsed = RunRecordSchema.safeParse(evidence.authoritativeRun);
     if (!parsed.success) {
       throw new OperatorInspectionError(
