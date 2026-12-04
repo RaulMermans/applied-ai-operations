@@ -20,7 +20,7 @@ Gate Decision (EvalGateDecision v1)
 PASS / WARN / FAIL  →  exit code of `pnpm eval:ci`
 ```
 
-The only effect of a gate is the exit code of a developer or CI command. A decision is not a Run status, and no execution package reads one.
+The only effect of a gate is the exit code of a developer or CI command. A decision is not a Run status, and no execution package reads one. AAO Studio Evaluation Lab inspects the same reports and may run the registered `runtime-foundation` offline suite; it cannot promote baselines or grant Tool authority.
 
 ## Identity layers
 

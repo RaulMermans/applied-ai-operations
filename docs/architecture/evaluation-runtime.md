@@ -210,3 +210,7 @@ These are still not built:
 - Automatic regression creation, Reflexion or evaluator-optimizer loops, memory promotion, or Skill Runtime.
 - A model/provider benchmark runner, or a model-judge merge gate.
 - Side-effect enablement.
+
+## Studio Evaluation Lab
+
+AAO Studio reuses this runtime. It inspects the version-controlled foundation dataset and approved baseline, and a requester session may run that **registered** offline suite. Evaluation remains non-authoritative: a passing suite cannot approve a Tool or start a business mutation. Expectation `MATCHED` on a `failed` case is an expected safety denial, not a product failure. Studio cannot promote baselines or edit gate thresholds.

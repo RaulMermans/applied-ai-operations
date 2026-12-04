@@ -127,6 +127,18 @@ pnpm proof:operator-inspection
 pnpm aao inspect overview
 ```
 
+### AAO Studio (optional)
+
+Studio is not part of the Framework SDK. From this repository:
+
+```sh
+pnpm --filter @aao/studio build
+pnpm --filter @aao/control-plane build
+AAO_EXECUTION_MODE=fixture pnpm aao studio --project examples/account-qualification
+```
+
+Paste a process-issued token. An installed SDK-only tree returns `AAO_STUDIO_UNAVAILABLE`.
+
 The local Control Center is GET-only and loopback-restricted. Default data is demo data (`NOT_VERIFIED` pack bindings are expected until the host supplies trusted registration evidence).
 
 ## Capability Packs
