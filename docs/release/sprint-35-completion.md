@@ -56,4 +56,4 @@ Identity `0.1.0-alpha.8`. Optional CRM package independently packable. Public np
 
 ## 14. Git
 
-Branch `sprint-35-live-business-integration`. Not pushed (assignment).
+Branch `sprint-35-live-business-integration`. Qualification HEAD `378f0ca470d5adcfd639182907787517bdd7c40e` (`pnpm check` + `pnpm sdk:pack` + `pnpm proof:account-qualification`). Not pushed (assignment).
