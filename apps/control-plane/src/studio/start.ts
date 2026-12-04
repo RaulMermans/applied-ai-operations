@@ -9,6 +9,7 @@ import { createProjectInspectionSource, createStudioHost } from "./project-sourc
 import { createStudioSessionStore } from "./session.js";
 import { studioOrigin } from "./origin.js";
 import { createStudioOperationRuntime, demoOperationRuntime } from "./operations.js";
+import { resolveEvalRoot } from "./evaluations.js";
 
 export interface StartStudioOptions {
   readonly cwd: string;
@@ -49,6 +50,7 @@ export async function startStudio(options: StartStudioOptions): Promise<{
   const studio = createStudioHost({
     mode: demo ? "demo" : "project",
     ...(projectRoot ? { projectRoot } : {}),
+    evalRoot: resolveEvalRoot(options.cwd),
     inspectionSource,
     operations,
     allowedOrigin,

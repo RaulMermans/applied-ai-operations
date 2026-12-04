@@ -4,6 +4,10 @@ import { StudioOverviewSchema, StudioProjectSchema, StudioSessionSchema } from "
 import { parseCookie, type StudioSessionRecord, type StudioSessionStore } from "./session.js";
 import type { StudioHostContext } from "./project-source.js";
 import { isExactStudioOrigin } from "./origin.js";
+import { projectIntegrations, summarizeIntegrations } from "./hub.js";
+import { describeStudioPack, studioPackRows } from "./packs.js";
+import { inspectFoundationSuite, listRegisteredSuites, runRegisteredOfflineSuite } from "./evaluations.js";
+import { publicOperationError } from "./operations.js";
 
 const MUTATION_LIMIT = 64 * 1024;
 
@@ -148,10 +152,9 @@ export function registerStudioRoutes(
       try {
         return reply.header("cache-control", "no-store").send(await handler(request, session));
       } catch (err) {
-        const code = err && typeof err === "object" && "code" in err ? String((err as { code: string }).code) : "STUDIO_OPERATION_FAILED";
-        const message = err instanceof Error ? err.message : "Operation failed.";
-        const status = code === "STUDIO_NOT_FOUND" ? 404 : code === "STUDIO_FORBIDDEN" || code.startsWith("APPROVAL_") ? 403 : code === "STUDIO_INVALID_REQUEST" || code === "STUDIO_STALE_PROPOSAL" || code === "STUDIO_SUBJECT_UNAVAILABLE" ? 409 : 400;
-        return studioError(reply, status, code, message);
+        const exposed = publicOperationError(err);
+        const status = exposed.code === "STUDIO_NOT_FOUND" ? 404 : exposed.code === "STUDIO_FORBIDDEN" || exposed.code.startsWith("APPROVAL_") ? 403 : exposed.code === "STUDIO_INVALID_REQUEST" || exposed.code === "STUDIO_STALE_PROPOSAL" || exposed.code === "STUDIO_SUBJECT_UNAVAILABLE" ? 409 : 400;
+        return studioError(reply, status, exposed.code, exposed.message);
       }
     };
 
@@ -195,10 +198,107 @@ export function registerStudioRoutes(
     if (!detail) throw new OperatorInspectionError("INSPECTION_NOT_FOUND", "Unknown approval.");
     return { approval: detail };
   }));
-  app.get("/api/v1/studio/integrations", read(async () => ({
-    liveProviderVerification: "NOT_VERIFIED",
-    integrations: await host.studio.integrations(),
-  })));
+  app.get("/api/v1/studio/integrations", read(async () => {
+    const details = projectIntegrations(host.projectRoot, host.operations?.capability.enabled === true);
+    return { ...summarizeIntegrations(details), details };
+  }));
+  app.get("/api/v1/studio/integrations/:id", read(async (request) => {
+    const id = (request.params as { id: string }).id;
+    const details = projectIntegrations(host.projectRoot, host.operations?.capability.enabled === true);
+    const integration = details.find((item) => item.id === id);
+    if (!integration) throw new OperatorInspectionError("INSPECTION_NOT_FOUND", `Unknown integration '${id}'.`);
+    return { integration };
+  }));
+  app.get("/api/v1/studio/packs", read(async (request) => {
+    const query = queryString(request, "q");
+    if (host.mode === "demo") {
+      const listed = await host.inspection.listCapabilityPacks().catch(() => undefined);
+      if (listed) {
+        const packs = listed.packs.filter((pack) => {
+          if (!query) return true;
+          const hay = `${pack.id} ${pack.name} ${pack.description} ${pack.category}`.toLowerCase();
+          return hay.includes(query.toLowerCase());
+        });
+        return {
+          packs: packs.map((pack) => ({
+            id: pack.id,
+            identity: pack.identity,
+            name: pack.name,
+            version: pack.version,
+            category: pack.category,
+            description: pack.description,
+            outcomeClass: pack.outcomeClass,
+            compatibility: listed.compatibility.find((row) => row.packIdentity === pack.identity)?.verified ? "READY" : listed.compatibility.find((row) => row.packIdentity === pack.identity)?.status === "INCOMPATIBLE" ? "BLOCKED" : "NOT_VERIFIED",
+            verified: listed.compatibility.find((row) => row.packIdentity === pack.identity)?.verified === true,
+          })),
+        };
+      }
+    }
+    return { packs: studioPackRows(query) };
+  }));
+  app.get("/api/v1/studio/packs/:id", read(async (request) => {
+    const id = decodeURIComponent((request.params as { id: string }).id);
+    if (host.mode === "demo") {
+      const listed = await host.inspection.listCapabilityPacks().catch(() => undefined);
+      const pack = listed?.packs.find((item) => item.id === id || item.identity === id);
+      const compat = listed?.compatibility.find((row) => row.packId === id || row.packIdentity === id || row.packIdentity.startsWith(id));
+      if (pack) {
+        const detail = describeStudioPack(pack.identity);
+        if (detail) {
+          return {
+            pack: {
+              ...detail,
+              compatibility: {
+                ...detail.compatibility,
+                status: compat?.verified ? "READY" : compat?.status === "INCOMPATIBLE" ? "BLOCKED" : detail.compatibility.status,
+                verified: compat?.verified === true,
+                diagnostic: compat?.diagnostic ?? detail.compatibility.diagnostic,
+              },
+            },
+          };
+        }
+      }
+    }
+    const pack = describeStudioPack(id);
+    if (!pack) throw new OperatorInspectionError("INSPECTION_NOT_FOUND", `Unknown capability pack '${id}'.`);
+    return { pack };
+  }));
+  app.get("/api/v1/studio/evaluations", read(async () => listRegisteredSuites(host.evalRoot)));
+  app.get("/api/v1/studio/evaluations/:id", read(async (request) => {
+    const id = (request.params as { id: string }).id;
+    if (id !== "runtime-foundation") throw new OperatorInspectionError("INSPECTION_NOT_FOUND", "Unknown evaluation suite.");
+    const body = inspectFoundationSuite(host.evalRoot);
+    if ("error" in body) throw new OperatorInspectionError("INSPECTION_SOURCE_UNAVAILABLE", body.error);
+    return { suite: body };
+  }));
+  app.get("/api/v1/studio/settings", read(async () => {
+    const project = withOperations(host, await host.studio.project());
+    return {
+      project: {
+        id: project.projectId,
+        name: project.name,
+        frameworkVersion: project.frameworkVersion,
+        readiness: project.readiness,
+        executionMode: process.env.AAO_EXECUTION_MODE === "live" ? "live" : host.mode === "demo" ? "demonstration" : "fixture",
+        durabilityBackend: project.durabilityRoot ? "file" : "none",
+        durabilityRoot: project.durabilityRoot,
+      },
+      operations: project.operations,
+      liveProviderVerification: project.liveProviderVerification,
+      evidenceSources: project.inspectionSources,
+      permissionClasses: ["read_only", "write_draft", "external_side_effect"],
+      governance: {
+        selfApproval: "forbidden for the qualification reviewer path",
+        studioAuthority: "Host-attested viewer, requester, and reviewer sessions. Login does not grant mutation authority.",
+      },
+      limitations: [
+        "Studio is optional and is not in the Framework SDK package.",
+        "A local bootstrap token is not enterprise authentication.",
+        "Live EspoCRM and Ollama remain unverified unless the host recorded live provider identity.",
+        "Hash-chained Audit is not independently tamper-proof on a compromised host.",
+      ],
+    };
+  }));
   app.get("/api/v1/studio/audit", read(async (request) => ({
     events: await host.studio.audit({
       runId: queryString(request, "runId"),
@@ -223,6 +323,22 @@ export function registerStudioRoutes(
     host.operations!.resumeRun(session.identity, (request.params as { id: string }).id)));
   app.post("/api/v1/studio/runs/:id/cancel", mutate("execute", async (request, session) =>
     host.operations!.cancelRun(session.identity, (request.params as { id: string }).id)));
+  app.post("/api/v1/studio/evaluations/:id/run", async (request, reply) => {
+    const session = await requireSession(request, reply);
+    if (!session) return;
+    if (!requireJson(request, reply)) return;
+    if (!requireCsrf(request, reply, session)) return;
+    if (session.identity.authority !== "execute") {
+      return studioError(reply, 403, "STUDIO_FORBIDDEN", "Running an evaluation requires the requester session. Evaluation still grants no execution authority.");
+    }
+    const id = (request.params as { id: string }).id;
+    const result = await runRegisteredOfflineSuite(id, host.evalRoot);
+    if ("error" in result) {
+      const status = result.code === "STUDIO_INVALID_REQUEST" ? 409 : 400;
+      return studioError(reply, status, result.code, result.error);
+    }
+    return reply.header("cache-control", "no-store").send({ suite: result });
+  });
   app.post("/api/v1/studio/approvals/:id/resolve", mutate("review", async (request, session) => {
     const body = request.body as { decision?: unknown; expectedFingerprint?: unknown };
     if (body.decision !== "approved" && body.decision !== "rejected") {

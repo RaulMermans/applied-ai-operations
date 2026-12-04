@@ -35,6 +35,9 @@ importers:
       '@aao/approval':
         specifier: workspace:*
         version: link:../../packages/approval
+      '@aao/capability-packs':
+        specifier: workspace:*
+        version: link:../../packages/capability-packs
       '@aao/config':
         specifier: workspace:*
         version: link:../../packages/config
@@ -44,6 +47,9 @@ importers:
       '@aao/durability':
         specifier: workspace:*
         version: link:../../packages/durability
+      '@aao/evaluation':
+        specifier: workspace:*
+        version: link:../../packages/evaluation
       '@aao/framework':
         specifier: workspace:*
         version: link:../../packages/framework
