@@ -1,6 +1,6 @@
 # Sprint 32B — Zod isolation resolution record
 
-Status: **blocked**. Independent compatibility and resource-boundary work is complete. Canonical Zod remains 3.25.76. Publication is unauthorized.
+Status: **historical blocked record** for the Zod-3 `0.1.0-alpha.4` candidate. Option B follow-up after ADR-040 acceptance is recorded in [sprint-32b-option-b.md](sprint-32b-option-b.md).
 
 Markers that may be emitted: `SDK_SECURITY_BLOCKED`, `SPRINT_32B_BLOCKED`, `AAO_SCHEMA_COMPATIBILITY_VERIFIED` (Zod 3 baseline corpus only). Do **not** emit `SPRINT_32B_ZOD_MIGRATION_COMPLETE`, `AAO_ISOLATION_CONTRACT_VERIFIED` as a Zod-4 contract, `SDK_SECURITY_PASS`, or `SPRINT_32_CLOSURE_COMPLETE`.
 
@@ -147,7 +147,7 @@ Moved `isJsonSafe` into `@aao/contracts` so workflow-dsl can reuse it without de
 
 ## 24. Remaining publication prerequisites
 
-Maintainer approval of ADR-040 (or another accepted architecture); migrate to patched Zod; both installed closures audit-clean; `@aao` npm scope control; separate human publication authorization.
+ADR-040 was later accepted and the patched closure is recorded in [sprint-32b-option-b.md](sprint-32b-option-b.md). Remaining publication prerequisites: `@aao` npm scope control and separate human publication authorization.
 
 ## 25. Branch, SHA, worktree, local commits
 
