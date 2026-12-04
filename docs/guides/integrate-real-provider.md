@@ -13,6 +13,8 @@ Golden path for an external developer. No provider-specific CLI.
 9. Resolve Approval as a **different** labelled reviewer: `aao approvals approve <id> --host dist/reviewer-host.js --trust-host`.
 10. `aao resume run-001 --host dist/requester-host.js --trust-host` and verify the CRM record.
 
+Authorized workstation procedure (EVO X3): [evo-x3-live-provider.md](evo-x3-live-provider.md).
+
 ## Friction observed
 
 The largest adoption cost is **host composition**: Governance, durability, external-execution admission, model adapter, and provider credentials are all trusted TypeScript. The Workflow YAML stays small. That is intentional (authority cannot live in source) and is the main setup complexity.

@@ -1,25 +1,15 @@
-# Sprint 39 — Independent adoption, release qualification, and product completion
+# Sprint 39 closure — remaining gates
 
-Sprint 39 implemented native visualization and optional Studio packing. Record: [sprint-39-completion.md](sprint-39-completion.md).
+Record: [sprint-39-completion.md](sprint-39-completion.md).
 
 ## Remaining (do not waive)
 
-- Live EspoCRM / Ollama: `SPRINT_35_LIVE_INTEGRATION_NOT_VERIFIED`
-- Independent human onboarding: not verified
-- Public npm and `@aao` namespace rights: unpublished (`@aao/framework` 404); ownership not claimed
-- Remote push, tag, and merge: not authorized in this sprint
+- Live EspoCRM / Ollama: `SPRINT_35_LIVE_INTEGRATION_NOT_VERIFIED`. Executable path: [evo-x3-live-provider.md](../guides/evo-x3-live-provider.md).
+- Independent human onboarding: not verified. `AAO_STUDIO_AUTOMATED_CONSUMER_JOURNEY_VERIFIED` is not this gate.
+- Packed SDK/Studio security on a **clean committed SHA** after this branch: `pnpm sdk:pack`, `pnpm studio:pack`, `pnpm proof:studio-install`, `pnpm release:verify:sdk`, `pnpm release:verify:security`, `pnpm release:verify:studio-security`.
+- Public npm and `@aao` namespace rights: unpublished; ownership not claimed.
+- Remote push, tag, and merge: not authorized in this assignment.
 
 ## Do not reopen
 
 No-code editors, marketplaces, SaaS, SSO, a second evaluation engine, automatic baseline promotion, public npm without explicit authorization.
-
-## Studio install as it stands
-
-```bash
-pnpm sdk:pack
-pnpm studio:pack
-# or from source:
-pnpm --filter @aao/studio build
-pnpm --filter @aao/control-plane build
-AAO_EXECUTION_MODE=fixture pnpm aao studio --project examples/account-qualification
-```

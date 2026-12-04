@@ -349,14 +349,25 @@ table.data tr.clickable { cursor: pointer; }
 .canvas-toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 8px 12px; border-bottom: 1px solid var(--border); }
 .mode-switch { display: inline-flex; gap: 4px; }
 .canvas-search { min-width: 160px; flex: 1; }
-.canvas { flex: 1; overflow: auto; background: #101217; cursor: grab; }
+.canvas { flex: 1; overflow: hidden; background: #101217; cursor: grab; }
 .edge { fill: none; stroke: #4a5260; stroke-width: 1.6; }
 .edge.conditional { stroke-dasharray: 5 4; stroke: #8a7a4e; }
 .edge.observed { stroke: #8fba98; stroke-width: 2; }
 .edge.related { stroke: #8fb0c9; }
 .node rect { fill: #171a20; stroke: #2c313a; }
-.node text { fill: var(--text); font-size: 12px; }
-.node .node-kind { fill: var(--text-muted); font-size: 10px; letter-spacing: 0.04em; }
+.node text { fill: var(--text); font-size: 13px; font-weight: 600; }
+.node .node-kind { fill: var(--text-muted); font-size: 10px; font-weight: 500; letter-spacing: 0.03em; }
+.node .kind-bar { stroke: none; }
+.node .kind-mark { fill: var(--text-faint); stroke: none; }
+.node.kind-deterministic .kind-bar { fill: #5c6570; }
+.node.kind-model .kind-bar { fill: #6e86a3; }
+.node.kind-model .kind-mark { fill: #8aa0b8; }
+.node.kind-tool .kind-bar { fill: #6f8f7a; }
+.node.kind-tool .kind-mark { fill: #8fba98; }
+.node.kind-approval .kind-bar { fill: #b39a5e; }
+.node.kind-approval .kind-mark { fill: #c6b07a; }
+.node.kind-final .kind-bar { fill: #8fba98; }
+.node.kind-final .kind-mark { fill: #8fba98; }
 .node.kind-model rect { stroke: #6e86a3; }
 .node.kind-tool rect { stroke: #6f8f7a; }
 .node.kind-approval rect { stroke: #b39a5e; }

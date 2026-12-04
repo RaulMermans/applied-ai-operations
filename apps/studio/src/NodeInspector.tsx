@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { StudioWorkflow, StudioWorkflowNode } from "./api";
 import { CopyId } from "./copy";
+import { humanNodeLabel } from "./graph-layout";
 import { nodePurpose, type GraphMode, type NodeOverlay } from "./graph-semantics";
 
 export function NodeInspector({
@@ -25,7 +26,7 @@ export function NodeInspector({
     <>
       <table className="kv">
         <tbody>
-          <tr><th>Name</th><td>{node.name ?? node.id}</td></tr>
+          <tr><th>Name</th><td>{humanNodeLabel(node)}</td></tr>
           <tr><th>Kind</th><td>{node.kind.replaceAll("_", " ")}</td></tr>
           <tr><th>Purpose</th><td>{nodePurpose(node)}</td></tr>
           {mode !== "architecture" ? (

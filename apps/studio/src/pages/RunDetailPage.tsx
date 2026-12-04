@@ -142,6 +142,7 @@ export function RunDetailPage({
               mode={mode}
               onModeChange={setMode}
               currentNodeId={run.currentNodeId}
+              initialFocus="waitpoint"
             />
           ) : <div className="empty">Compiled workflow is unavailable for overlay.</div>}
           <h2>Attempt timeline</h2>
