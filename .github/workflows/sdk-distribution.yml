@@ -2,14 +2,14 @@ name: SDK distribution qualification
 
 on:
   push:
-    branches: [sprint-31-sdk-distribution]
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
 jobs:
   qualify:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     permissions:
       contents: read
     steps:
@@ -19,7 +19,7 @@ jobs:
           version: 10.26.0
       - uses: actions/setup-node@v4
         with:
-          node-version: 20.20.2
+          node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm release:verify:sdk
