@@ -23,6 +23,6 @@ Sprint 32 changes the distributable project and CLI contents, so its local candi
 
 Sprint 32A assigns the dependency and bounded-validation candidate `0.1.0-alpha.3`. Its security status is blocked pending Zod remediation and current installed-runtime audits. The `alpha.2` record above remains historical.
 
-Sprint 32B assigns `0.1.0-alpha.4` because distributed schema bounds, JSON-safety exports, and CLI starter pins changed. Canonical Zod remains 3.25.76. Security status stays blocked pending maintainer approval of [ADR-040](../decisions/ADR-040-proposed-zod-isolation-exception.md) and a patched installed closure. The `alpha.3` record remains historical.
+Sprint 32B assigned `0.1.0-alpha.4` for schema bounds and JSON-safety exports while remaining on Zod 3. After ADR-040 acceptance, the patched Zod 4.6.7 closure is `0.1.0-alpha.5`. The `alpha.4` and `alpha.3` records remain historical.
 
 Distributable packages use a synchronized staged prerelease version, `0.1.0-alpha.1`. Source `package.json` versions stay at `0.0.0` and private. The SDK pack builder writes exact `0.1.0-alpha.1` dependencies for every internal edge in the 17-package Framework closure. It does not change Tool refs, Capability Pack pins, adapter contract versions, or workflow fingerprints. Future prereleases increment the alpha number as one release set; a breaking façade change still needs an ADR or migration note. See [distribution contract](sdk-distribution.md).

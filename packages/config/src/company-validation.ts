@@ -112,7 +112,7 @@ export function validateCompanyManifest(raw: unknown): ValidatedCompanyManifestR
   const parseResult = CompanyManifestV1Schema.safeParse(candidate);
   if (!parseResult.success) {
     const formatted = parseResult.error.issues
-      .map((issue) => `${issue.path.join(".") || "root"}: ${issue.message}`)
+      .map((issue) => `${issue.path.map(String).join(".") || "root"}: ${issue.message}`)
       .join("; ");
     throw new CompanyConfigError(
       "CONFIG_INVALID_SCHEMA",

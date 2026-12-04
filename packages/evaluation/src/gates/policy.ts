@@ -24,7 +24,7 @@ function parseInert(source: string, format: EvalSourceFormat): { ok: true; value
   return { ok: true, value };
 }
 
-const issuesOf = (error: z.ZodError): EvalSourceIssue[] => error.issues.slice(0, 32).map((issue) => ({ path: ["$", ...issue.path].join("."), message: issue.message }));
+const issuesOf = (error: z.ZodError): EvalSourceIssue[] => error.issues.slice(0, 32).map((issue) => ({ path: ["$", ...issue.path.map(String)].join("."), message: issue.message }));
 
 /** Parse a versioned `EvalGatePolicy` (schema version 1). Strict: unknown keys, code, oversize, or a weakened critical category set are rejected. */
 export function parseEvalGatePolicy(source: string, format: EvalSourceFormat): GateSourceResult<EvalGatePolicy, "EVAL_GATE_POLICY_INVALID"> {

@@ -117,7 +117,7 @@ export function createToolNodeExecutor(dependencies: ToolNodeDependencies): Node
   function validate(config: JsonObject): { ok: true; config: ToolNodeConfig } | { ok: false; issues: string[] } {
     const parsed = ToolNodeConfigSchema.safeParse(config);
     if (!parsed.success) {
-      return { ok: false, issues: parsed.error.issues.map((issue) => `${issue.path.join(".") || "(config)"}: ${issue.message}`) };
+      return { ok: false, issues: parsed.error.issues.map((issue) => `${issue.path.map(String).join(".") || "(config)"}: ${issue.message}`) };
     }
     const { toolRef } = parsed.data;
     const spec = tools.getSpec(toolRef);

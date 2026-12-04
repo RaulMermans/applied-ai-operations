@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, renameSync, rmdirSync, rmSync, writeFileSync, l
 import { basename, dirname, join, resolve } from "node:path";
 import { CliError, type CliResult } from "./output.js";
 
-const SDK_VERSION = "0.1.0-alpha.4";
+const SDK_VERSION = "0.1.0-alpha.5";
 const starter = (id: string): Record<string, string> => ({
   "aao.project.json": JSON.stringify({ schemaVersion: 1, id, displayName: id, framework: { package: "@aao/framework", version: SDK_VERSION }, host: { entry: "dist/host.js" }, workflows: [{ id: "account-lookup", version: "1.0.0", source: "workflows/account-lookup.yaml" }], requirements: { environment: [], integrations: [], models: [] } }, null, 2) + "\n",
   "package.json": JSON.stringify({ name: id, private: true, version: "0.0.0", type: "module", engines: { node: ">=22.23.4 <23.0.0" }, scripts: { build: "tsc -p tsconfig.json" }, dependencies: { "@aao/framework": SDK_VERSION }, devDependencies: { "@types/node": "^22.15.3", typescript: "^5.8.3" } }, null, 2) + "\n",

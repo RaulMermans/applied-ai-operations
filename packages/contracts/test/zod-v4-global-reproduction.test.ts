@@ -5,10 +5,9 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "../../..");
-const zod4 = join(repoRoot, "node_modules/.pnpm/zod@4.6.6/node_modules/zod/index.js");
-const zod4Mini = join(repoRoot, "node_modules/.pnpm/zod@4.6.6/node_modules/zod/mini/index.js");
-const zod4Core = join(repoRoot, "node_modules/.pnpm/zod@4.6.6/node_modules/zod/v4/core/index.js");
-const zod3 = join(repoRoot, "node_modules/.pnpm/zod@3.25.76/node_modules/zod/index.js");
+const zod4 = join(repoRoot, "node_modules/.pnpm/zod@4.6.7/node_modules/zod/index.js");
+const zod4Mini = join(repoRoot, "node_modules/.pnpm/zod@4.6.7/node_modules/zod/mini/index.js");
+const zod4Core = join(repoRoot, "node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/core/index.js");
 
 function probe(specifier: string): { added: string[]; descriptors: Record<string, { enumerable: boolean; writable: boolean; configurable: boolean; valueType: string; ctor: string | null }> } {
   const script = `
@@ -34,22 +33,16 @@ console.log(JSON.stringify({ added, symbolsAdded: symbolsAdded.map(String), envC
   return JSON.parse(execFileSync(process.execPath, ["--input-type=module", "-e", script], { encoding: "utf8" }));
 }
 
-describe("Patched Zod 4 host-global initialization (Sprint 32B reproduction)", () => {
-  it("is present in the workspace lockfile as 4.6.6", () => {
+describe("Patched Zod 4 host-global initialization (ADR-040)", () => {
+  it("is present in the workspace lockfile as 4.6.7", () => {
     expect(existsSync(zod4)).toBe(true);
-    expect(existsSync(zod3)).toBe(true);
-  });
-
-  it("Zod 3.25.76 does not add host globals", () => {
-    const result = probe(zod3);
-    expect(result.added).toEqual([]);
   });
 
   it.each([
     ["classic", zod4],
     ["mini", zod4Mini],
     ["core", zod4Core],
-  ])("Zod 4.6.6 %s adds exactly __zod_globalConfig and __zod_globalRegistry", (_label, specifier) => {
+  ])("Zod 4.6.7 %s adds exactly __zod_globalConfig and __zod_globalRegistry", (_label, specifier) => {
     const result = probe(specifier);
     expect(result.added).toEqual(["__zod_globalConfig", "__zod_globalRegistry"]);
     expect(result.descriptors.__zod_globalConfig).toMatchObject({ enumerable: true, writable: true, configurable: true, valueType: "object", ctor: "Object" });

@@ -40,7 +40,7 @@ export interface EvalGrader<C = unknown> {
 }
 
 /** Config validation from a strict Zod schema; the parsed config is what the grader receives. */
-export function zodConfig<S extends z.ZodTypeAny>(schema: S): (config: JsonObject) => { ok: true; config: z.infer<S> } | { ok: false } {
+export function zodConfig<S extends z.ZodType>(schema: S): (config: JsonObject) => { ok: true; config: z.infer<S> } | { ok: false } {
   return (config) => {
     const parsed = schema.safeParse(config);
     return parsed.success ? { ok: true, config: parsed.data as z.infer<S> } : { ok: false };

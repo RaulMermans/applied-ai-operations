@@ -26,7 +26,7 @@ const project = {
   schemaVersion: 1,
   id: "corpus.project",
   displayName: "Corpus",
-  framework: { package: "@aao/framework", version: "0.1.0-alpha.4" },
+  framework: { package: "@aao/framework", version: "0.1.0-alpha.5" },
   host: { entry: "dist/host.js" },
   workflows: [{ id: "corpus.minimal", version: "1.0.0", source: "workflows/minimal.yaml" }],
   requirements: { environment: [], integrations: [], models: [] },

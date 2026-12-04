@@ -160,7 +160,7 @@ export type AdapterConformanceReportIntegrity = { ok: true; report: AdapterConfo
  */
 export function validateAdapterConformanceReportIntegrity(input: unknown, manifest?: AdapterManifest): AdapterConformanceReportIntegrity {
   const parsed = AdapterConformanceReportSchema.safeParse(input);
-  if (!parsed.success) return { ok: false, issues: parsed.error.issues.map((issue) => `${issue.path.join(".") || "(report)"}: ${issue.message}`) };
+  if (!parsed.success) return { ok: false, issues: parsed.error.issues.map((issue) => `${issue.path.map(String).join(".") || "(report)"}: ${issue.message}`) };
   const report = parsed.data;
   const issues: string[] = [];
   const ids = new Set<string>();
