@@ -25,7 +25,7 @@ export function RunsPage() {
         <input className="input" placeholder="Search run id" value={search} onChange={(event) => setSearch(event.target.value)} aria-label="Search run identifier" />
         <select className="select" value={status} onChange={(event) => setStatus(event.target.value)} aria-label="Filter by status">
           <option value="">All statuses</option>
-          {["COMPLETED", "FAILED", "CANCELLED", "WAITING", "RUNNING", "UNKNOWN"].map((item) => <option key={item} value={item}>{item}</option>)}
+          {["COMPLETED", "FAILED", "CANCELLED", "WAITING", "WAITING_FOR_APPROVAL", "RUNNING", "UNKNOWN"].map((item) => <option key={item} value={item}>{item}</option>)}
         </select>
         <input className="input" placeholder="Workflow id" value={workflowId} onChange={(event) => setWorkflowId(event.target.value)} aria-label="Filter by workflow" />
       </div>
