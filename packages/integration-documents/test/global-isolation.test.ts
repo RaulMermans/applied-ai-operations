@@ -32,6 +32,9 @@ import assert from "node:assert";
 
 // 1. Capture pristine baseline
 const descBeforeImport = Object.getOwnPropertyDescriptor(globalThis, "Iterator");
+const objectToStringBefore = Object.getOwnPropertyDescriptor(Object.prototype, "toString");
+const arrayPushBefore = Object.getOwnPropertyDescriptor(Array.prototype, "push");
+const functionBindBefore = Object.getOwnPropertyDescriptor(Function.prototype, "bind");
 const keysBeforeImport = new Set(Object.getOwnPropertyNames(globalThis));
 const symbolsBeforeImport = new Set(Object.getOwnPropertySymbols(globalThis));
 const envBeforeImport = { ...process.env };
@@ -49,6 +52,9 @@ const newKeysAfterImport = keysAfterImport.filter((k) => !keysBeforeImport.has(k
 const newSymbolsAfterImport = Object.getOwnPropertySymbols(globalThis).filter((s) => !symbolsBeforeImport.has(s));
 
 assert.deepStrictEqual(descAfterImport, descBeforeImport, "globalThis.Iterator descriptor must remain unchanged after import");
+assert.deepStrictEqual(Object.getOwnPropertyDescriptor(Object.prototype, "toString"), objectToStringBefore, "Object.prototype.toString must remain unchanged after import");
+assert.deepStrictEqual(Object.getOwnPropertyDescriptor(Array.prototype, "push"), arrayPushBefore, "Array.prototype.push must remain unchanged after import");
+assert.deepStrictEqual(Object.getOwnPropertyDescriptor(Function.prototype, "bind"), functionBindBefore, "Function.prototype.bind must remain unchanged after import");
 assert.deepStrictEqual(newKeysAfterImport, [], "No new globalThis keys permitted on import");
 assert.deepStrictEqual(newSymbolsAfterImport, [], "No new globalThis symbols permitted on import");
 assert.deepStrictEqual({ ...process.env }, envBeforeImport, "process.env must not change on import");
@@ -113,6 +119,9 @@ const newKeysAfterParse = keysAfterParse.filter((k) => !keysBeforeImport.has(k))
 const newSymbolsAfterParse = Object.getOwnPropertySymbols(globalThis).filter((s) => !symbolsBeforeImport.has(s));
 
 assert.deepStrictEqual(descAfterParse, descBeforeImport, "globalThis.Iterator descriptor must remain unchanged after PDF extraction");
+assert.deepStrictEqual(Object.getOwnPropertyDescriptor(Object.prototype, "toString"), objectToStringBefore, "Object.prototype.toString must remain unchanged after PDF extraction");
+assert.deepStrictEqual(Object.getOwnPropertyDescriptor(Array.prototype, "push"), arrayPushBefore, "Array.prototype.push must remain unchanged after PDF extraction");
+assert.deepStrictEqual(Object.getOwnPropertyDescriptor(Function.prototype, "bind"), functionBindBefore, "Function.prototype.bind must remain unchanged after PDF extraction");
 assert.deepStrictEqual(newKeysAfterParse, [], "No new globalThis keys permitted after parsing");
 assert.deepStrictEqual(newSymbolsAfterParse, [], "No new globalThis symbols permitted after parsing");
 assert.deepStrictEqual({ ...process.env }, envBeforeImport, "process.env must not change after parsing");
@@ -126,6 +135,30 @@ console.log("FRESH_PROCESS_ISOLATION_OK");
     });
 
     expect(output).toContain("FRESH_PROCESS_ISOLATION_OK");
+  });
+
+  it("fails closed on unexpected host-global additions, including the patched Zod 4 property names", () => {
+    const script = `
+import assert from "node:assert";
+const keysBefore = new Set(Object.getOwnPropertyNames(globalThis));
+Object.defineProperty(globalThis, "__unexpected_polyfill", { value: {}, enumerable: true, writable: true, configurable: true });
+Object.defineProperty(globalThis, "__zod_globalConfig", { value: {}, enumerable: true, writable: true, configurable: true });
+Object.defineProperty(globalThis, "__zod_globalRegistry", { value: {}, enumerable: true, writable: true, configurable: true });
+const added = Object.getOwnPropertyNames(globalThis).filter((k) => !keysBefore.has(k)).sort();
+assert.deepStrictEqual(added, [], "No new globalThis keys permitted");
+`;
+    expect(() => execFileSync(process.execPath, ["--input-type=module", "-e", script], { encoding: "utf8" })).toThrow(/No new globalThis keys permitted/);
+  });
+
+  it("fails closed when an unexpected built-in prototype property is added", () => {
+    const script = `
+import assert from "node:assert";
+const before = Object.getOwnPropertyDescriptor(Array.prototype, "push");
+Object.defineProperty(Array.prototype, "__unexpected_join", { value: () => {}, enumerable: true, configurable: true });
+assert.equal(Object.getOwnPropertyDescriptor(Array.prototype, "__unexpected_join"), undefined, "unexpected prototype properties must fail isolation");
+assert.deepStrictEqual(Object.getOwnPropertyDescriptor(Array.prototype, "push"), before, "Array.prototype.push must remain unchanged");
+`;
+    expect(() => execFileSync(process.execPath, ["--input-type=module", "-e", script], { encoding: "utf8" })).toThrow(/unexpected prototype properties must fail isolation/);
   });
 
   it("static boundary: production document integration modules never assign to host-global properties", () => {
