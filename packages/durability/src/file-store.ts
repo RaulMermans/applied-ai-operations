@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { closeSync, fsyncSync, linkSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, unlinkSync, writeSync } from "node:fs";
 import { join } from "node:path";
-import type { ZodType } from "zod";
+import { z, type ZodType } from "zod";
 import { ApprovalIdSchema, ApprovalRecordSchema, RunIdSchema, isoTimestampSchema, type ApprovalRecord } from "@aao/contracts";
 import type { ApprovalRepository } from "@aao/approval";
 import { isJsonSafe, parseNodeAttemptOutcome, type NodeAttemptOutcome } from "@aao/runtime";
@@ -29,19 +29,32 @@ import type { DurabilityStore } from "./store.js";
  * fully written staging directory into place, so a Run either exists with
  * its manifest and checkpoint 0 or does not exist at all.
  */
-export function createFileDurabilityStore(options: { root: string }): DurabilityStore {
+const MAX_ENUMERATION = 10_000;
+const WriterLockSchema = z.object({ schemaVersion: z.literal(1), pid: z.number().int().positive() }).strict();
+
+export function createFileDurabilityStore(options: { root: string; access?: "readwrite" | "readonly" }): DurabilityStore {
   if (typeof options?.root !== "string" || options.root.length === 0) throw new DurabilityError("DURABILITY_INVALID_INPUT");
-  let root: string;
+  const readonly = options.access === "readonly";
+  let root: string | undefined;
   try {
-    mkdirSync(options.root, { recursive: true });
-    root = realpathSync(options.root);
-    ensureDirectory(join(root, "runs"));
-    ensureDirectory(join(root, "approvals"));
+    if (readonly) {
+      try { root = realpathSync(options.root); } catch { root = undefined; }
+      if (root !== undefined) {
+        assertDirectory(root);
+        if (exists(join(root, "runs"))) assertDirectory(join(root, "runs"));
+        if (exists(join(root, "approvals"))) assertDirectory(join(root, "approvals"));
+      }
+    } else {
+      mkdirSync(options.root, { recursive: true });
+      root = realpathSync(options.root);
+      ensureDirectory(join(root, "runs"));
+      ensureDirectory(join(root, "approvals"));
+    }
   } catch (error) {
     throw new DurabilityError(durabilityCodeOf(error));
   }
-  const runsDir = join(root, "runs");
-  const approvalsDir = join(root, "approvals");
+  const runsDir = root === undefined ? undefined : join(root, "runs");
+  const approvalsDir = root === undefined ? undefined : join(root, "approvals");
 
   // Per-Run serialization of mutations inside this store instance.
   const locks = new Map<string, Promise<unknown>>();
@@ -55,8 +68,41 @@ export function createFileDurabilityStore(options: { root: string }): Durability
     try { return Promise.resolve(work()); } catch (error) { return Promise.reject(redact(error)); }
   };
 
+  function processAlive(pid: number): boolean {
+    try { process.kill(pid, 0); return true; } catch { return false; }
+  }
+  function claimWriter(): void {
+    if (readonly) throw new DurabilityError("DURABILITY_INVALID_INPUT");
+    if (root === undefined || runsDir === undefined) throw new DurabilityError("DURABILITY_INVALID_INPUT");
+    const path = join(root, ".writer.lock");
+    const record = { schemaVersion: 1 as const, pid: process.pid };
+    try {
+      writeRecord(path, WriterLockSchema, record, "create-if-absent");
+      return;
+    } catch (error) {
+      if (!(error instanceof DurabilityError) || error.code !== "DURABILITY_CONFLICT") throw error;
+    }
+    const existing = readRecord(path, WriterLockSchema);
+    if (existing?.pid === process.pid) return;
+    if (existing && processAlive(existing.pid)) throw new DurabilityError("DURABILITY_CONCURRENT_WRITER");
+    try { unlinkSync(path); } catch { /* missing lock is fine */ }
+    try {
+      writeRecord(path, WriterLockSchema, record, "create-if-absent");
+    } catch (error) {
+      if (error instanceof DurabilityError && error.code === "DURABILITY_CONFLICT") throw new DurabilityError("DURABILITY_CONCURRENT_WRITER");
+      throw error;
+    }
+  }
+  function mutate<T>(runId: string, work: () => T): Promise<T> {
+    return serialized(runId, () => {
+      claimWriter();
+      return work();
+    });
+  }
+
   function runDir(runId: string): string {
     if (!RunIdSchema.safeParse(runId).success) throw new DurabilityError("DURABILITY_INVALID_INPUT");
+    if (runsDir === undefined) throw new DurabilityError("DURABLE_RUN_NOT_FOUND");
     return join(runsDir, keyFor("run", runId));
   }
   function existingRunDir(runId: string): string {
@@ -103,6 +149,7 @@ export function createFileDurabilityStore(options: { root: string }): Durability
   const approvals: ApprovalRepository = Object.freeze({
     get(approvalId: string): ApprovalRecord | undefined {
       return guard(() => {
+        if (approvalsDir === undefined) return undefined;
         const record = readRecord(approvalPath(approvalId), ApprovalRecordSchema);
         if (record && record.approvalId !== approvalId) throw new DurabilityError("DURABILITY_CORRUPT_STATE");
         return record ? deepFreeze(record) : undefined;
@@ -110,6 +157,7 @@ export function createFileDurabilityStore(options: { root: string }): Durability
     },
     create(record: ApprovalRecord): ApprovalRecord {
       return guard(() => {
+        claimWriter();
         const path = approvalPath(record.approvalId);
         // Never overwrite: an existing record under this id is returned for the engine's exact-request check.
         if (!exists(path)) writeRecord(path, ApprovalRecordSchema, record, "create-if-absent");
@@ -121,6 +169,7 @@ export function createFileDurabilityStore(options: { root: string }): Durability
     // Synchronous read-check-write: atomic within this single-writer process; the rename never exposes a partial record.
     compareAndSetResolution(approvalId: string, resolved: ApprovalRecord): boolean {
       return guard(() => {
+        claimWriter();
         const path = approvalPath(approvalId);
         const current = readRecord(path, ApprovalRecordSchema);
         if (!current || current.status !== "pending" || resolved.approvalId !== approvalId || resolved.status === "pending") return false;
@@ -129,9 +178,22 @@ export function createFileDurabilityStore(options: { root: string }): Durability
         return true;
       });
     },
+    list(): readonly ApprovalRecord[] {
+      return guard(() => {
+        if (approvalsDir === undefined) return [];
+        const names = listRecords(approvalsDir);
+        if (names.length > MAX_ENUMERATION) throw new DurabilityError("DURABILITY_CORRUPT_STATE");
+        return names.map((name) => {
+          const record = readRecord(join(approvalsDir, name), ApprovalRecordSchema);
+          if (!record) throw new DurabilityError("DURABILITY_CORRUPT_STATE");
+          return deepFreeze(record);
+        }).sort((left, right) => left.approvalId.localeCompare(right.approvalId));
+      });
+    },
   });
   function approvalPath(approvalId: string): string {
     if (!ApprovalIdSchema.safeParse(approvalId).success) throw new DurabilityError("DURABILITY_INVALID_INPUT");
+    if (approvalsDir === undefined) throw new DurabilityError("DURABILITY_INVALID_INPUT");
     return join(approvalsDir, `${keyFor("approval", approvalId)}.json`);
   }
 
@@ -139,10 +201,11 @@ export function createFileDurabilityStore(options: { root: string }): Durability
     approvals,
 
     createRun(manifest: RunManifest, initialCheckpoint: DurableCheckpoint): Promise<void> {
-      return serialized(manifest?.runId, () => {
+      return mutate(manifest?.runId, () => {
         const parsedManifest = parseOrThrow(RunManifestSchema, manifest);
         const checkpoint = parseOrThrow(DurableCheckpointSchema, initialCheckpoint);
         if (checkpoint.sequence !== 0 || checkpoint.runId !== parsedManifest.runId || checkpoint.planFingerprint !== parsedManifest.planFingerprint || checkpoint.executionSnapshot.run.createdAt !== parsedManifest.createdAt) throw new DurabilityError("DURABILITY_INVALID_INPUT");
+        if (runsDir === undefined) throw new DurabilityError("DURABILITY_INVALID_INPUT");
         const target = runDir(parsedManifest.runId);
         if (exists(target)) throw new DurabilityError("DURABLE_RUN_ALREADY_EXISTS");
         const staging = join(runsDir, `.tmp-run-${randomUUID()}`);
@@ -165,11 +228,11 @@ export function createFileDurabilityStore(options: { root: string }): Durability
     },
 
     getRun(runId: string): Promise<RunManifest | undefined> {
-      return read(() => (isDirectory(runDir(runId)) ? loadManifest(runId) : undefined));
+      return read(() => (runsDir === undefined || !isDirectory(runDir(runId)) ? undefined : loadManifest(runId)));
     },
 
     writeCheckpoint(checkpoint: DurableCheckpoint): Promise<void> {
-      return serialized(checkpoint?.runId, () => {
+      return mutate(checkpoint?.runId, () => {
         const parsed = parseOrThrow(DurableCheckpointSchema, checkpoint);
         const existing = loadCheckpoints(parsed.runId);
         const latest = existing[existing.length - 1]!;
@@ -187,7 +250,7 @@ export function createFileDurabilityStore(options: { root: string }): Durability
     },
 
     beginOperation(operation: DurableOperation): Promise<void> {
-      return serialized(operation?.runId, () => {
+      return mutate(operation?.runId, () => {
         const parsed = parseOrThrow(DurableOperationSchema, operation);
         if (parsed.status !== "STARTED" || parsed.recoveryReplayCount !== 0) throw new DurabilityError("DURABILITY_INVALID_INPUT");
         loadManifest(parsed.runId);
@@ -196,7 +259,7 @@ export function createFileDurabilityStore(options: { root: string }): Durability
     },
 
     markOperationReplay(runId: string, operationId: string, expectedReplayCount: number): Promise<void> {
-      return serialized(runId, () => {
+      return mutate(runId, () => {
         const { operation, path } = loadOperation(runId, operationId);
         if (operation.status !== "STARTED" || operation.recoveryReplayCount !== expectedReplayCount || expectedReplayCount >= MAX_RECOVERY_REPLAYS) throw new DurabilityError("DURABILITY_CONFLICT");
         writeRecord(path, DurableOperationSchema, { ...operation, recoveryReplayCount: expectedReplayCount + 1 }, "replace");
@@ -204,7 +267,7 @@ export function createFileDurabilityStore(options: { root: string }): Durability
     },
 
     recordOperationOutcome(runId: string, operationId: string, outcome: NodeAttemptOutcome, completedAt: string): Promise<void> {
-      return serialized(runId, () => {
+      return mutate(runId, () => {
         const validated = parseNodeAttemptOutcome(outcome);
         if (!validated || !isoTimestampSchema.safeParse(completedAt).success) throw new DurabilityError("DURABILITY_INVALID_INPUT");
         const { operation, path } = loadOperation(runId, operationId);
@@ -228,7 +291,7 @@ export function createFileDurabilityStore(options: { root: string }): Durability
     },
 
     requestCancellation(runId: string, requestedAt: string, attribution?: Pick<CancellationRecord, "requestedBy" | "reasonCode">): Promise<CancellationRecord> {
-      return serialized(runId, () => {
+      return mutate(runId, () => {
         const path = join(existingRunDir(runId), "cancellation.json");
         if (!exists(path)) writeRecord(path, CancellationRecordSchema, { schemaVersion: 1, runId, requestedAt, ...(attribution?.requestedBy ? { requestedBy: { id: attribution.requestedBy.id, type: attribution.requestedBy.type } } : {}), ...(attribution?.reasonCode ? { reasonCode: attribution.reasonCode } : {}) }, "create-if-absent");
         const record = readRecord(path, CancellationRecordSchema);
@@ -242,6 +305,20 @@ export function createFileDurabilityStore(options: { root: string }): Durability
         const record = readRecord(join(existingRunDir(runId), "cancellation.json"), CancellationRecordSchema);
         if (record && record.runId !== runId) throw new DurabilityError("DURABILITY_CORRUPT_STATE");
         return record;
+      });
+    },
+
+    listRunIds(): Promise<string[]> {
+      return read(() => {
+        if (runsDir === undefined) return [];
+        const names = readdirSync(runsDir).filter((name) => !name.startsWith("."));
+        if (names.length > MAX_ENUMERATION) throw new DurabilityError("DURABILITY_CORRUPT_STATE");
+        return names.map((name) => {
+          if (!/^[a-f0-9]{64}$/.test(name)) throw new DurabilityError("DURABILITY_CORRUPT_STATE");
+          const manifest = readRecord(join(runsDir, name, "manifest.json"), RunManifestSchema);
+          if (!manifest) throw new DurabilityError("DURABILITY_CORRUPT_STATE");
+          return manifest.runId;
+        }).sort();
       });
     },
   });

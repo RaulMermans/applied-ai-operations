@@ -32,6 +32,14 @@ export interface DurableRuntimeHostOptions {
    * only from durable state, and Audit failure changes nothing.
    */
   audit?: AuditPort;
+  /**
+   * Optional identity and capability bindings persisted on first execute and
+   * rechecked on resume. The trusted host supplies them; CLI flags cannot.
+   */
+  runBindings?: {
+    requesterForRun: (runId: string) => Principal;
+    hostBindingsFingerprint: string;
+  };
 }
 
 /** A trusted host's cancellation request: the accountable principal and an optional bounded reason code (never free text). */
@@ -68,13 +76,16 @@ const MESSAGES: Record<DurabilityFailureCode, string> = {
   DURABLE_RUN_ALREADY_EXISTS: "A durable Run with this runId already exists; nothing executed.",
   DURABLE_RUN_NOT_FOUND: "No durable Run exists with this runId.",
   DURABLE_RUN_BUSY: "This host is already executing this Run.",
+  DURABLE_RUN_OWNER_MISMATCH: "This process is not bound to the Run's original requester; nothing executed.",
   DURABILITY_INVALID_INPUT: "The durability request is invalid.",
   DURABILITY_PLAN_MISMATCH: "The durable Run is bound to a different compiled plan; nothing executed.",
+  DURABILITY_HOST_BINDINGS_MISMATCH: "This process does not present the original trusted host bindings; nothing executed.",
   DURABILITY_CORRUPT_STATE: "Durable Run state is corrupt or inconsistent; nothing executed.",
   DURABILITY_CONFLICT: "A durable write conflicted with existing state.",
   DURABILITY_IO_FAILED: "Durable storage failed.",
   DURABILITY_UNSAFE_REPLAY: "An operation's outcome is unknown after a crash and it is not recovery-safe; nothing was replayed.",
   DURABILITY_RECOVERY_REPLAY_EXHAUSTED: "An operation's outcome is still unknown after its bounded recovery replay; nothing was replayed.",
+  DURABILITY_CONCURRENT_WRITER: "Another process already holds exclusive write access to this durability store.",
 };
 
 function failure(code: DurabilityFailureCode, extra: Partial<DurabilityFailure> = {}, execution?: RuntimeExecutionState): DurableRunResult {
@@ -105,7 +116,7 @@ export function createDurableRuntimeHost(options: DurableRuntimeHostOptions) {
   const trace = options.trace;
   const audit = options.audit;
   const runtimeOptions: RuntimeOptions = { clock, ...(trace ? { trace } : {}), ...(options.maxSteps !== undefined ? { maxSteps: options.maxSteps } : {}), ...(options.reliability ? { reliability: options.reliability } : {}), ...(options.sleeper ? { sleeper: options.sleeper } : {}) };
-  // Single writer per Run inside this host; cross-process exclusion is out of scope (documented).
+  // Single writer per Run inside this host. The file store additionally refuses a live concurrent process.
   const active = new Set<string>();
 
   type HostDraft = TraceEventDraft extends infer D ? (D extends unknown ? Omit<D, "runId" | "workflowId" | "workflowVersion"> : never) : never;
@@ -115,7 +126,7 @@ export function createDurableRuntimeHost(options: DurableRuntimeHostOptions) {
     try { await trace.emit({ ...draft, runId, workflowId: plan.workflow.id, workflowVersion: plan.workflow.version } as TraceEventDraft); } catch { /* trace failure is never durability truth */ }
   }
 
-  function session(runId: string, nextSequence: number, replay?: { operationId: string; recoveryReplayCount: number }, recoveredFrom?: number) {
+  function session(runId: string, nextSequence: number, replay?: { operationId: string; recoveryReplayCount: number }, recoveredFrom?: number, extras?: Pick<RunManifest, "requester" | "hostBindingsFingerprint">) {
     let sequence = nextSequence;
     let recoveryOpen = recoveredFrom !== undefined;
     let lastError: DurabilityFailureCode | undefined;
@@ -139,7 +150,7 @@ export function createDurableRuntimeHost(options: DurableRuntimeHostOptions) {
           ...(snapshot.run.status === "WAITING_FOR_APPROVAL" && approvals ? { governanceFingerprint: approvals.governanceFingerprint } : {}),
         };
         if (sequence === 0) {
-          await store.createRun({ schemaVersion: 1, runId, workflowId: plan.workflow.id, workflowVersion: plan.workflow.version, planFingerprint: fingerprint, createdAt: execution.run.createdAt }, checkpoint);
+          await store.createRun({ schemaVersion: 1, runId, workflowId: plan.workflow.id, workflowVersion: plan.workflow.version, planFingerprint: fingerprint, createdAt: execution.run.createdAt, ...(extras?.requester ? { requester: extras.requester } : {}), ...(extras?.hostBindingsFingerprint ? { hostBindingsFingerprint: extras.hostBindingsFingerprint } : {}) }, checkpoint);
         } else {
           await store.writeCheckpoint(checkpoint);
         }
@@ -204,11 +215,21 @@ export function createDurableRuntimeHost(options: DurableRuntimeHostOptions) {
     }
   }
 
+  function assertRunBindings(manifest: RunManifest, runId: string): void {
+    const bindings = options.runBindings;
+    if (!bindings) return;
+    const requester = bindings.requesterForRun(runId);
+    if (!PrincipalSchema.safeParse(requester).success) throw new DurabilityError("DURABILITY_INVALID_INPUT");
+    if (manifest.requester && (manifest.requester.id !== requester.id || manifest.requester.type !== requester.type)) throw new DurabilityError("DURABLE_RUN_OWNER_MISMATCH");
+    if (manifest.hostBindingsFingerprint && manifest.hostBindingsFingerprint !== bindings.hostBindingsFingerprint) throw new DurabilityError("DURABILITY_HOST_BINDINGS_MISMATCH");
+  }
+
   /** Loads and validates durable truth: manifest, plan binding, the checkpoint chain, and the reconstructed execution. */
   async function load(runId: string) {
     const manifest = await store.getRun(runId);
     if (!manifest) throw new DurabilityError("DURABLE_RUN_NOT_FOUND");
     if (manifest.workflowId !== plan.workflow.id || manifest.workflowVersion !== plan.workflow.version || manifest.planFingerprint !== fingerprint) throw new DurabilityError("DURABILITY_PLAN_MISMATCH");
+    assertRunBindings(manifest, runId);
     const checkpoint = await store.getLatestCheckpoint(runId);
     if (!checkpoint) throw new DurabilityError("DURABILITY_CORRUPT_STATE");
     const execution = executionFromCheckpoint(checkpoint);
@@ -225,7 +246,14 @@ export function createDurableRuntimeHost(options: DurableRuntimeHostOptions) {
     execute(request: { runId: string; initialState: RunState }): Promise<DurableRunResult> {
       return exclusive(request?.runId, async (runId) => {
         if (await store.getRun(runId)) return failure("DURABLE_RUN_ALREADY_EXISTS");
-        const run = session(runId, 0);
+        const bindings = options.runBindings;
+        let extras: Pick<RunManifest, "requester" | "hostBindingsFingerprint"> | undefined;
+        if (bindings) {
+          const requester = bindings.requesterForRun(runId);
+          if (!PrincipalSchema.safeParse(requester).success || !/^[a-f0-9]{64}$/.test(bindings.hostBindingsFingerprint)) return failure("DURABILITY_INVALID_INPUT");
+          extras = { requester, hostBindingsFingerprint: bindings.hostBindingsFingerprint };
+        }
+        const run = session(runId, 0, undefined, undefined, extras);
         return await run.finish(await executeWorkflow({ runId, plan, registry, initialState: request.initialState, options: run.options }));
       });
     },
