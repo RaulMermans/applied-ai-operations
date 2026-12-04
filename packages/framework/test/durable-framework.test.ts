@@ -89,7 +89,7 @@ describe("durable Framework façade", () => {
     const root = tempRoot();
     await durableApp(root, { "run-lock": alice }).app.prepareWorkflow(workflow).execute({ runId: "run-lock", initialState: initialState("run-lock") });
     const sleeper = spawn("sleep", ["30"]);
-    write(join(root, ".writer.lock"), `${JSON.stringify({ schemaVersion: 1, pid: sleeper.pid }, null, 2)}\n`);
+    write(join(root, ".writer.lock", "owner.json"), `${JSON.stringify({ schemaVersion: 1, pid: sleeper.pid, token: "00000000-0000-4000-8000-000000000001" }, null, 2)}\n`);
     const blocked = await durableApp(root, { "run-lock-2": alice }).app.prepareWorkflow(workflow).execute({ runId: "run-lock-2", initialState: initialState("run-lock-2") });
     sleeper.kill();
     expect(failureOf(blocked)).toBe("DURABILITY_CONCURRENT_WRITER");

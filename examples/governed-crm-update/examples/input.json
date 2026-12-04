@@ -1,0 +1,5 @@
+{
+  "accountId": "account-001",
+  "expectedStatus": "pending",
+  "newStatus": "verified"
+}

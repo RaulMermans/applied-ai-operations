@@ -4,7 +4,7 @@
   "displayName": "Durable account update",
   "framework": {
     "package": "@aao/framework",
-    "version": "0.1.0-alpha.6"
+    "version": "0.1.0-alpha.7"
   },
   "host": {
     "entry": "dist/requester-host.js",

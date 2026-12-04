@@ -1,12 +1,12 @@
 import { createAgentNodeExecutor } from "@aao/agent-runtime";
 import { createApprovalEngine, createApprovalNodeExecutor, continueApprovedWorkflow } from "@aao/approval";
 import { authorizationContextFromAuthority, type AuthorizationContext } from "@aao/authorization";
-import { emitAuditSafely, type ApprovalRecord, type AuditPort, type GovernanceConfiguration, type ModelPolicySpec, type NodeKind, type Principal, type ReliabilityPolicy, type RunState, type Workflow } from "@aao/contracts";
+import { emitAuditSafely, type ApprovalRecord, type AuditPort, type ExternalActionRecord, type GovernanceConfiguration, type ModelPolicySpec, type NodeKind, type Principal, type ReliabilityPolicy, type RunState, type Workflow } from "@aao/contracts";
 import { DurabilityError, createDurableRuntimeHost, inspectDurableRun, listDurableApprovals, listDurableRuns, type DurabilityStore, type DurableApprovalInspection, type DurableRunInspection, type DurableRunResult } from "@aao/durability";
 import { createGovernanceRegistry, resolveAuthority, type GovernanceRegistry } from "@aao/governance";
 import { createModelNodeExecutor, type ModelAdapterDefinition } from "@aao/model-runtime";
 import { createDeterministicNodeExecutor, createNodeRegistry, createSystemClock, executeWorkflow, finalOutputExecutor, type DeterministicExecutor, type NodeExecutor, type RuntimeClock, type RuntimeExecutionState, type RuntimeTracePort, type WorkflowExecutionResult } from "@aao/runtime";
-import { createToolNodeExecutor, createToolRegistry, type ToolAuthorizationTarget, type ToolRegistry } from "@aao/tool-runtime";
+import { createToolNodeExecutor, createToolRegistry, deriveToolExecutionId, type ExternalExecutionAdmission, type ToolAuthorizationTarget, type ToolRegistry } from "@aao/tool-runtime";
 import { compileWorkflow } from "@aao/workflow-dsl";
 import { defineGovernance, defineWorkflow, type ToolDefinition } from "./definitions.js";
 import { asWorkflowResult, fingerprintHostBindings } from "./durable.js";
@@ -66,6 +66,12 @@ export interface AAOOptions {
    * execution remains the default when omitted.
    */
   durability?: { store: DurabilityStore };
+  /**
+   * Explicit, off-by-default governed external execution. A global enable
+   * flag is not enough: each Tool must be listed, registered, durable, and
+   * later bound to an eligible human Approval of the exact action.
+   */
+  externalExecution?: { enabled: true; tools: ReadonlyArray<{ id: string; version: string }> };
 }
 
 export interface ExecuteWorkflowInput {
@@ -192,10 +198,38 @@ export function createAAO(options: AAOOptions): AAOApp {
   for (const tool of [...(options.tools ?? [])]) {
     try {
       // Only the canonical RegisteredTool fields; the Tool Registry re-validates, clones the spec, and captures the handler.
-      const { spec, handler, retrySafety, idempotency } = tool;
-      tools.register({ spec, handler, ...(retrySafety !== undefined ? { retrySafety } : {}), ...(idempotency !== undefined ? { idempotency } : {}) });
+      const { spec, handler, retrySafety, idempotency, external } = tool;
+      tools.register({ spec, handler, ...(retrySafety !== undefined ? { retrySafety } : {}), ...(idempotency !== undefined ? { idempotency } : {}), ...(external !== undefined ? { external } : {}) });
     } catch (error) {
       throw registrationFailure("FRAMEWORK_INVALID_CONFIGURATION", "tool registration", error);
+    }
+  }
+
+  const externalConfig = options.externalExecution;
+  const eligibleExternal = new Set<string>();
+  if (externalConfig !== undefined) {
+    if (externalConfig.enabled !== true || !Array.isArray(externalConfig.tools) || externalConfig.tools.length === 0) {
+      throw new AAOFrameworkError("FRAMEWORK_INVALID_CONFIGURATION", "externalExecution requires enabled: true and a non-empty tools list");
+    }
+    if (durableStore === undefined || typeof durableStore.putExternalAction !== "function" || typeof durableStore.listExternalActions !== "function") {
+      throw new AAOFrameworkError("FRAMEWORK_INVALID_CONFIGURATION", "externalExecution requires createAAO({ durability }) with external-action persistence");
+    }
+    for (const ref of externalConfig.tools) {
+      if (ref === null || typeof ref !== "object" || typeof ref.id !== "string" || typeof ref.version !== "string") {
+        throw new AAOFrameworkError("FRAMEWORK_INVALID_CONFIGURATION", "externalExecution.tools entries must be { id, version }");
+      }
+      const key = `${ref.id}@${ref.version}`;
+      if (eligibleExternal.has(key)) throw new AAOFrameworkError("FRAMEWORK_INVALID_CONFIGURATION", `externalExecution lists ${key} more than once`);
+      const spec = tools.getSpec(ref);
+      if (spec === undefined) throw new AAOFrameworkError("FRAMEWORK_INVALID_CONFIGURATION", `externalExecution lists unregistered tool ${key}`);
+      if (!spec.permissionClasses.includes("external_side_effect") || spec.permissionClasses.includes("destructive") || spec.permissionClasses.includes("sensitive_data")) {
+        throw new AAOFrameworkError("FRAMEWORK_INVALID_CONFIGURATION", `externalExecution tool ${key} is not an allowed external_side_effect Tool`);
+      }
+      const registered = (options.tools ?? []).find((tool) => tool.spec.id === ref.id && tool.spec.version === ref.version);
+      if (registered?.external === undefined) {
+        throw new AAOFrameworkError("FRAMEWORK_INVALID_CONFIGURATION", `externalExecution tool ${key} must declare explicit provider idempotency metadata`);
+      }
+      eligibleExternal.add(key);
     }
   }
 
@@ -214,11 +248,99 @@ export function createAAO(options: AAOOptions): AAOApp {
     modelPolicies: [...(options.modelPolicies ?? [])].map((policy) => policy.id).sort(),
     agents: [...(options.agents ?? [])].map((agent) => `${agent.spec.id}@${agent.spec.version}`).sort(),
     deterministicExecutors: [...(options.deterministicExecutors ?? [])].map((executor) => `${executor.id}@${executor.version}`).sort(),
+    externalExecution: externalConfig === undefined ? null : { enabled: true, tools: [...eligibleExternal].sort() },
   });
 
   const approvalEngine = createApprovalEngine({ governance, clock, ...(audit !== undefined ? { audit } : {}), ...(durableStore !== undefined ? { repository: durableStore.approvals } : {}) });
   const nodes = createNodeRegistry();
-  nodes.register(createToolNodeExecutor({ tools, resolveAuthorizationContext: governedAuthorization(governance, tools, principalForRun), ...(audit !== undefined ? { audit } : {}) }));
+  const persistExternalAction = durableStore?.putExternalAction?.bind(durableStore);
+  const listExternalActions = durableStore?.listExternalActions?.bind(durableStore);
+  const resolveExternalExecution = durableStore !== undefined && eligibleExternal.size > 0 && persistExternalAction !== undefined && listExternalActions !== undefined
+    ? async (target: ToolAuthorizationTarget & { stateRevision: number }): Promise<ExternalExecutionAdmission | undefined> => {
+      if (!eligibleExternal.has(`${target.toolRef.id}@${target.toolRef.version}`)) return undefined;
+      const spec = tools.getSpec(target.toolRef);
+      const manifest = await durableStore.getRun(target.runId);
+      if (spec === undefined || manifest === undefined) return undefined;
+      const cancelled = (await durableStore.getCancellation(target.runId)) !== undefined;
+      const approvals = (durableStore.approvals.list?.() ?? []).filter((record) => record.runId === target.runId);
+      const requester = principalForRun(Object.freeze({ runId: target.runId }));
+      const toolExecutionId = deriveToolExecutionId(target.runId, target.nodeId);
+      const previous = (await listExternalActions(target.runId)).find((item) => item.toolExecutionId === toolExecutionId);
+      const unresolved = previous?.outcome?.status === "unknown" || previous?.outcome?.status === "effect_unconfirmed";
+      const write = async (record: ExternalActionRecord): Promise<void> => {
+        await persistExternalAction(record);
+      };
+      const base = async (approval: ApprovalRecord, proposal: ExternalActionRecord["proposal"]): Promise<ExternalActionRecord> => {
+        const previous = (await listExternalActions(target.runId)).find((item) => item.toolExecutionId === toolExecutionId);
+        return {
+          schemaVersion: 1,
+          runId: target.runId,
+          workflowId: manifest.workflowId,
+          workflowVersion: manifest.workflowVersion,
+          toolExecutionId,
+          proposal,
+          requestingPrincipal: previous?.requestingPrincipal ?? requester,
+          requiredPermissionClasses: spec.permissionClasses,
+          approvalId: approval.approvalId,
+          approvalRequestFingerprint: approval.requestFingerprint,
+          operationIdentity: toolExecutionId,
+          intentStatus: previous?.intentStatus ?? "recorded",
+          providerInvocationState: previous?.providerInvocationState ?? "not_called",
+          ...(previous?.outcome ? { outcome: previous.outcome } : {}),
+          ...(previous?.recoveryStatus ? { recoveryStatus: previous.recoveryStatus } : {}),
+          ...(previous?.failureReason ? { failureReason: previous.failureReason } : {}),
+        };
+      };
+      const admission: ExternalExecutionAdmission = {
+        enabled: true,
+        durable: true,
+        cancelled,
+        recoveryPermitsExecution: !cancelled && !unresolved,
+        ...(previous ? { prior: previous } : {}),
+        eligibleTool: true,
+        runId: target.runId,
+        workflowId: manifest.workflowId,
+        workflowVersion: manifest.workflowVersion,
+        stateRevision: target.stateRevision,
+        requestingPrincipal: requester,
+        approvals,
+        persistIntent: async (proposal, approval) => {
+          const current = await base(approval, proposal);
+          if (current.outcome?.status === "confirmed") return;
+          if (current.outcome?.status === "unknown" || current.outcome?.status === "effect_unconfirmed") {
+            throw new Error("unresolved");
+          }
+          await write({ ...current, intentStatus: "recorded", providerInvocationState: current.providerInvocationState });
+        },
+        persistOutcome: async (input) => {
+          const current = await base(input.approval, input.proposal);
+          const confirmed = input.outcome === "confirmed"
+            ? { status: "confirmed" as const, verifiedAt: clock.now(), evidence: input.evidence ?? { verified: true } }
+            : input.outcome === "unknown"
+              ? { status: "unknown" as const, reasonCode: "external_outcome_unknown" }
+              : input.outcome === "provider_rejected"
+                ? { status: "provider_rejected" as const, reasonCode: input.failureReason ?? "provider_rejected" }
+                : undefined;
+          await write({
+            ...current,
+            intentStatus: input.outcome === "confirmed" ? "completed" : input.outcome === "unknown" ? "unknown" : "blocked",
+            providerInvocationState: input.invocationState,
+            ...(confirmed ? { outcome: confirmed } : {}),
+            ...(input.recoveryStatus ? { recoveryStatus: input.recoveryStatus } : {}),
+            ...(input.failureReason ? { failureReason: input.failureReason } : {}),
+          });
+        },
+      };
+      return admission;
+    }
+    : undefined;
+  nodes.register(createToolNodeExecutor({
+    tools,
+    resolveAuthorizationContext: governedAuthorization(governance, tools, principalForRun),
+    ...(audit !== undefined ? { audit } : {}),
+    ...(eligibleExternal.size > 0 ? { eligibleExternalTool: (ref) => eligibleExternal.has(`${ref.id}@${ref.version}`) } : {}),
+    ...(resolveExternalExecution ? { resolveExternalExecution } : {}),
+  }));
   nodes.register(createApprovalNodeExecutor(approvalEngine, (runId) => principalForRun(Object.freeze({ runId }))));
   nodes.register(createModelNodeExecutor({ models, policies }));
   nodes.register(createAgentNodeExecutor({ agents, models, policies }));

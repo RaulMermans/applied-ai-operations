@@ -23,7 +23,7 @@ ToolExecutionRequest     JSON-safety (canonical isJsonSafe) + ToolExecutionReque
         ↓
 Tool Registry            exact id + version                                                  → TOOL_NOT_FOUND
         ↓
-Permission support gate  every class ∈ { read_only, write_draft }                            → TOOL_PERMISSION_UNSUPPORTED
+Permission support gate  baseline { read_only, write_draft }; external_side_effect only with host admission  → TOOL_PERMISSION_UNSUPPORTED / TOOL_EXTERNAL_EXECUTION_DISABLED
         ↓
 Authorization            host context required; authorize() over ToolSpec.permissionClasses   → TOOL_AUTHORIZATION_REQUIRED
         ↓                                                                                    → TOOL_AUTHORIZATION_DENIED (+ authorizationReasonCode)
@@ -57,7 +57,7 @@ Runtime-managed patch     success: { [resultStateKey]: ToolResult } → one revi
                           failure: no patch; NODE_EXECUTION_FAILED + executorFailure { tool, <ToolFailureCode> }
 ```
 
-An unsupported Tool (`external_side_effect`, `destructive`, `sensitive_data`, alone or mixed) fails `RUNTIME_PREFLIGHT_FAILED` before any workflow node executes. Without the registered executor, a `tool` node fails with `NODE_EXECUTOR_NOT_FOUND`: `@aao/runtime` knows nothing about Tools.
+A Tool requiring `destructive` or `sensitive_data` (alone or mixed) fails `RUNTIME_PREFLIGHT_FAILED` before any workflow node executes. `external_side_effect` preflight succeeds only when the Framework listed the Tool as eligible; execution still requires a bound Approval inside `executeTool`. Without the registered executor, a `tool` node fails with `NODE_EXECUTOR_NOT_FOUND`: `@aao/runtime` knows nothing about Tools.
 
 Failure causality stays layered and decoupled:
 
@@ -129,7 +129,7 @@ Direct callers own `toolExecutionId`. The Tool Node derives it as `tool.<sha256 
 
 ## Current Tool Runtime non-goals
 
-MCP protocol ownership (implemented separately in `@aao/mcp-connector`, ADR-015), Integration Fabric, capability resolution, OAuth and credentials, connectors, Agent Tool use (`AgentDecision` stays `CONTINUE | COMPLETE`), external side effects, destructive or sensitive-data execution, retry loops inside Tool Runtime, fallback, rollback, compensation, verification, persistence, caching, and Tool memory. Tool Runtime contributes only trusted idempotency/recovery metadata; replay protection lives in `@aao/durability` (Sprint 14).
+MCP protocol ownership (implemented separately in `@aao/mcp-connector`, ADR-015), Integration Fabric, capability resolution, OAuth and credentials, connectors, Agent Tool use (`AgentDecision` stays `CONTINUE | COMPLETE`), destructive or sensitive-data execution, retry loops inside Tool Runtime, fallback, rollback, compensation, generic distributed transactions, caching, and Tool memory. Host-gated `external_side_effect` is admitted in Sprint 34; replay protection and the external-action journal live in `@aao/durability`.
 
 ## Sprint 13 reliability boundary
 

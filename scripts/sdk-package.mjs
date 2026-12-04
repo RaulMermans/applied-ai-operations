@@ -8,7 +8,7 @@ import ts from "typescript";
 import { inspectTarball, PACK_SCAN_LIMITATION } from "./pack-inventory.mjs";
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-export const SDK_VERSION = "0.1.0-alpha.6";
+export const SDK_VERSION = "0.1.0-alpha.7";
 export const SDK_PACKAGES = ["@aao/framework"];
 export const EXTRA_ASSETS = { "@aao/mcp-connector": ["conformance/server.mjs"] };
 const LOCAL_SPEC = /^(?:workspace:|link:|file:|\/)/;

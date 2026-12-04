@@ -38,7 +38,7 @@ A Tool being **registered** with the Tool Runtime ([ADR-013](../decisions/ADR-01
 | Principal grants | Host-attested `AuthorizationContext.grantedPermissionClasses` | Explicit set of classes the principal holds. May be empty. No principal type implies any grant. |
 | Agent ceiling | Registered `AgentSpec.permissionClasses`, when an Agent acts | Upper bound on what the Agent may use on the principal's behalf. Only reduces authority. |
 | Tool requirements | Registered `ToolSpec.permissionClasses` | Every class is required. |
-| Runtime support | Tool Runtime V1 support gate | `read_only` and `write_draft` only. |
+| Runtime support | Tool Runtime V1 support gate | Baseline `read_only` and `write_draft`. `external_side_effect` only via trusted-host admission (Sprint 34). |
 
 Canonical rule, enforced by `@aao/authorization` inside `executeTool` ([ADR-014](../decisions/ADR-014-authorization-and-permission-enforcement.md), [authorization](../architecture/authorization.md)):
 
@@ -54,10 +54,10 @@ Tool required permissions ⊆ principal grants ∩ agent ceiling
 
 Permission classes have no hierarchy: `write_draft` does not imply `read_only`. A malformed or missing context fails closed.
 
-Runtime support is checked first and cannot be overridden: a Tool requiring `external_side_effect`, `destructive`, or `sensitive_data`, alone or mixed with a supported class, is refused (`TOOL_PERMISSION_UNSUPPORTED`, or `RUNTIME_PREFLIGHT_FAILED` for a workflow `tool` node) even when the context grants that class. Its handler is never invoked. Approval waitpoints are implemented, while side effects and sensitive-data execution remain unsupported.
+Runtime support is checked first and cannot be overridden by grants or model output. Baseline execution remains `read_only` and `write_draft`. A Tool requiring `external_side_effect` still fails closed (`TOOL_PERMISSION_UNSUPPORTED`) unless the host listed it in `externalExecution.tools`, durability is active, and `executeTool` receives a bound human Approval of the exact proposal ([governed external execution](../architecture/governed-external-execution.md), [ADR-042](../decisions/ADR-042-governed-external-execution.md)). `destructive` and `sensitive_data`, alone or mixed, remain `TOOL_PERMISSION_UNSUPPORTED`. Approval waitpoints do not themselves execute side effects.
 
 Agent Tool use is still disabled. When it arrives, it will call `executeTool` with the initiating principal's context plus the Agent's registered ceiling, and inherit this rule unchanged.
 
 ## Implemented human approval boundary (Sprint 12)
 
-Approval waitpoints and validated continuation are implemented. An eligible host-attested user may approve or reject an exact fingerprinted request; approval grants no permissions and cannot override Governance DENY, Authorization, Agent ceilings, or Tool Runtime support. `external_side_effect`, `destructive`, and `sensitive_data` execution remain unsupported, even with an approved record. Approval records contain no raw action payload. They are process-local by default and durable through `@aao/durability` (Sprint 14). A durable record is evidence, never authority: continuation revalidates the requester and resolver against current Governance.
+Approval waitpoints and validated continuation are implemented. An eligible host-attested user may approve or reject an exact fingerprinted request; approval grants no permissions and cannot override Governance DENY, Authorization, Agent ceilings, or Tool Runtime support. `destructive` and `sensitive_data` execution remain unsupported, even with an approved record. `external_side_effect` execution additionally requires host admission, durable intent, and an Approval fingerprint bound to the exact proposal; an Approval record still contains no credentials. Approvals are process-local by default and durable through `@aao/durability`. A durable record is evidence, never authority: continuation revalidates the requester and resolver against current Governance.

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { AuthorizationDenialReasonCodeSchema, type AuthorizationAllow } from "@aao/authorization";
-import { JsonValueSchema, PermissionClassSchema, ToolIdSchema, entityVersionSchema, identifierSchema, type JsonValue, type RetrySafety, type ToolIdempotency, type ToolSpec } from "@aao/contracts";
+import { JsonValueSchema, PermissionClassSchema, ToolIdSchema, entityVersionSchema, identifierSchema, type JsonValue, type ProviderIdempotency, type RetrySafety, type ToolIdempotency, type ToolSpec } from "@aao/contracts";
 
 // --- Tool reference -----------------------------------------------------------
 
@@ -41,6 +41,8 @@ export interface ToolHandlerContext {
   input: JsonValue;
   /** Present when the caller can abandon this execution (a Runtime attempt timeout). Cooperative and best-effort. */
   signal?: AbortSignal;
+  /** Present only when the registered Tool declared provider idempotency `"supported"`. */
+  providerIdempotencyKey?: string;
 }
 
 /**
@@ -81,6 +83,18 @@ export interface RegisteredTool {
    * enables ordinary Runtime retries of a `write_draft` Tool.
    */
   idempotency?: ToolIdempotency;
+  /**
+   * Trusted external-execution declaration (Sprint 34). Required to admit an
+   * `external_side_effect` Tool through the host gate. Provider idempotency
+   * is explicit and never inferred.
+   */
+  external?: ToolExternalRegistration;
+}
+
+export interface ToolExternalRegistration {
+  operation: string;
+  targetSystem: string;
+  providerIdempotency: ProviderIdempotency;
 }
 
 // --- Request ------------------------------------------------------------------
@@ -128,6 +142,12 @@ export const TOOL_FAILURE_CODES = [
   "INVALID_TOOL_REQUEST",
   "TOOL_NOT_FOUND",
   "TOOL_PERMISSION_UNSUPPORTED",
+  "TOOL_EXTERNAL_EXECUTION_DISABLED",
+  "TOOL_APPROVAL_REQUIRED",
+  "TOOL_APPROVAL_BINDING_MISMATCH",
+  "TOOL_EXTERNAL_PROVIDER_BINDING_INVALID",
+  "TOOL_EXTERNAL_CANCELLED",
+  "TOOL_EXTERNAL_RECOVERY_BLOCKED",
   "TOOL_AUTHORIZATION_REQUIRED",
   "TOOL_AUTHORIZATION_DENIED",
   "TOOL_INPUT_SCHEMA_MISMATCH",
