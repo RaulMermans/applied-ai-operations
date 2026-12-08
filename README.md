@@ -2,7 +2,7 @@
 
 # Applied AI Operations
 
-**SDK release candidate:** Sprint 31 qualified `@aao/framework` and its 16 required dependencies as local tarballs. Sprint 32 is adding a versioned project contract, `aao init`, static diagnostics, workflow discovery, and explicit trusted-host execution. The [installation guide](docs/release/sdk-installation.md), [distribution contract](docs/release/sdk-distribution.md), and [independent examples](examples/sdk-consumer/) describe the verified path. Public npm publication has not occurred.
+**SDK alpha candidate:** `@aao/framework@0.1.0-alpha.4` and its 16 required packages pass Git-bound packaging, independent npm and pnpm installation, and installed-runtime security audits. The [release notes](docs/release/sdk-alpha4-release-notes.md), [installation guide](docs/release/sdk-installation.md), and [independent examples](examples/sdk-consumer/) describe the release path and current availability.
 
 **Governed AI workflows that a model can't talk its way out of.**
 
@@ -12,7 +12,7 @@ AAO is a TypeScript runtime and control layer for **governed business workflows*
 
 A model SDK calls a provider. An agent framework lets the model steer. AAO is the layer that compiles the workflow, enforces permission classes, binds Approval to a fingerprint, records Trace/Audit, and fails closed — verified offline, without claiming universal superiority over every other framework.
 
-**Local V1** is a source-distributable release candidate: clone, install, run proofs. Packages are not published to npm. [Getting started](docs/guides/getting-started-local-v1.md) · [limitations](docs/release/local-v1-limitations.md) · [acceptance](docs/release/local-v1-acceptance.md)
+**Local V1** is a source-distributable release candidate: clone, install, run proofs. The separate SDK alpha uses packed artifacts with exact internal versions. [Getting started](docs/guides/getting-started-local-v1.md) · [SDK installation](docs/release/sdk-installation.md) · [limitations](docs/release/local-v1-limitations.md) · [acceptance](docs/release/local-v1-acceptance.md)
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178C6?logo=typescript&logoColor=white)
@@ -158,7 +158,7 @@ docs/        architecture, 30+ ADRs, guides, and proofs
 
 ## Honest scope
 
-AAO Local V1 is a **source-distributable release candidate**. None of its packages are published to npm. Some things are out of scope by design:
+AAO Local V1 is a **source-distributable release candidate**. The SDK alpha is a separate 17-package distribution. Some things are out of scope by design:
 
 - **No autonomous agents.** Agents reason within fixed bounds. They have no tool use, no memory, and no delegation.
 - **No external side effects.** Tools that need `external_side_effect`, `destructive`, or `sensitive_data` permissions fail closed.

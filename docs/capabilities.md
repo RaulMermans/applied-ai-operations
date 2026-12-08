@@ -29,7 +29,7 @@ const result = await lookup.execute({ runId: "run-001", initialState: { runId: "
   - The framework executes `tool`, `approval`, `model`, `agent` (the native bounded Agent Runtime), `deterministic` (trusted host executors by exact `executorRef`), and `final_output` nodes. `evaluator` nodes are refused at preparation.
   - Model adapters register explicitly (`defineModelAdapter` + a binding's exact `adapterRef`). Concrete adapters come from their own packages (`@aao/model-runtime/vercel-ai`, `@aao/mcp-connector`), never from the framework root.
   - There is no LangGraph support, no third-party plugin discovery, no universal adapter compatibility, and no external side-effect support.
-  - The package is local and unpublished.
+  - Source workspace packages are private at `0.0.0`; the separately packed SDK alpha has a public distribution path described in the [installation guide](release/sdk-installation.md).
 
 Read the [quickstart](framework/quickstart.md) (including the Approval flow and a model adapter), the [CLI](framework/cli.md), the [framework surface](architecture/framework-surface.md), [ADR-024](decisions/ADR-024-public-framework-surface.md), the [adapter contract](architecture/adapter-contract.md), [portability](architecture/portability.md), the generated [adapter compatibility matrix](framework/adapter-compatibility.md), and [ADR-025](decisions/ADR-025-adapter-and-portability-contract.md). The package-by-package internals below remain available for advanced use.
 
@@ -176,7 +176,7 @@ See [capability packs architecture](architecture/capability-packs.md), [using ca
 
 ## Not yet implemented
 
-- an `agent_runtime` adapter (LangGraph is deferred), a general Tool-provider port in `@aao/framework`, arbitrary third-party adapter discovery or loading, adapter code attestation, a durable framework host, and npm publication of any package
+- an `agent_runtime` adapter (LangGraph is deferred), a general Tool-provider port in `@aao/framework`, arbitrary third-party adapter discovery or loading, adapter code attestation, and a durable framework host
 - Agent capabilities beyond bounded reasoning. Agents have NO tool use, NO external actions, NO MCP, NO delegation, NO long-term memory, NO Agent-internal checkpoints (a crashed `agent` node is replayed whole), NO automatic retries, and NO Reflexion — they are bounded reasoning components, not autonomous workers
 - evaluator node execution
 - Tools requiring `external_side_effect`, `destructive`, or `sensitive_data` (refused by the Tool Runtime), ordinary retries of `write_draft` or side-effecting Tools, rollback, and compensation (crash replay of a `write_draft` Tool requires its explicit `execution_id` idempotency declaration)

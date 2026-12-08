@@ -1,6 +1,6 @@
 # Independent SDK examples
 
-These TypeScript files import only the documented `@aao/framework` API. `pnpm sdk:consumer` copies them into a disposable directory **outside** the repository, installs packed `0.1.0-alpha.1` packages with npm through a loopback registry, compiles with TypeScript, and runs the JavaScript with Node 20. `node scripts/sdk-consumer.mjs --pnpm` repeats the proof with pnpm. The repository's `node_modules`, aliases, and source imports are not in either consumer.
+These TypeScript files import only the documented `@aao/framework` API. `pnpm sdk:consumer` copies them into a disposable directory **outside** the repository, installs the current packed alpha packages with npm through a loopback registry, compiles with TypeScript, and runs the JavaScript with Node 22. `node scripts/sdk-consumer.mjs --pnpm` repeats the proof with pnpm. The repository's `node_modules`, aliases, and source imports are not in either consumer.
 
 ## A. Read-only account lookup
 
