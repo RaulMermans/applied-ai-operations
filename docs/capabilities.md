@@ -178,7 +178,7 @@ See [capability packs architecture](architecture/capability-packs.md), [using ca
 
 ## Not yet implemented
 
-- an `agent_runtime` adapter (LangGraph is deferred), a general Tool-provider port in `@aao/framework`, arbitrary third-party adapter discovery or loading, adapter code attestation, and a durable framework host
+- an `agent_runtime` adapter (LangGraph is deferred), a general Tool-provider port in `@aao/framework`, arbitrary third-party adapter discovery or loading, adapter code attestation, a durable framework host, and npm publication of any package
 - Agent capabilities beyond bounded reasoning. Agents have NO tool use, NO external actions, NO MCP, NO delegation, NO long-term memory, NO Agent-internal checkpoints (a crashed `agent` node is replayed whole), NO automatic retries, and NO Reflexion — they are bounded reasoning components, not autonomous workers
 - evaluator node execution
 - Tools requiring `destructive` or `sensitive_data` (refused by the Tool Runtime), ordinary retries of `write_draft` or side-effecting Tools, rollback, and compensation (crash replay of a `write_draft` Tool requires its explicit `execution_id` idempotency declaration)

@@ -23,4 +23,4 @@ aao eval baseline propose --id <id> --version <version>
 aao adapters matrix [--format json|markdown]
 ```
 
-The source workspace package is private at `0.0.0`. Its release artifact is `@aao/framework@0.1.0-alpha.4`, distributed with 16 exact-version AAO dependencies. Once the public scope is published, install with `npm install @aao/framework@0.1.0-alpha.4`; before then, use the qualified local tarballs. This is a local-first alpha: the starter provider and identity are demonstrations, Framework Approval waits are not restart-resumable, and external side effects remain unsupported. See `docs/release/sdk-installation.md` and `docs/release/local-v1-limitations.md` in the repository.
+Status: local monorepo package, not published. See `docs/framework/quickstart.md`, `docs/framework/cli.md`, `docs/architecture/framework-surface.md`, and `docs/architecture/adapter-contract.md` in the repository.

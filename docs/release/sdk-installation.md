@@ -34,12 +34,6 @@ npm install /absolute/path/to/sdk/*.tgz
 
 The above manual command is a local tarball path, not a public npm command. The automated qualification uses a loopback registry to verify named dependency resolution across the closure. Use `pnpm release:verify:sdk` for the full Git-bound gate from a clean committed worktree.
 
-## Public npm installation
+## Future public npm installation
 
-After `@aao` scope publication, install the qualified alpha with:
-
-```sh
-npm install @aao/framework@0.1.0-alpha.4
-```
-
-Check the npm registry for availability before using this command. Until publication, use the local tarballs above. Public publishing requires verified `@aao` scope rights and the current Git-bound SDK and installed-runtime security reports; the technical qualification alone does not publish packages.
+Public `npm install @aao/framework` is **not yet available**. Before publication, verify `@aao` scope ownership, publishing rights, final version, dependency risk, and release approval. No public publication is part of Sprint 32.

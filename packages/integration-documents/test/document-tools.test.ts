@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { defineTool } from "@aao/framework";
 import {
   DOCUMENT_EXTRACT_TEXT_TOOL_REF,
   DOCUMENT_LIMITS,
@@ -60,16 +59,6 @@ export function buildSimplePdf(pageTexts: readonly string[]): Uint8Array {
 const SECRET_TOKEN = "SECRET_PROVIDER_CREDENTIAL_XYZ_999";
 
 describe("document.extract_text Tool", () => {
-  it("keeps the fixed definition immutable and valid for canonical Tool registration", () => {
-    const tool = createDocumentTools({ provider: { read: async () => ({ status: "failed", reason: "not_found" }) } }).extractText;
-    expect(Object.isFrozen(tool)).toBe(true);
-    expect(Object.isFrozen(tool.spec)).toBe(true);
-    expect(Object.isFrozen(tool.spec.inputSchema)).toBe(true);
-    expect(Object.isFrozen(tool.spec.outputSchema)).toBe(true);
-    expect(Object.isFrozen(tool.handler)).toBe(true);
-    expect(() => defineTool(tool)).not.toThrow();
-  });
-
   it("extracts a valid multi-page PDF into canonical pages with deterministic identity", async () => {
     const pdfBytes = buildSimplePdf(["First page factual content.", "Second page factual content."]);
     const expectedFingerprint = computeDocumentFingerprint(pdfBytes);

@@ -1,4 +1,4 @@
-import type { JsonValue, ToolDefinition, ToolHandlerResult } from "@aao/framework";
+import { defineTool, type JsonValue, type ToolDefinition, type ToolHandlerResult } from "@aao/framework";
 import { computeDocumentFingerprint, computeDocumentId } from "./identity.js";
 import { DOCUMENT_LIMITS } from "./limits.js";
 import { parseDocumentBytes, type ExtractedDocumentPage, type PdfWorkerFactory } from "./parser.js";
@@ -238,9 +238,8 @@ async function extractTextHandler(
 /**
  * Creates the document extraction Tool around one host-supplied DocumentSourceProvider.
  *
- * It supplies a fixed AAO Tool definition. The host's Tool Registry validates
- * the definition before execution, then applies the permission gate,
- * Authorization, schemas, Trace, and Runtime reliability.
+ * It is a normal AAO Tool definition (`defineTool`). Execution passes through the
+ * canonical Tool Registry, permission gate, Authorization, schemas, Trace, and Runtime reliability.
  *
  * Permission: `read_only`.
  * Retry safety: `safe`.
@@ -257,10 +256,8 @@ export function createDocumentTools(options: DocumentToolsOptions): DocumentTool
   const contextOf = (signal: AbortSignal | undefined): DocumentSourceProviderContext =>
     Object.freeze(signal ? { signal } : {});
 
-  // Keep the integration's import and construction path free of Framework
-  // runtime imports. The host's canonical Tool Registry validates this fixed
-  // spec when it is registered; no untrusted spec fields enter here.
-  const spec = structuredClone({
+  const extractTool = defineTool({
+    spec: {
       schemaVersion: 1,
       ...DOCUMENT_EXTRACT_TEXT_TOOL_REF,
       name: "Extract document text",
@@ -268,18 +265,11 @@ export function createDocumentTools(options: DocumentToolsOptions): DocumentTool
       inputSchema: EXTRACT_INPUT_SCHEMA,
       outputSchema: EXTRACT_OUTPUT_SCHEMA,
       permissionClasses: ["read_only"],
-  });
-  const freeze = (value: object): void => {
-    for (const nested of Object.values(value)) if (nested !== null && typeof nested === "object") freeze(nested);
-    Object.freeze(value);
-  };
-  freeze(spec);
-  const extractTool: ToolDefinition = Object.freeze({
-    spec: spec as ToolDefinition["spec"],
-    handler: Object.freeze({
-      execute: async (context: Parameters<ToolDefinition["handler"]["execute"]>[0]) =>
-        extractTextHandler(boundRead, context.input as unknown as ExtractDocumentInput, contextOf(context.signal), workerFactory),
-    }),
+    },
+    handler: {
+      execute: async ({ input, signal }) =>
+        extractTextHandler(boundRead, input as unknown as ExtractDocumentInput, contextOf(signal), workerFactory),
+    },
     retrySafety: "safe",
   });
 

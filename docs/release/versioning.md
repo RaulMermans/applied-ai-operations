@@ -5,7 +5,7 @@ AAO distinguishes several version identities. They are not interchangeable.
 | Identity | What it versions | Compatibility rule |
 | --- | --- | --- |
 | Repository Local V1 label | The source release candidate | Documented in [release notes](./local-v1-release-notes.md). Not an npm version. |
-| Source `package.json` `version` | Workspace packages remain `private: true` at `0.0.0` | Do not increment source manifests to imply publication; the pack builder stages separate versioned artifacts. |
+| npm `package.json` `version` | Unused while packages are `private: true` at `0.0.0` | Do not increment to imply publication. |
 | `AAO_FRAMEWORK_API_VERSION` | Public `@aao/framework` value exports | Integer. Adding/removing a root export is deliberate; a breaking change needs an ADR or migration note. |
 | `AAO_ADAPTER_CONTRACT_VERSION` | Adapter envelope | Integer. Independent of npm. |
 | Tool `id@version` | Exact Tool refs | No `latest`. A spec change is a new version. |
@@ -17,7 +17,7 @@ AAO distinguishes several version identities. They are not interchangeable.
 
 There is no monorepo release-management platform. Changing a public Framework export, a Tool spec, a Pack pin, or an Eval baseline is a reviewed source change in this repository.
 
-## SDK prerelease history
+## Sprint 31 SDK release candidate
 
 Sprint 32 changes the distributable project and CLI contents, so its local candidate is a new synchronized release set, `0.1.0-alpha.2`. The Sprint 31 `0.1.0-alpha.1` evidence remains historical. Source manifests remain private at `0.0.0`; qualification must bind packed `alpha.2` artifacts to a clean commit. The Framework root API version remains 1 because the project API is an additive explicit subpath.
 
