@@ -47,7 +47,7 @@ function jsonRequest(port, { method, path, cookie, csrf, body }) {
   });
 }
 
-async function startStudio(args, cwd, env, port) {
+async function startStudio(args, cwd, env, port, readyMarker = null) {
   const child = spawn("npx", ["--no-install", "aao", "studio", ...args, "--port", String(port)], {
     cwd,
     env: { ...env, AAO_CONTROL_PLANE_PORT: String(port) },
@@ -62,7 +62,8 @@ async function startStudio(args, cwd, env, port) {
     const onData = (chunk, stream) => {
       if (stream === "out") stdout += chunk;
       else stderr += chunk;
-      if (!started && stdout.includes(`Open http://127.0.0.1:${port}/studio`)) {
+      if (!started && stdout.includes(`Open http://127.0.0.1:${port}/studio`) &&
+          (readyMarker === null || stdout.includes(readyMarker))) {
         started = true;
         clearTimeout(timer);
         resolveReady();
@@ -179,6 +180,7 @@ const env = {
   AAO_EXECUTION_MODE: "fixture",
   AAO_MODEL_PROVIDER: "scripted",
 };
+let operationalChild = null;
 
 try {
   writeFileSync(join(sdkOnly, "package.json"), JSON.stringify({ name: "sdk-only", private: true, type: "module" }, null, 2));
@@ -212,7 +214,9 @@ try {
 
   const projectRoot = join(withStudio, "account-qualification");
   copyTrustedProject(projectRoot);
-  const operational = await startStudio(["--project", "account-qualification"], withStudio, env, 4012);
+  const operational = await startStudio(["--project", "account-qualification"], withStudio, env, 4012,
+    "AAO_STUDIO_REVIEWER_TOKEN=");
+  operationalChild = operational.child;
   const token = (name) => {
     const match = operational.stdout.match(new RegExp(`AAO_STUDIO_${name}_TOKEN=([a-f0-9]+)`));
     if (!match) throw new Error(`Missing ${name} token\n${operational.stdout}`);
@@ -281,12 +285,14 @@ try {
     throw new Error(`Final outcome was not a confirmed apply:\n${completed.text.slice(0, 800)}`);
   }
   await stopStudio(operational.child);
+  operationalChild = null;
 
   process.stdout.write("AAO_STUDIO_INDEPENDENT_INSTALL_VERIFIED\n");
   process.stdout.write("AAO_STUDIO_AUTOMATED_CONSUMER_JOURNEY_VERIFIED\n");
   process.stdout.write("AAO_INDEPENDENT_CONSUMER_JOURNEY_VERIFIED is not emitted; this is an automated fixture journey, not independent human adoption.\n");
   process.stdout.write(`consumer=${withStudio}\n`);
 } finally {
+  if (operationalChild) await stopStudio(operationalChild);
   rmSync(sdkOnly, { recursive: true, force: true });
   rmSync(withStudio, { recursive: true, force: true });
   rmSync(extraDir, { recursive: true, force: true });
