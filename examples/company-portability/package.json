@@ -41,7 +41,7 @@
     "@aao/model-runtime": "workspace:*",
     "@aao/tool-runtime": "workspace:*",
     "@aao/toolbox": "workspace:*",
-    "zod": "^3.24.3"
+    "zod": "^4.6.6"
   },
   "devDependencies": {
     "@aao/adapters": "workspace:*",

@@ -15,7 +15,7 @@ const ConfigSchema = z.object({ command: LaunchString, args: z.array(z.string().
 // Match the installed SDK's bounded schema envelope; do not translate dialects.
 const RemoteSchemaShape = z.object({
   type: z.literal("object"),
-  properties: z.record(JsonObjectSchema).optional(),
+  properties: z.record(z.string(), JsonObjectSchema).optional(),
   required: z.array(z.string()).optional(),
 });
 const RemoteSchema = JsonObjectSchema.refine((schema) => RemoteSchemaShape.safeParse(schema).success);

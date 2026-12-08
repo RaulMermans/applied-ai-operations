@@ -23,4 +23,6 @@ Sprint 32 changes the distributable project and CLI contents, so its local candi
 
 Sprint 32A assigns the dependency and bounded-validation candidate `0.1.0-alpha.3`. Its security status is blocked pending Zod remediation and current installed-runtime audits. The `alpha.2` record above remains historical.
 
+The Zod 4 remediation candidate uses the next synchronized version, `0.1.0-alpha.4`. It remains a candidate until the current commit passes both SDK and installed-runtime security gates.
+
 Distributable packages use a synchronized staged prerelease version, `0.1.0-alpha.1`. Source `package.json` versions stay at `0.0.0` and private. The SDK pack builder writes exact `0.1.0-alpha.1` dependencies for every internal edge in the 17-package Framework closure. It does not change Tool refs, Capability Pack pins, adapter contract versions, or workflow fingerprints. Future prereleases increment the alpha number as one release set; a breaking façade change still needs an ADR or migration note. See [distribution contract](sdk-distribution.md).

@@ -8,7 +8,7 @@ import type { WorkflowDiagnostic, WorkflowDiagnosticCode } from "./types.js";
  * satisfies this shape structurally.
  */
 interface SchemaValidationIssue {
-  path: (string | number)[];
+  path: PropertyKey[];
   message: string;
 }
 interface SchemaValidationError {
@@ -57,7 +57,7 @@ export function diagnosticsFromZodError(error: SchemaValidationError, rawSource:
   });
 }
 
-function deriveNodeId(rawSource: unknown, path: (string | number)[]): string | undefined {
+function deriveNodeId(rawSource: unknown, path: PropertyKey[]): string | undefined {
   if (path[0] !== "nodes" || typeof path[1] !== "number") return undefined;
   if (typeof rawSource !== "object" || rawSource === null) return undefined;
   const nodes = (rawSource as Record<string, unknown>).nodes;
@@ -68,7 +68,7 @@ function deriveNodeId(rawSource: unknown, path: (string | number)[]): string | u
   return typeof id === "string" ? id : undefined;
 }
 
-function deriveEdgeIndex(path: (string | number)[]): number | undefined {
+function deriveEdgeIndex(path: PropertyKey[]): number | undefined {
   if (path[0] !== "edges" || typeof path[1] !== "number") return undefined;
   return path[1];
 }

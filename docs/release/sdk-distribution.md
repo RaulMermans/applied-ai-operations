@@ -1,6 +1,6 @@
 # SDK distribution contract
 
-Sprint 32A's local candidate identity is `0.1.0-alpha.3` because dependency and validation changes alter the archives. Its security verdict remains blocked by Zod 3. The distribution graph, package allowlist, and namespace prerequisite below remain in force. See [ADR-039](../decisions/ADR-039-dependency-security-and-schema-integrity.md) and [Sprint 32A record](sprint-32a-completion.md).
+The current candidate identity is `0.1.0-alpha.4` because patched Zod 4 and its compatibility changes alter the archives. It must pass fresh Git-bound SDK and installed-runtime security qualification before publication. Sprint 32A `alpha.3` remains a blocked historical candidate. The distribution graph, package allowlist, and namespace prerequisite below remain in force. See [ADR-039](../decisions/ADR-039-dependency-security-and-schema-integrity.md) and [Sprint 32A record](sprint-32a-completion.md).
 
 Sprint 32 candidate artifacts use a new synchronized identity, `0.1.0-alpha.2`, and add the `@aao/framework/project` subpath plus installed CLI project commands. The Sprint 31 `0.1.0-alpha.1` qualification below remains historical. The Node 22 contract and dependency review are recorded in [ADR-038](../decisions/ADR-038-project-host-and-execution-cli.md) and [security review](sprint-32-security.md). The new candidate remains unqualified until the committed release verifier and independent consumers pass.
 

@@ -150,7 +150,7 @@ export const AuditEventDraftSchema = z.discriminatedUnion(
   "type",
   AUDIT_EVENT_TYPES.map((type) =>
     z.object({ type: z.literal(type), runId: RunIdSchema, actor: PrincipalSchema, target: AuditTargetSchema, occurredAt: isoTimestampSchema.optional(), key: AuditEventKeySchema, payload: AUDIT_EVENT_PAYLOAD_SCHEMAS[type] }).strict(),
-  ) as unknown as [z.ZodDiscriminatedUnionOption<"type">, ...z.ZodDiscriminatedUnionOption<"type">[]],
+  ) as unknown as [z.ZodType<AuditEventDraft> & z.core.$ZodTypeDiscriminable, ...(z.ZodType<AuditEventDraft> & z.core.$ZodTypeDiscriminable)[]],
 ).superRefine((draft, ctx) => {
   const type = draft.type as AuditEventType;
   if ((draft.target as AuditTarget).kind !== TARGET_KIND[type]) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["target"], message: `target must be a ${TARGET_KIND[type]}` });

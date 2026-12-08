@@ -64,7 +64,7 @@ export const ModelRequestSchema = z
     invocationId: identifierSchema,
     messages: z
       .array(ModelMessageSchema)
-      .min(1)
+      .min(1, "Array must contain at least 1 element(s)")
       .refine((messages) => messages.some((message) => message.role === "user"), "messages must include at least one user message"),
     output: ModelOutputSpecSchema,
     requiredCapabilities: z.array(ModelCapabilityIdSchema).optional(),
