@@ -135,15 +135,16 @@ Local V1 is complete at its qualified source-distribution boundary. The followin
 | 31 | SDK Distribution & Developer Adoption |
 | 32 | Project Scaffolding, Configuration & Execution CLI — technically qualified; dependency security blocked |
 | 32A | Dependency Security Closure & Schema Integrity — partial AI SDK and validation bounds; Zod closure blocked |
-| 33 | Durable Framework API & Persistent Approvals |
-| 34 | Governed External Side-Effect Execution |
-| 35 | Live Integration & Business Workflow Proof |
-| 36 | AAO Studio Foundation & Authenticated Operator API |
-| 37 | Studio Workflow Explorer, Run Inspector & Approval Inbox |
-| 38 | Studio Integration Hub, Capability Library & Evaluation Lab |
-| 39 | Independent Adoption, Release Qualification & Product Completion |
+| 32B | Zod isolation resolution — corpus and bounds on Zod 3; ADR-040 later accepted; canonical Zod 4.6.7; installed-runtime `SDK_SECURITY_PASS` on `0.1.0-alpha.5` |
+| 33 | Durable Framework API & Persistent Approvals — optional `createAAO({ durability })`, CLI resume/approvals, three-process installed proof; SDK `0.1.0-alpha.6` |
+| 34 | Governed External Side-Effect Execution — host-gated `external_side_effect`, approval-bound HTTP mutation proof, SDK `0.1.0-alpha.7` |
+| 35 | Live Integration & Business Workflow Proof — optional EspoCRM qualification Tools, governed Workflow, SDK `0.1.0-alpha.8`; live EspoCRM/Ollama remain environment-dependent |
+| 36 | AAO Studio Foundation & Authenticated Operator API | Complete (`SPRINT_36_STUDIO_FOUNDATION_COMPLETE`); live EspoCRM/Ollama remain `SPRINT_35_LIVE_INTEGRATION_NOT_VERIFIED` |
+| 37 | Studio Workflow Explorer, Run Inspector & Approval Inbox | Complete (`SPRINT_37_STUDIO_OPERATIONS_COMPLETE`); live EspoCRM/Ollama remain `SPRINT_35_LIVE_INTEGRATION_NOT_VERIFIED`; visual unresolved-outcome screenshot withheld |
+| 38 | Studio Integration Hub, Capability Library & Evaluation Lab | Complete (`SPRINT_38_STUDIO_PRODUCT_COMPLETE`); live EspoCRM/Ollama remain `SPRINT_35_LIVE_INTEGRATION_NOT_VERIFIED`; independent Studio install remains Sprint 39 |
+| 39 | Independent Adoption, Release Qualification & Product Completion | Native visualization and optional Studio pack implemented; live EspoCRM/Ollama and independent human adoption remain unverified |
 
-**AAO Studio boundary.** Studio is an optional visual control center for developers and operators, connected to authoritative runtime state. Workflow diagrams derive from compiled plans; timelines from canonical traces; approvals go through backend authorization; integration readiness comes from verified registrations; evaluation views show actual evidence. Studio owns no execution or authorization logic and invents no operational metrics. Sprint 32 does not implement Studio or add frontend infrastructure. Its reusable project inspection contract is the future Studio input.
+**AAO Studio boundary.** Studio is an optional visual control center for developers and operators, connected to authoritative runtime state. Sprint 36 delivered the authenticated local shell and read-only inspection ([ADR-044](../decisions/ADR-044-studio-composition-and-local-operator-boundary.md)). Sprint 37 adds host-attested requester/reviewer mutations, Workflow Explorer, Run Inspector, Approval resolve, and Audit ([ADR-045](../decisions/ADR-045-studio-operational-boundary.md), [Studio](../architecture/studio.md)). Sprint 38 adds Integration Hub, Capability Library, Evaluation Lab, and Project settings on the same Fastify process. Studio owns no execution engine and invents no operational metrics.
 
 ## Stable milestones
 

@@ -7,6 +7,11 @@ import {
   type OperatorInspectionService,
   type OperatorInspectionSource,
 } from "@aao/operator-inspection";
+import { registerStudioRoutes } from "./studio/routes.js";
+import { registerStudioStatic } from "./studio/static.js";
+import { createStudioSessionStore, parseCookie, type StudioSessionStore } from "./studio/session.js";
+import type { StudioHostContext } from "./studio/project-source.js";
+import { isExactStudioOrigin } from "./studio/origin.js";
 import {
   renderControlCenterHtml,
   renderIntegrationDiagnosticsHtml,
@@ -25,6 +30,10 @@ export interface BuildAppOptions {
    * inspection routes are registered. Requests can never supply sources or paths.
    */
   readonly inspectionSource?: OperatorInspectionSource;
+  /** Trusted Studio host selected at process startup. Browser requests cannot supply a project root. */
+  readonly studio?: StudioHostContext;
+  readonly studioSessions?: StudioSessionStore;
+  readonly studioDistRoot?: string;
 }
 
 const LOOPBACK_NAMES = new Set(["127.0.0.1", "localhost", "::1", "[::1]"]);
@@ -65,13 +74,19 @@ function sendError(reply: FastifyReply, err: unknown): FastifyReply {
 /** Builds the Fastify application without binding a port. Kept separate from
  * process startup (see server.ts) so it can be tested with `inject()`. */
 export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
-  const app = Fastify({ logger: false });
+  const app = Fastify({ logger: false, bodyLimit: 64 * 1024 });
 
   // Is the process alive? No dependency checks.
   app.get("/health/live", async () => healthPayload());
 
   // Have the dependencies that currently exist initialized successfully?
   app.get("/health/ready", async () => healthPayload());
+
+  const studioSessions = options.studioSessions ?? (options.studio ? createStudioSessionStore() : undefined);
+  if (options.studio && studioSessions) {
+    registerStudioRoutes(app, options.studio, studioSessions);
+    registerStudioStatic(app, options.studioDistRoot);
+  }
 
   if (options.inspectionSource === undefined) return app;
 
@@ -85,11 +100,22 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       path === "/" ||
       path.startsWith("/control-center");
     if (!inspected) return;
-    if (!isLoopbackRequest(request)) {
+    if (options.studio && options.studio.protectInspection) {
+      if (!isExactStudioOrigin(request, options.studio.allowedOrigin)) {
+        return reply.code(403).send({ error: { code: "INSPECTION_INVALID_REQUEST", message: "Project inspection requires the exact Studio origin." } });
+      }
+    } else if (!isLoopbackRequest(request)) {
       return reply.code(403).send({ error: { code: "INSPECTION_INVALID_REQUEST", message: "Control Center accepts loopback requests only." } });
     }
     if (request.method !== "GET" && request.method !== "HEAD") {
       return reply.code(405).header("allow", "GET, HEAD").send({ error: { code: "INSPECTION_INVALID_REQUEST", message: "Inspection surface is read-only." } });
+    }
+    if (options.studio?.protectInspection && studioSessions) {
+      const sid = parseCookie(request.headers.cookie, studioSessions.cookieName());
+      const session = sid ? studioSessions.get(sid) : undefined;
+      if (!session) {
+        return reply.code(401).header("cache-control", "no-store").send({ error: { code: "STUDIO_UNAUTHENTICATED", message: "Protected project inspection requires a Studio session." } });
+      }
     }
   });
 

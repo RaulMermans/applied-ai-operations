@@ -29,6 +29,7 @@ export {
   JsonValueSchema,
   JsonArraySchema,
   JsonObjectSchema,
+  JSON_COLLECTION_LIMITS,
   type EntityVersion,
   type WorkflowId,
   type NodeId,
@@ -53,8 +54,10 @@ export {
 } from "./common.js";
 
 export { canonicalJsonStringify } from "./json.js";
+export { cloneJsonValue, isJsonSafe, JSON_SAFETY_LIMITS } from "./json-safety.js";
 
 export {
+  GOVERNANCE_LIMITS,
   PermissionClassSchema,
   PermissionClassesSchema,
   PolicyDecisionValueSchema,
@@ -89,6 +92,7 @@ export {
 export { RunStatusSchema, NodeStatusSchema, RunRecordSchema, type RunStatus, type NodeStatus, type RunRecord } from "./run.js";
 
 export {
+  WORKFLOW_LIMITS,
   NodeKindSchema,
   NodeDefinitionSchema,
   EdgeDefinitionSchema,
@@ -118,6 +122,28 @@ export {
   type ApprovalStatus,
   type ApprovalRecord,
 } from "./approval.js";
+
+export {
+  ExternalTargetSchema,
+  ProviderIdempotencySchema,
+  GovernedExternalActionProposalSchema,
+  ExternalExecutionOutcomeSchema,
+  ExternalActionIntentStatusSchema,
+  ExternalProviderInvocationStateSchema,
+  ExternalRecoveryStatusSchema,
+  ExternalActionRecordSchema,
+  fingerprintGovernedExternalAction,
+  externalIdempotencyKey,
+  parseGovernedExternalActionProposal,
+  type ExternalTarget,
+  type ProviderIdempotency,
+  type GovernedExternalActionProposal,
+  type ExternalExecutionOutcome,
+  type ExternalActionIntentStatus,
+  type ExternalProviderInvocationState,
+  type ExternalRecoveryStatus,
+  type ExternalActionRecord,
+} from "./external-action.js";
 
 export {
   EVAL_LIMITS,

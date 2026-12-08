@@ -59,6 +59,7 @@ describe("@aao/tool-runtime dependency boundary", () => {
     expect(sourceFiles.map((file) => relative(srcDir, file)).sort()).toEqual([
       "execution-id.ts",
       "executor.ts",
+      "external-gate.ts",
       "index.ts",
       "permissions.ts",
       "registry.ts",

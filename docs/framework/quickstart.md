@@ -123,7 +123,8 @@ console.log(final.execution?.run.status); // COMPLETED — the draft ran exactly
 
 - **Rejection.** `app.approvals.reject(approvalId, ben)` followed by `continue` fails the Run with `APPROVAL_REJECTED`, and the Tool never runs.
 - **Continuing too early.** Calling `continue` before anyone decides returns `APPROVAL_STILL_PENDING`.
-- **Restarts.** Approvals live in this app's memory. For restart-safe waits, use the lower-level `@aao/durability`.
+- **Restarts.** The default app is in-memory. For restart-safe waits, pass `durability: { store: createFileDurabilityStore({ root: "./.aao/state" }) }` into `createAAO` (import `createFileDurabilityStore` from `@aao/framework`) and call `update.resume("run-042")` in a new process. `resume` reloads persisted truth. A second resume of a completed Run returns the completed outcome without calling the draft handler again. See [ADR-041](../decisions/ADR-041-framework-durability-composition.md) and the [durable account-update proof](../proofs/durable-account-update.md).
+- **External mutation.** Add `externalExecution: { enabled: true, tools: [{ id, version }] }` plus Tool `external` metadata. A global flag is not enough. See [ADR-042](../decisions/ADR-042-governed-external-execution.md) and the [governed CRM proof](../proofs/governed-crm-update.md).
 
 ## 3. A model step through an explicit adapter
 
@@ -206,7 +207,7 @@ What the adapter contract guarantees:
 
 - **Node kinds.** It runs `tool`, `approval`, `model`, `agent`, `deterministic`, and `final_output` nodes. `evaluator` nodes are refused at `prepareWorkflow` with `FRAMEWORK_FEATURE_NOT_AVAILABLE`.
 - **Adapters.** There is no LangGraph or other `agent_runtime` adapter, no adapter discovery or module loading, and no concrete adapter exported from `@aao/framework`. Verify your own adapter with `@aao/framework/conformance` ([adapter contract](../architecture/adapter-contract.md)).
-- **Tool permission classes.** Tools requiring `external_side_effect`, `destructive`, or `sensitive_data` stay unsupported, whatever the grants or an adapter's claims.
+- **Tool permission classes.** `external_side_effect` requires `createAAO({ durability, externalExecution })` and a bound Approval. `destructive` and `sensitive_data` stay unsupported. See [governed external execution](../architecture/governed-external-execution.md) and [real-provider integration](../guides/integrate-real-provider.md).
 - **Identity.** It does not authenticate anyone. `principalForRun` is your host's identity boundary.
 - **Secrets.** Keep credentials out of definitions and manifests. Your handlers and adapters own their own dependencies.
 

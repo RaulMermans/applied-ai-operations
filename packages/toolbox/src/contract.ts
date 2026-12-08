@@ -212,7 +212,7 @@ function parseManifest(input: unknown): ToolboxManifest {
   if (!isJsonData(input) || input === null || typeof input !== "object" || Array.isArray(input)) throw new ToolboxError("TOOLBOX_MANIFEST_INVALID", "manifest must be a plain JSON object (no functions, class instances, symbols, or accessors)");
   const candidate = jsonClone(input) as Record<string, unknown>;
   const parsed = ToolboxManifestSchema.safeParse({ schemaVersion: 1, ...candidate });
-  if (!parsed.success) throw new ToolboxError("TOOLBOX_MANIFEST_INVALID", "manifest does not satisfy ToolboxManifestSchema", parsed.error.issues.map((issue) => `${issue.path.join(".") || "(manifest)"}: ${issue.message}`));
+  if (!parsed.success) throw new ToolboxError("TOOLBOX_MANIFEST_INVALID", "manifest does not satisfy ToolboxManifestSchema", parsed.error.issues.map((issue) => `${issue.path.map(String).join(".") || "(manifest)"}: ${issue.message}`));
   const manifest = parsed.data;
   manifest.entries.sort((a, b) => compareRefs(a.toolRef, b.toolRef));
   for (const entry of manifest.entries) entry.tags.sort(compareCodeUnits);

@@ -52,6 +52,8 @@ export interface ApprovalRepository {
   create(record: ApprovalRecord): ApprovalRecord;
   /** Replaces a `pending` record with its resolution. Returns false, writing nothing, when the stored record is no longer `pending`. */
   compareAndSetResolution(approvalId: string, resolved: ApprovalRecord): boolean;
+  /** Bounded enumeration for local inspection. Optional so historical in-process mocks keep compiling. */
+  list?(): readonly ApprovalRecord[];
 }
 
 /** Process-local repository: the Sprint 12 behavior, for nondurable use. A crash loses its approvals. */
@@ -70,6 +72,9 @@ export function createInMemoryApprovalRepository(): ApprovalRepository {
       if (records.get(approvalId)?.status !== "pending") return false;
       records.set(approvalId, immutableRecord(resolved));
       return true;
+    },
+    list(): readonly ApprovalRecord[] {
+      return [...records.values()].sort((left, right) => left.approvalId.localeCompare(right.approvalId));
     },
   });
 }

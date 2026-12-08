@@ -47,7 +47,7 @@ function installedClosure(packageManager, consumer, lock) {
 
 export function parsePnpmClosureEntry(entry) {
   // pnpm appends peer resolutions after the package version, e.g.
-  // ai@6.0.220_zod@3.25.76. The greedy name match previously read zod as ai's version.
+  // ai@6.0.220_zod@4.6.7. The greedy name match previously read zod as ai's version.
   const match = /^(@[^+]+\+[^@]+|[^@]+)@([^_]+)(?:_|$)/.exec(entry);
   return match ? { name: match[1].startsWith("@") ? match[1].replace("+", "/") : match[1], version: match[2] } : null;
 }

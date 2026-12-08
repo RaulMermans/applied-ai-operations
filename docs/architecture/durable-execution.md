@@ -7,13 +7,17 @@ Durability persists and restores Runtime truth; it never redefines it. There is 
 ## Layers
 
 ```text
+@aao/framework (optional createAAO({ durability }))
+     │
+     ▼
 @aao/durability ──► @aao/runtime, @aao/approval, @aao/workflow-dsl, @aao/contracts
      │
-     ├── contracts      RunManifest, DurableCheckpoint, DurableOperation, CancellationRecord
+     ├── contracts      RunManifest (+ requester, hostBindingsFingerprint), DurableCheckpoint, DurableOperation, CancellationRecord
      ├── fingerprint    planFingerprint (canonical JSON + SHA-256)
-     ├── store          DurabilityStore port (storage-neutral)
-     ├── file-store     local filesystem reference store (single host, single writer)
+     ├── store          DurabilityStore port (storage-neutral) + bounded listRunIds
+     ├── file-store     local filesystem reference store (single host, exclusive directory writer lock, external-action journal)
      ├── recovery       checkpoint → execution; operation ledger → recovery plan
+     ├── inspection     inspectDurableRun / listDurableRuns / inspectApprovalRecord / listDurableApprovals
      └── host           createDurableRuntimeHost: execute / resume / getRun / getApproval / requestCancellation
 ```
 
@@ -157,7 +161,9 @@ The reference store has these properties:
 - Paths come from hashed, validated identifiers, and symlinked store directories are refused.
 - Errors are redacted to fixed codes.
 
-It is local, single-host, and single-writer: one store instance serializes per-Run mutations, and stale writes are rejected. There are no leases, workers, or queues.
+It is local, single-host, and single-writer: one store instance serializes per-Run mutations, and stale writes are rejected. The file store claims `<root>/.writer.lock/` with exclusive `mkdir` and `owner.json`. Only `ESRCH` counts as a dead owner. Stale takeover uses a token-keyed grave that is left in place. `DURABILITY_CONCURRENT_WRITER` is fail-closed. That is not a distributed lock, lease, or multi-host coordinator.
+
+Sprint 33 composes this store through `createAAO({ durability: { store } })` so SDK and CLI consumers do not assemble the durable host themselves. See [ADR-041](../decisions/ADR-041-framework-durability-composition.md).
 
 ## Host API
 
@@ -177,7 +183,7 @@ await host.requestCancellation(runId, { requestedBy: { id: "user.alice", type: "
 
 Out of scope:
 
-- External side effects, destructive operations, and sensitive data. They remain unsupported.
+- Destructive operations and sensitive data remain unsupported. Host-gated `external_side_effect` is documented in [governed external execution](governed-external-execution.md).
 - Exactly-once execution.
 - Distributed, multi-host, or HA storage.
 - Queues, schedulers, and worker pools.

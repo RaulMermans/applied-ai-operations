@@ -22,7 +22,9 @@
 export { AAO_FRAMEWORK_API_VERSION } from "./version.js";
 export { AAOFrameworkError, type AAOFrameworkDiagnostic, type AAOFrameworkErrorCode } from "./errors.js";
 export { defineAgent, defineEval, defineGovernance, defineModelPolicy, defineTool, defineWorkflow, type ToolDefinition, type ToolDefinitionInput } from "./definitions.js";
-export { createAAO, type AAOApp, type AAOApprovals, type AAOClock, type AAOOptions, type ExecuteWorkflowInput, type PreparedWorkflow, type PrepareWorkflowOptions, type PrincipalForRun } from "./app.js";
+export { createAAO, type AAOApp, type AAOApprovals, type AAOClock, type AAOOptions, type AAORuns, type ExecuteWorkflowInput, type PreparedWorkflow, type PrepareWorkflowOptions, type PrincipalForRun } from "./app.js";
+export { createFileDurabilityStore } from "@aao/durability";
+export type { DurabilityStore, DurableApprovalInspection, DurableRunInspection, DurableRunResult, ExternalActionInspection } from "@aao/durability";
 export type { AgentDefinition, ModelBindingDefinition } from "./models.js";
 
 // The adapter and portability contract (ADR-025), re-exported by name from
@@ -40,6 +42,8 @@ export type {
   AgentSpec,
   ApprovalRecord,
   EvalDefinition,
+  ExternalActionRecord,
+  GovernedExternalActionProposal,
   GovernanceConfiguration,
   JsonObject,
   JsonValue,

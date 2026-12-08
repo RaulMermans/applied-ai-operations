@@ -4,11 +4,13 @@ This document describes only what exists in the repository today. It does not de
 
 ```text
 apps/
-  control-plane/     AAO Control Plane — a local Fastify HTTP process
+  control-plane/     AAO Control Plane — local Fastify HTTP process, Control Center, Studio API
+  studio/             Optional AAO Studio frontend (Vite/React; not in the SDK closure)
   worker/             AAO Worker — a local, separate process boundary
 
 packages/
   framework/               @aao/framework — public developer surface: define* helpers, createAAO host, the aao CLI (Sprint 19)
+  integration-espocrm/     @aao/integration-espocrm — optional EspoCRM qualification Tools (Sprint 35; outside the SDK closure)
   toolbox/                 @aao/toolbox — curated reusable Tools + catalog; the AAO Core Toolbox (Sprint 21; above the Framework)
   adapters/                @aao/adapters — vendor-free adapter and portability contract (Sprint 20)
   config/                  @aao/config — deterministic runtime configuration
@@ -127,7 +129,7 @@ Durable execution (Sprint 14). Its parts:
 - The storage-neutral `DurabilityStore` port and the local filesystem reference store (atomic writes, single host, single writer), including a durable `ApprovalRepository`.
 - The deterministic recovery planner and `createDurableRuntimeHost` (`execute`, `resume`, `getRun`, `getApproval`, `requestCancellation`).
 
-Production dependencies: `@aao/contracts`, `@aao/runtime`, `@aao/approval`, `@aao/workflow-dsl`, `zod`. Governance and Tool Runtime are test-only. No package depends on it. After `pnpm build`, run `pnpm --filter @aao/durability smoke` for the real multi-process restart smoke. See [ADR-019](../decisions/ADR-019-durable-execution-checkpoints-and-replay.md) and [durable execution](../architecture/durable-execution.md).
+Production dependencies: `@aao/contracts`, `@aao/runtime`, `@aao/approval`, `@aao/workflow-dsl`, `zod`. Governance and Tool Runtime are test-only. `@aao/framework` depends on it for optional durable `createAAO({ durability })` (Sprint 33). After `pnpm build`, run `pnpm --filter @aao/durability smoke` for the Core multi-process restart smoke, `pnpm proof:durable-framework` for the installed durable SDK proof, and `pnpm proof:external-execution` for the governed HTTP mutation proof. See [ADR-019](../decisions/ADR-019-durable-execution-checkpoints-and-replay.md), [ADR-041](../decisions/ADR-041-framework-durability-composition.md), [ADR-042](../decisions/ADR-042-governed-external-execution.md), and [durable execution](../architecture/durable-execution.md).
 
 ## `packages/mcp-connector` — `@aao/mcp-connector`
 

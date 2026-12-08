@@ -8,6 +8,7 @@ import { executeTool, type ToolRuntimeDependencies } from "./executor.js";
 import { toolTraceObserver } from "./tool-trace.js";
 import { toolAccessAuditBinding } from "./tool-audit.js";
 import { checkToolPermissionSupport } from "./permissions.js";
+import { externalSupportAllowed, type ExternalExecutionAdmission } from "./external-gate.js";
 import { resolveToolBinding, toolRecoverySafety } from "./registry.js";
 import { ToolRefSchema, type ToolFailure, type ToolRef } from "./types.js";
 
@@ -49,7 +50,14 @@ export function classifyToolFailure(failure: Pick<ToolFailure, "code" | "handler
     case "TOOL_AUTHORIZATION_DENIED":
       return "AUTHORIZATION";
     case "TOOL_PERMISSION_UNSUPPORTED":
+    case "TOOL_EXTERNAL_EXECUTION_DISABLED":
+    case "TOOL_EXTERNAL_CANCELLED":
+    case "TOOL_EXTERNAL_RECOVERY_BLOCKED":
       return "POLICY";
+    case "TOOL_APPROVAL_REQUIRED":
+    case "TOOL_APPROVAL_BINDING_MISMATCH":
+    case "TOOL_EXTERNAL_PROVIDER_BINDING_INVALID":
+      return "AUTHORIZATION";
     case "TOOL_EXECUTION_FAILED":
       return failure.handlerFailureRetryable === true ? "TRANSIENT_DEPENDENCY" : "EXECUTION";
     case "INVALID_TOOL_REQUEST":
@@ -84,6 +92,13 @@ export interface ToolNodeDependencies extends ToolRuntimeDependencies {
   resolveAuthorizationContext: ResolveToolAuthorizationContext;
   /** Optional emit-only Audit port (ADR-021) for Tool access decisions; never read. */
   audit?: AuditPort;
+  /**
+   * When present, `external_side_effect` Tools may pass preflight for the
+   * listed host gate. Execution still requires a bound Approval inside
+   * `executeTool`.
+   */
+  resolveExternalExecution?: (target: ToolAuthorizationTarget & { runId: string; stateRevision: number }) => ExternalExecutionAdmission | undefined | Promise<ExternalExecutionAdmission | undefined>;
+  eligibleExternalTool?: (toolRef: ToolRef) => boolean;
 }
 
 /**
@@ -117,14 +132,22 @@ export function createToolNodeExecutor(dependencies: ToolNodeDependencies): Node
   function validate(config: JsonObject): { ok: true; config: ToolNodeConfig } | { ok: false; issues: string[] } {
     const parsed = ToolNodeConfigSchema.safeParse(config);
     if (!parsed.success) {
-      return { ok: false, issues: parsed.error.issues.map((issue) => `${issue.path.join(".") || "(config)"}: ${issue.message}`) };
+      return { ok: false, issues: parsed.error.issues.map((issue) => `${issue.path.map(String).join(".") || "(config)"}: ${issue.message}`) };
     }
     const { toolRef } = parsed.data;
     const spec = tools.getSpec(toolRef);
     if (spec === undefined) return { ok: false, issues: [`toolRef: TOOL_NOT_FOUND: tool "${toolRef.id}" version "${toolRef.version}" is not registered`] };
     const support = checkToolPermissionSupport(spec);
-    if (!support.supported) {
-      return { ok: false, issues: [`toolRef: TOOL_PERMISSION_UNSUPPORTED: tool "${toolRef.id}" version "${toolRef.version}" requires unsupported permission classes: ${support.unsupported.join(", ")}`] };
+    const gated = dependencies.eligibleExternalTool?.(toolRef) === true
+      ? externalSupportAllowed(spec.permissionClasses, {
+          enabled: true, durable: true, cancelled: false, recoveryPermitsExecution: true, eligibleTool: true,
+          runId: "preflight.run", workflowId: "preflight.workflow", workflowVersion: "0", stateRevision: 0,
+          requestingPrincipal: { id: "preflight", type: "system" }, approvals: [],
+          persistIntent: async () => undefined, persistInvocation: async () => undefined, persistOutcome: async () => undefined, runExternalActions: [],
+        })
+      : support.supported ? [] : support.unsupported;
+    if (gated.length > 0) {
+      return { ok: false, issues: [`toolRef: TOOL_PERMISSION_UNSUPPORTED: tool "${toolRef.id}" version "${toolRef.version}" requires unsupported permission classes: ${gated.join(", ")}`] };
     }
     return { ok: true, config: parsed.data };
   }
@@ -178,7 +201,15 @@ export function createToolNodeExecutor(dependencies: ToolNodeDependencies): Node
       // non-conforming one TOOL_INPUT_SCHEMA_MISMATCH) like any untrusted request.
       const request = { schemaVersion: 1, toolExecutionId, toolRef, input: context.state.values[inputStateKey] };
       const audit = toolAccessAuditBinding(dependencies.audit, context);
-      const outcome = await executeTool({ request, tools, authorizationContext: authorizationContext as AuthorizationContext, signal: context.signal, ...(observer ? { observer } : {}), ...(audit ? { audit } : {}) });
+      let externalExecution: ExternalExecutionAdmission | undefined;
+      if (typeof dependencies.resolveExternalExecution === "function") {
+        try {
+          externalExecution = await dependencies.resolveExternalExecution(Object.freeze({ runId: context.runId, nodeId: context.node.id, toolRef: Object.freeze({ ...toolRef }), stateRevision: context.state.revision }));
+        } catch {
+          externalExecution = undefined;
+        }
+      }
+      const outcome = await executeTool({ request, tools, authorizationContext: authorizationContext as AuthorizationContext, signal: context.signal, ...(observer ? { observer } : {}), ...(audit ? { audit } : {}), ...(externalExecution ? { externalExecution } : {}) });
       // Only the Tool failure code and its classification go upward; the authorization reason stays with direct callers.
       if (!outcome.ok) return fail(outcome.failure.code, outcome.failure.handlerFailureRetryable);
       return { ok: true, statePatch: { [resultStateKey]: outcome.result } };

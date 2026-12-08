@@ -10,17 +10,21 @@ The Sprint 31 release candidate preserves this root value-export list. The packa
 
 Value exports (API version `AAO_FRAMEWORK_API_VERSION = 1`):
 
-`AAOFrameworkError`, `AAO_ADAPTER_CONTRACT_VERSION`, `AAO_FRAMEWORK_API_VERSION`, `AdapterContractError`, `checkAdapterCompatibility`, `createAAO`, `defineAdapterManifest`, `defineAgent`, `defineEval`, `defineGovernance`, `defineModelAdapter`, `defineModelPolicy`, `defineTool`, `defineWorkflow`.
+`AAOFrameworkError`, `AAO_ADAPTER_CONTRACT_VERSION`, `AAO_FRAMEWORK_API_VERSION`, `AdapterContractError`, `checkAdapterCompatibility`, `createAAO`, `createFileDurabilityStore`, `defineAdapterManifest`, `defineAgent`, `defineEval`, `defineGovernance`, `defineModelAdapter`, `defineModelPolicy`, `defineTool`, `defineWorkflow`.
 
 Subpath `@aao/framework/conformance`: adapter conformance verification.
 
-CLI (`aao`): `init`, `doctor`, `workflow list|validate|compile`, `run` with an explicitly selected trusted host, `eval ci|adapters|baseline propose`, `adapters matrix`, and `inspect …`. A bare Workflow file remains inert and cannot be run as code.
+CLI (`aao`): `init`, `doctor`, `workflow list|validate|compile`, `run` / `resume` / `cancel` with an explicitly selected trusted host, `runs list|inspect`, `approvals list|inspect|approve|reject`, `eval ci|adapters|baseline propose`, `adapters matrix`, and `inspect …`. A bare Workflow file remains inert and cannot be run as code. Durable CLI commands require `durability.store` in `aao.project.json`. Approval decisions use `host.attestedPrincipal`; there is no `--approve-all` or principal flag.
+
+Optional durability: `createAAO({ durability: { store: createFileDurabilityStore({ root }) } })`. `createDurableRuntimeHost` is not a public Framework export. Inspection types `DurableRunInspection` and `DurableApprovalInspection` are the Studio-ready contracts.
 
 **Host responsibilities:** `principalForRun` (or a company-host `trustedIdentity`), Tool handlers, optional model adapters/bindings/policies/agents/deterministic executors, optional Trace/Audit ports.
 
 **Supported node kinds through `createAAO`:** `tool`, `approval`, `model`, `agent`, `deterministic`, `final_output`. `evaluator` nodes are refused at preparation.
 
-**Supported Tool permission classes that can execute:** `read_only`, `write_draft`. Other classes fail closed at the Tool Runtime support gate.
+**Supported Tool permission classes that can execute:** `read_only`, `write_draft`. `external_side_effect` executes only when `createAAO({ durability, externalExecution: { enabled: true, tools } })` lists that Tool and `executeTool` has a bound human Approval of the exact action. `destructive` and `sensitive_data` fail closed. See [governed external execution](../architecture/governed-external-execution.md).
+
+Optional `externalExecution` does not replace Governance or the Approval Engine. Inspection type `ExternalActionInspection` is included on durable Run inspect when a governed external action exists.
 
 `createAAO()` is not an authentication system. Hardened actor tokens and persistent Run bindings exist on `createCompanyAAO({ trustedIdentity })` in the company-portability proof, not on every Framework app.
 

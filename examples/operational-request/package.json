@@ -27,7 +27,7 @@
     "@aao/approval": "workspace:*",
     "@aao/framework": "workspace:*",
     "@aao/tool-runtime": "workspace:*",
-    "zod": "^4.6.6"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@aao/adapters": "workspace:*",

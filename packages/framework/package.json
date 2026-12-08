@@ -47,6 +47,7 @@
     "@aao/approval": "workspace:*",
     "@aao/authorization": "workspace:*",
     "@aao/contracts": "workspace:*",
+    "@aao/durability": "workspace:*",
     "@aao/evaluation": "workspace:*",
     "@aao/governance": "workspace:*",
     "@aao/mcp-connector": "workspace:*",
@@ -56,6 +57,6 @@
     "@aao/runtime": "workspace:*",
     "@aao/tool-runtime": "workspace:*",
     "@aao/workflow-dsl": "workspace:*",
-    "zod": "^4.6.6"
+    "zod": "^4.6.7"
   }
 }

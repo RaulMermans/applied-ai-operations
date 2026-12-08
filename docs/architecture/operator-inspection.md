@@ -4,7 +4,8 @@
 
 ```text
 Canonical components → OperatorInspectionSource (trusted host) → projections/service
-   → CLI (aao inspect) | HTTP API (/api/v1/inspection) | local UI (/ and /control-center and /control-center/runs/:runId)
+   → CLI (aao inspect) | HTTP API (/api/v1/inspection) | local UI (/ and /control-center) | AAO Studio (/studio)
+When Studio is bound to `--project`, the Control Center HTML and `/api/v1/inspection/*` require a Studio session. `--demo` remains the unauthenticated fallback.
 ```
 
 ## Source contract

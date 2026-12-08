@@ -24,6 +24,10 @@ export const RunManifestSchema = z
     workflowVersion: entityVersionSchema,
     planFingerprint: sha256Hex,
     createdAt: isoTimestampSchema,
+    /** Immutable original requester attested at start. Absent on pre-Sprint-33 records; never inferred. */
+    requester: PrincipalSchema.optional(),
+    /** SHA-256 of trusted host capability registrations captured at start. Evidence for resume compatibility. */
+    hostBindingsFingerprint: sha256Hex.optional(),
   })
   .strict();
 export type RunManifest = z.infer<typeof RunManifestSchema>;
@@ -45,7 +49,7 @@ export const DurableCheckpointSchema = z
     planFingerprint: sha256Hex,
     createdAt: isoTimestampSchema,
     executionSnapshot: RuntimeExecutionSnapshotSchema,
-    executionHistory: z.array(NodeExecutionRecordSchema),
+    executionHistory: z.array(NodeExecutionRecordSchema).max(10_000),
     /** Bounded terminal-failure evidence on a FAILED/CANCELLED boundary. */
     failure: RuntimeFailureSchema.optional(),
     /** Evidence of the Governance configuration in force at an approval wait. Never authority. */
@@ -115,13 +119,16 @@ export const DURABILITY_FAILURE_CODES = [
   "DURABLE_RUN_ALREADY_EXISTS",
   "DURABLE_RUN_NOT_FOUND",
   "DURABLE_RUN_BUSY",
+  "DURABLE_RUN_OWNER_MISMATCH",
   "DURABILITY_INVALID_INPUT",
   "DURABILITY_PLAN_MISMATCH",
+  "DURABILITY_HOST_BINDINGS_MISMATCH",
   "DURABILITY_CORRUPT_STATE",
   "DURABILITY_CONFLICT",
   "DURABILITY_IO_FAILED",
   "DURABILITY_UNSAFE_REPLAY",
   "DURABILITY_RECOVERY_REPLAY_EXHAUSTED",
+  "DURABILITY_CONCURRENT_WRITER",
 ] as const;
 export type DurabilityFailureCode = (typeof DURABILITY_FAILURE_CODES)[number];
 

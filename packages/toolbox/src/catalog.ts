@@ -220,5 +220,5 @@ function searchableFields(entry: ToolboxCatalogEntry): Record<ToolboxSearchField
 }
 
 function invalidQuery(what: string, issues: ReadonlyArray<{ path: ReadonlyArray<PropertyKey>; message: string }>): ToolboxError {
-  return new ToolboxError("TOOLBOX_QUERY_INVALID", `${what} is invalid`, issues.map((issue) => `${issue.path.join(".") || `(${what})`}: ${issue.message}`));
+  return new ToolboxError("TOOLBOX_QUERY_INVALID", `${what} is invalid`, issues.map((issue) => `${issue.path.map(String).join(".") || `(${what})`}: ${issue.message}`));
 }

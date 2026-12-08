@@ -1,4 +1,4 @@
-import { RetrySafetySchema, ToolIdempotencySchema, ToolSpecSchema, type RecoverySafety, type RetrySafety, type ToolIdempotency, type ToolSpec } from "@aao/contracts";
+import { ProviderIdempotencySchema, RetrySafetySchema, ToolIdempotencySchema, ToolSpecSchema, identifierSchema, type ProviderIdempotency, type RecoverySafety, type RetrySafety, type ToolIdempotency, type ToolSpec } from "@aao/contracts";
 import { isJsonSafe } from "@aao/runtime";
 import { compileToolSchema, type CompiledToolSchema } from "./schema-validator.js";
 import type { RegisteredTool, ToolHandler, ToolRef } from "./types.js";
@@ -49,6 +49,7 @@ export interface ToolBinding {
   readonly outputSchema: CompiledToolSchema;
   readonly retrySafety: RetrySafety;
   readonly idempotency: ToolIdempotency;
+  readonly external?: Readonly<{ operation: string; targetSystem: string; providerIdempotency: ProviderIdempotency }>;
 }
 
 /**
@@ -76,6 +77,19 @@ export function createToolRegistry(): ToolRegistry {
       }
       const idempotency = ToolIdempotencySchema.safeParse(tool.idempotency ?? "none");
       if (!idempotency.success) throw new Error(`ToolRegistry: tool "${spec.id}" version "${spec.version}" has an invalid idempotency.`);
+      let external: ToolBinding["external"];
+      if (tool.external !== undefined) {
+        const operation = identifierSchema.safeParse(tool.external.operation);
+        const targetSystem = identifierSchema.safeParse(tool.external.targetSystem);
+        const providerIdempotency = ProviderIdempotencySchema.safeParse(tool.external.providerIdempotency);
+        if (!operation.success || !targetSystem.success || !providerIdempotency.success) {
+          throw new Error(`ToolRegistry: tool "${spec.id}" version "${spec.version}" has an invalid external registration.`);
+        }
+        if (!spec.permissionClasses.includes("external_side_effect")) {
+          throw new Error(`ToolRegistry: tool "${spec.id}" version "${spec.version}" cannot declare external metadata without external_side_effect.`);
+        }
+        external = Object.freeze({ operation: operation.data, targetSystem: targetSystem.data, providerIdempotency: providerIdempotency.data });
+      }
       const key = toolKey(spec);
       if (tools.has(key)) throw new Error(`ToolRegistry: tool "${spec.id}" version "${spec.version}" is already registered.`);
 
@@ -84,7 +98,7 @@ export function createToolRegistry(): ToolRegistry {
       const outputSchema = compileToolSchema(cloneSpec(spec).outputSchema);
       if (!outputSchema.ok) throw new Error(`ToolRegistry: tool "${spec.id}" version "${spec.version}" has an unsupported outputSchema: ${outputSchema.issues.join("; ")}`);
 
-      tools.set(key, Object.freeze({ spec: deepFreeze(spec), handler: captureHandler(tool.handler), inputSchema: inputSchema.schema, outputSchema: outputSchema.schema, retrySafety: retrySafety.data, idempotency: idempotency.data }));
+      tools.set(key, Object.freeze({ spec: deepFreeze(spec), handler: captureHandler(tool.handler), inputSchema: inputSchema.schema, outputSchema: outputSchema.schema, retrySafety: retrySafety.data, idempotency: idempotency.data, ...(external ? { external } : {}) }));
     },
     getSpec(ref: ToolRef): ToolSpec | undefined {
       const tool = tools.get(toolKey(ref));
@@ -121,12 +135,19 @@ export function resolveToolBinding(registry: ToolRegistry, ref: ToolRef): ToolBi
  *   declared `idempotency: "execution_id"` (a draft could otherwise be
  *   created twice).
  *
- * Everything else, including every unsupported permission class, is `unsafe`.
+ * An `external_side_effect` Tool is recovery-safe only when it declared
+ * `idempotency: "execution_id"` and explicit provider idempotency
+ * `"supported"`. The handler must reconcile before mutating. Destructive
+ * and sensitive-data Tools remain unsafe.
  */
-export function toolRecoverySafety(binding: Pick<ToolBinding, "spec" | "retrySafety" | "idempotency">): RecoverySafety {
+export function toolRecoverySafety(binding: Pick<ToolBinding, "spec" | "retrySafety" | "idempotency" | "external">): RecoverySafety {
   const classes = binding.spec.permissionClasses;
+  if (classes.some((permissionClass) => permissionClass === "destructive" || permissionClass === "sensitive_data")) return "unsafe";
   if (classes.every((permissionClass) => permissionClass === "read_only")) return binding.retrySafety === "safe" || binding.idempotency === "execution_id" ? "safe" : "unsafe";
   if (classes.every((permissionClass) => permissionClass === "read_only" || permissionClass === "write_draft")) return binding.idempotency === "execution_id" ? "safe" : "unsafe";
+  if (classes.includes("external_side_effect") && classes.every((permissionClass) => permissionClass === "read_only" || permissionClass === "write_draft" || permissionClass === "external_side_effect")) {
+    return binding.idempotency === "execution_id" && binding.external?.providerIdempotency === "supported" ? "safe" : "unsafe";
+  }
   return "unsafe";
 }
 

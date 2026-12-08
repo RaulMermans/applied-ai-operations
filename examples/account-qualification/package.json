@@ -1,0 +1,23 @@
+{
+  "name": "@aao/example-account-qualification",
+  "private": true,
+  "version": "0.0.0",
+  "license": "MIT",
+  "description": "Sprint 35 proof: governed EspoCRM account qualification with a bounded model step and durable approval.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.23.4 <23.0.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@aao/framework": "workspace:*",
+    "@aao/integration-espocrm": "workspace:*",
+    "@aao/observability": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.3",
+    "typescript": "^5.8.3"
+  }
+}

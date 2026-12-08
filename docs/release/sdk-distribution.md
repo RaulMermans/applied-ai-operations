@@ -1,6 +1,8 @@
 # SDK distribution contract
 
-The current candidate identity is `0.1.0-alpha.4` because patched Zod 4 and its compatibility changes alter the archives. It must pass fresh Git-bound SDK and installed-runtime security qualification before publication. Sprint 32A `alpha.3` remains a blocked historical candidate. The distribution graph, package allowlist, and namespace prerequisite below remain in force. See [ADR-039](../decisions/ADR-039-dependency-security-and-schema-integrity.md) and [Sprint 32A record](sprint-32a-completion.md).
+The current local candidate identity is `0.1.0-alpha.9` because the Framework CLI Studio resolver and operator message changed, and optional Studio archives are packed beside the SDK. `0.1.0-alpha.8` remains the Sprint 35–38 EspoCRM/Studio-product candidate. `0.1.0-alpha.7` remains the Sprint 34 governed-execution candidate. `0.1.0-alpha.6` remains the Sprint 33 durability candidate. See [ADR-042](../decisions/ADR-042-governed-external-execution.md), [ADR-041](../decisions/ADR-041-framework-durability-composition.md), [ADR-040](../decisions/ADR-040-proposed-zod-isolation-exception.md), and the [Sprint 34 record](sprint-34-completion.md).
+
+Sprint 32A's local candidate identity is `0.1.0-alpha.3` because dependency and validation changes alter the archives. Its security verdict remains blocked by Zod 3. That record is historical.
 
 Sprint 32 candidate artifacts use a new synchronized identity, `0.1.0-alpha.2`, and add the `@aao/framework/project` subpath plus installed CLI project commands. The Sprint 31 `0.1.0-alpha.1` qualification below remains historical. The Node 22 contract and dependency review are recorded in [ADR-038](../decisions/ADR-038-project-host-and-execution-cli.md) and [security review](sprint-32-security.md). The new candidate remains unqualified until the committed release verifier and independent consumers pass.
 
@@ -10,11 +12,11 @@ The repository manifests stay `private: true` at `0.0.0` with `workspace:*` for 
 
 ## Package manifest
 
-The generated `docs/release/out/sdk/manifest.json` is the machine-readable graph and archive inventory for each run. This table is the release eligibility policy. All 17 packages are required by `@aao/framework`; no cycle exists in the current workspace dependency graph.
+The generated `docs/release/out/sdk/manifest.json` is the machine-readable graph and archive inventory for each run. This table is the release eligibility policy. All 18 packages are required by `@aao/framework`; no cycle exists in the current workspace dependency graph.
 
 | Package | Purpose | Visibility | Direct AAO dependencies | Staged exports | Eligible |
 | --- | --- | --- | --- | --- | --- |
-| `@aao/framework` | Developer façade and CLI | Public API | adapters, agent-runtime, approval, authorization, contracts, evaluation, governance, mcp-connector, model-runtime, observability, operator-inspection, runtime, tool-runtime, workflow-dsl | `.`, `./conformance`, `./package.json`; `aao` bin | Yes |
+| `@aao/framework` | Developer façade and CLI | Public API | adapters, agent-runtime, approval, authorization, contracts, durability, evaluation, governance, mcp-connector, model-runtime, observability, operator-inspection, runtime, tool-runtime, workflow-dsl | `.`, `./conformance`, `./package.json`; `aao` bin | Yes |
 | `@aao/adapters` | Adapter envelope and conformance contracts | Internal dependency | contracts | `.` | Yes |
 | `@aao/agent-runtime` | Bounded agent node support | Internal dependency | contracts, model-runtime, runtime | `.` | Yes |
 | `@aao/approval` | Approval engine | Internal dependency | contracts, runtime, governance | `.` | Yes |
@@ -22,6 +24,7 @@ The generated `docs/release/out/sdk/manifest.json` is the machine-readable graph
 | `@aao/capability-packs` | Pack contracts used by inspection | Internal dependency | contracts | `.`, `./package.json` | Yes |
 | `@aao/config` | Company configuration contracts | Internal dependency | contracts | `.` | Yes |
 | `@aao/contracts` | Canonical domain schemas | Internal dependency | none | `.` | Yes |
+| `@aao/durability` | Checkpoints, recovery, file store | Internal dependency; Framework re-exports `createFileDurabilityStore` | approval, contracts, runtime, workflow-dsl | `.` | Yes |
 | `@aao/evaluation` | Evaluation and conformance runtime | Internal dependency | adapters, contracts, observability | `.` | Yes |
 | `@aao/governance` | Governance registry | Internal dependency | contracts | `.` | Yes |
 | `@aao/mcp-connector` | MCP adapter and conformance support | Internal dependency | adapters, contracts, tool-runtime | `.`, `./conformance` | Yes |
@@ -38,7 +41,7 @@ The MCP connector includes one explicit runtime asset, `conformance/server.mjs`,
 
 ## Excluded packages
 
-`@aao/toolbox`, `@aao/integration-public-web`, `@aao/integration-documents`, and `@aao/durability` are optional source integrations outside the Sprint 31 framework archive closure. Apps, examples, benchmarks, substrate spikes, and the local Control Plane remain development or proof packages. Nothing in this release candidate marks them publishable. A future release needs separate contract and consumer qualification for each.
+`@aao/toolbox`, `@aao/integration-public-web`, `@aao/integration-documents`, and `@aao/integration-espocrm` remain optional source integrations outside the Framework archive closure. `@aao/durability` is an internal SDK dependency as of `0.1.0-alpha.6`; its host API stays non-public except `createFileDurabilityStore` and inspection types on `@aao/framework`. Sprint 35 does not add EspoCRM to the Framework closure; it may be packed independently. Apps, examples, benchmarks, substrate spikes, and the local Control Plane remain development or proof packages.
 
 The staged packages have no `workspace:`, `link:`, or `file:` dependency references. Runtime dependencies are carried in `dependencies`. Package declarations resolve from `dist` in an external TypeScript project. The consumer harness verifies npm and pnpm registry-style resolution from packed tarballs in disposable loopback registries.
 

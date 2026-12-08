@@ -16,8 +16,8 @@ export const AgentSpecSchema = z
     name: z.string().min(1),
     description: z.string().optional(),
     modelPolicyRef: ModelPolicyIdSchema.optional(),
-    skillRefs: z.array(SkillIdSchema),
-    toolRefs: z.array(ToolIdSchema),
+    skillRefs: z.array(SkillIdSchema).max(64),
+    toolRefs: z.array(ToolIdSchema).max(64),
     permissionClasses: PermissionClassesSchema,
   })
   .strict();

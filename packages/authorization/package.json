@@ -19,6 +19,6 @@
   "dependencies": {
     "@aao/contracts": "workspace:*",
     "@aao/governance": "workspace:*",
-    "zod": "^4.6.6"
+    "zod": "^4.6.7"
   }
 }

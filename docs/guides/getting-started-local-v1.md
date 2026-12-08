@@ -30,7 +30,7 @@ A model SDK will call a provider. An agent framework will loop until the model s
 
 - Authentication and session mapping (`principalForRun` or minted `AttestedActor`s).
 - Registering Tools, model adapters, and integration providers.
-- Durable storage roots, if you use `@aao/durability`.
+- Durable storage roots: `createFileDurabilityStore({ root })` on `createAAO({ durability })`, or omit durability for in-memory execution.
 - Any real network, CRM, or ERP system. Local V1 draft Tools write local drafts only.
 
 Base `createAAO()` is **not** an authentication provider. The Sprint 29 company-host hardening does not automatically apply to every `createAAO()` app.
@@ -126,6 +126,18 @@ Both are offline. `pnpm eval:ci` is the Foundation gate against the approved bas
 pnpm proof:operator-inspection
 pnpm aao inspect overview
 ```
+
+### AAO Studio (optional)
+
+Studio is not part of the Framework SDK. From this repository:
+
+```sh
+pnpm --filter @aao/studio build
+pnpm --filter @aao/control-plane build
+AAO_EXECUTION_MODE=fixture pnpm aao studio --project examples/account-qualification
+```
+
+Paste a process-issued token. An installed SDK-only tree returns `AAO_STUDIO_UNAVAILABLE`. Packed optional packages: [Studio installation](../release/studio-installation.md).
 
 The local Control Center is GET-only and loopback-restricted. Default data is demo data (`NOT_VERIFIED` pack bindings are expected until the host supplies trusted registration evidence).
 

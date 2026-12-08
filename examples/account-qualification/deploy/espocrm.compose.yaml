@@ -1,0 +1,28 @@
+# Disposable EspoCRM for the Sprint 35 synthetic-data proof.
+# Do not point this file at production. Start it only on an authorized test host.
+services:
+  mariadb:
+    image: mariadb:11
+    environment:
+      MYSQL_ROOT_PASSWORD: aao-test-root
+      MYSQL_DATABASE: espocrm
+      MYSQL_USER: espocrm
+      MYSQL_PASSWORD: aao-test-espo
+    volumes:
+      - espocrm-db:/var/lib/mysql
+  espocrm:
+    image: espocrm/espocrm:latest
+    depends_on:
+      - mariadb
+    environment:
+      ESPOCRM_DATABASE_PLATFORM: Mysql
+      ESPOCRM_DATABASE_HOST: mariadb
+      ESPOCRM_DATABASE_USER: espocrm
+      ESPOCRM_DATABASE_PASSWORD: aao-test-espo
+      ESPOCRM_DATABASE_NAME: espocrm
+      ESPOCRM_ADMIN_USERNAME: admin
+      ESPOCRM_ADMIN_PASSWORD: aao-test-admin
+    ports:
+      - "127.0.0.1:8080:80"
+volumes:
+  espocrm-db:

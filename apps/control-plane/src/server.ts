@@ -1,49 +1,35 @@
-import { isLoopbackHost, loadControlPlaneConfig } from "@aao/config";
-import { createCanonicalDemoInspectionSource } from "@aao/operator-inspection";
-import { buildApp } from "./app.js";
+import { startStudio } from "./studio/start.js";
 
-function log(event: string, extra: Record<string, unknown> = {}): void {
-  console.log(JSON.stringify({ service: "aao-control-plane", event, ...extra }));
+function argValue(argv: readonly string[], name: string): string | undefined {
+  const index = argv.indexOf(name);
+  if (index < 0) return undefined;
+  return argv[index + 1];
 }
 
 async function main(): Promise<void> {
-  const config = loadControlPlaneConfig(process.env);
-  // Inspection routes are enabled only on a loopback host. The source is the trusted,
-  // offline demonstration fixture host (not live operational evidence).
-  const inspectionSource = isLoopbackHost(config.host)
-    ? await createCanonicalDemoInspectionSource({ includeExtendedRuns: true })
-    : undefined;
-  if (inspectionSource === undefined) log("inspection_disabled", { reason: "non_loopback_host" });
-  const app = buildApp(inspectionSource ? { inspectionSource } : {});
-
-  await app.listen({ host: config.host, port: config.port });
-  log("started", { environment: config.env, port: config.port });
+  const argv = process.argv.slice(2);
+  const demo = argv.includes("--demo");
+  const project = argValue(argv, "--project");
+  if (project && demo) {
+    throw new Error("Choose either --demo or --project, not both.");
+  }
+  const started = await startStudio({
+    cwd: process.cwd(),
+    demo: demo || project === undefined,
+    ...(project ? { project } : {}),
+  });
 
   let shuttingDown = false;
-  const shutdown = (signal: string): void => {
-    if (shuttingDown) {
-      return;
-    }
+  const shutdown = (): void => {
+    if (shuttingDown) return;
     shuttingDown = true;
-
-    log("shutting_down", { signal });
-    app
-      .close()
-      .then(() => {
-        log("stopped");
-        process.exit(0);
-      })
-      .catch((error: unknown) => {
-        console.error(JSON.stringify({ service: "aao-control-plane", event: "shutdown_failed" }), error);
-        process.exit(1);
-      });
+    started.close().then(() => process.exit(0)).catch(() => process.exit(1));
   };
-
-  process.once("SIGINT", () => shutdown("SIGINT"));
-  process.once("SIGTERM", () => shutdown("SIGTERM"));
+  process.once("SIGINT", shutdown);
+  process.once("SIGTERM", shutdown);
 }
 
-main().catch((error: unknown) => {
-  console.error(JSON.stringify({ service: "aao-control-plane", event: "startup_failed" }), error);
+main().catch(() => {
+  console.error(JSON.stringify({ service: "aao-control-plane", event: "startup_failed" }));
   process.exit(1);
 });

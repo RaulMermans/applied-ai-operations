@@ -28,11 +28,11 @@ const indexSource = code(join(srcRoot, "index.ts"));
  * optional Trace port type. Concrete adapters stay in their own packages.
  */
 const PUBLIC_VALUE_EXPORTS = [
-  "AAOFrameworkError", "AAO_ADAPTER_CONTRACT_VERSION", "AAO_FRAMEWORK_API_VERSION", "AdapterContractError", "checkAdapterCompatibility", "createAAO", "defineAdapterManifest", "defineAgent", "defineEval", "defineGovernance", "defineModelAdapter", "defineModelPolicy", "defineTool", "defineWorkflow",
+  "AAOFrameworkError", "AAO_ADAPTER_CONTRACT_VERSION", "AAO_FRAMEWORK_API_VERSION", "AdapterContractError", "checkAdapterCompatibility", "createAAO", "createFileDurabilityStore", "defineAdapterManifest", "defineAgent", "defineEval", "defineGovernance", "defineModelAdapter", "defineModelPolicy", "defineTool", "defineWorkflow",
 ];
 const PUBLIC_TYPE_EXPORTS = [
-  "AAOApp", "AAOApprovals", "AAOClock", "AAOFrameworkDiagnostic", "AAOFrameworkErrorCode", "AAOOptions", "AdapterCapability", "AdapterCompatibilityResult", "AdapterConformanceReport", "AdapterKind", "AdapterManifest", "AdapterManifestInput", "AdapterRef",
-  "AgentDefinition", "AgentSpec", "ApprovalRecord", "DeterministicExecutor", "DeterministicExecutorContext", "DeterministicExecutorResult", "EvalDefinition", "ExecuteWorkflowInput", "GovernanceConfiguration",
+  "AAOApp", "AAOApprovals", "AAOClock", "AAOFrameworkDiagnostic", "AAOFrameworkErrorCode", "AAOOptions", "AAORuns", "AdapterCapability", "AdapterCompatibilityResult", "AdapterConformanceReport", "AdapterKind", "AdapterManifest", "AdapterManifestInput", "AdapterRef",
+  "AgentDefinition", "AgentSpec", "ApprovalRecord", "DeterministicExecutor", "DeterministicExecutorContext", "DeterministicExecutorResult", "DurabilityStore", "DurableApprovalInspection", "DurableRunInspection", "DurableRunResult", "EvalDefinition", "ExecuteWorkflowInput", "ExternalActionInspection", "ExternalActionRecord", "GovernedExternalActionProposal", "GovernanceConfiguration",
   "JsonObject", "JsonValue", "ModelAdapter", "ModelAdapterContext", "ModelAdapterDefinition", "ModelAdapterRequest", "ModelAdapterResult", "ModelBindingDefinition", "ModelPolicySpec", "ModelRequest", "ModelResult",
   "PermissionClass", "PrepareWorkflowOptions", "PreparedWorkflow", "Principal", "PrincipalForRun", "ReliabilityPolicy", "RetrySafety", "RunState", "RuntimeExecutionState", "RuntimeFailure", "RuntimeTracePort",
   "ToolDefinition", "ToolDefinitionInput", "ToolHandler", "ToolHandlerContext", "ToolHandlerResult", "ToolIdempotency", "ToolSpec", "Workflow", "WorkflowDiagnostic", "WorkflowExecutionResult",
@@ -96,10 +96,11 @@ describe("dependency boundaries", () => {
   // the public Framework root by design. Its own tests prove no Core package, app, or the Framework imports it.
   // @aao/integration-public-web (Sprint 22, ADR-027) is the Integration Fabric's first capability, likewise above Core.
   // @aao/integration-documents (Sprint 23, ADR-028) is the Integration Fabric's second capability, likewise above Core.
-  const FRAMEWORK_CONSUMERS = ["toolbox", "integration-public-web", "integration-documents"];
+  // @aao/integration-espocrm (Sprint 35, ADR-043) is the third Integration Fabric capability, likewise above Core.
+  const FRAMEWORK_CONSUMERS = ["toolbox", "integration-public-web", "integration-documents", "integration-espocrm"];
   const corePackages = readdirSync(join(repositoryRoot, "packages")).filter((name) => name !== "framework" && !FRAMEWORK_CONSUMERS.includes(name) && existsSync(join(repositoryRoot, "packages", name, "package.json")));
 
-  it("the Framework consumers inside packages/ (@aao/toolbox, @aao/integration-public-web, @aao/integration-documents) use only the public root", () => {
+  it("the Framework consumers inside packages/ (@aao/toolbox, @aao/integration-public-web, @aao/integration-documents, @aao/integration-espocrm) use only the public root", () => {
     for (const consumer of FRAMEWORK_CONSUMERS.filter((name) => name !== "toolbox")) {
       const consumerManifest = JSON.parse(readFileSync(join(repositoryRoot, "packages", consumer, "package.json"), "utf8")) as { dependencies: Record<string, string> };
       expect(consumerManifest.dependencies).toHaveProperty("@aao/framework");
@@ -117,7 +118,11 @@ describe("dependency boundaries", () => {
       expect({ ...manifest.dependencies, ...manifest.devDependencies, ...manifest.peerDependencies }, name).not.toHaveProperty("@aao/framework");
       for (const dir of ["src", "conformance"]) for (const file of sourceFiles(join(repositoryRoot, "packages", name, dir))) expect(code(file), relative(repositoryRoot, file)).not.toMatch(/@aao\/framework|packages\/framework|\.\.\/framework\//);
     }
-    for (const app of readdirSync(join(repositoryRoot, "apps"))) for (const file of sourceFiles(join(repositoryRoot, "apps", app, "src"))) expect(code(file), relative(repositoryRoot, file)).not.toMatch(/@aao\/framework/);
+    const frameworkApps = new Set(["control-plane", "studio"]);
+    for (const app of readdirSync(join(repositoryRoot, "apps"))) {
+      if (frameworkApps.has(app)) continue;
+      for (const file of sourceFiles(join(repositoryRoot, "apps", app, "src"))) expect(code(file), relative(repositoryRoot, file)).not.toMatch(/@aao\/framework/);
+    }
   });
 
   it("the framework imports no provider or framework SDK, and declares none as a dependency", () => {
@@ -144,7 +149,7 @@ describe("dependency boundaries", () => {
     visit(join(srcRoot, "index.ts"));
     expect([...visited].some((file) => file.includes(`${join("src", "cli")}`))).toBe(false);
     // Sprint 20: the adapter contract, the Model Runtime root (never its vercel-ai subpath), and the Agent Runtime. No vendor, MCP, Evaluation, or observability.
-    expect([...bare].sort()).toEqual(["@aao/adapters", "@aao/agent-runtime", "@aao/approval", "@aao/authorization", "@aao/contracts", "@aao/governance", "@aao/model-runtime", "@aao/runtime", "@aao/tool-runtime", "@aao/workflow-dsl", "node:crypto"]);
+    expect([...bare].sort()).toEqual(["@aao/adapters", "@aao/agent-runtime", "@aao/approval", "@aao/authorization", "@aao/contracts", "@aao/durability", "@aao/governance", "@aao/model-runtime", "@aao/runtime", "@aao/tool-runtime", "@aao/workflow-dsl", "node:crypto"]);
     expect([...visited].some((file) => file.includes(`${join("src", "conformance")}`))).toBe(false);
   });
 
@@ -163,7 +168,7 @@ describe("internal API integrity: the façade calls Core, it does not copy it", 
   const all = frameworkSources.map(code).join("\n");
 
   it("composes the canonical Core functions", () => {
-    for (const fn of ["compileWorkflow", "executeWorkflow", "continueApprovedWorkflow", "createToolRegistry", "createToolNodeExecutor", "createGovernanceRegistry", "resolveAuthority", "authorizationContextFromAuthority", "createApprovalEngine", "createApprovalNodeExecutor", "createNodeRegistry", "finalOutputExecutor", "parseWorkflowSource", "compileWorkflowSource", "createModelRegistry", "createModelPolicyRegistry", "createModelNodeExecutor", "createAgentRegistry", "createAgentNodeExecutor", "createDeterministicNodeExecutor", "defineModelAdapter"]) {
+    for (const fn of ["compileWorkflow", "executeWorkflow", "continueApprovedWorkflow", "createDurableRuntimeHost", "createToolRegistry", "createToolNodeExecutor", "createGovernanceRegistry", "resolveAuthority", "authorizationContextFromAuthority", "createApprovalEngine", "createApprovalNodeExecutor", "createNodeRegistry", "finalOutputExecutor", "parseWorkflowSource", "compileWorkflowSource", "createModelRegistry", "createModelPolicyRegistry", "createModelNodeExecutor", "createAgentRegistry", "createAgentNodeExecutor", "createDeterministicNodeExecutor", "defineModelAdapter"]) {
       expect(all, fn).toMatch(new RegExp(`\\b${fn}\\(|\\b${fn}\\b[),]`));
     }
   });

@@ -62,24 +62,27 @@ See [toolbox](docs/architecture/toolbox.md).
 
 ## Integration Fabric and Proof Applications
 
-The Integration Fabric is externally connected capabilities exposed as normal governed AAO Tools (Sprint 22, [ADR-027](docs/decisions/ADR-027-company-research-proof.md); Sprint 23, [ADR-028](docs/decisions/ADR-028-document-intelligence-proof.md); Sprint 24, [ADR-029](docs/decisions/ADR-029-operational-request-proof.md)). Its capabilities and flagship proofs include:
+The Integration Fabric is externally connected capabilities exposed as normal governed AAO Tools (Sprint 22, [ADR-027](docs/decisions/ADR-027-company-research-proof.md); Sprint 23, [ADR-028](docs/decisions/ADR-028-document-intelligence-proof.md); Sprint 24, [ADR-029](docs/decisions/ADR-029-operational-request-proof.md); Sprint 35, [ADR-043](docs/decisions/ADR-043-espocrm-qualification-integration.md)). Its capabilities and flagship proofs include:
 - `@aao/integration-public-web`: `public_web.search` and `public_web.fetch_pages` (`read_only`).
 - `@aao/integration-documents`: `document.extract_text` (`read_only`), ingesting opaque document references through host-supplied `DocumentSourceProvider` with safe local extraction (`unpdf`, plain text). Raw document bytes never enter Run state or Trace.
+- `@aao/integration-espocrm`: account get, qualification evidence, and approved qualification apply around a host-injected EspoCRM provider (`providerIdempotency: none`).
 
 ```text
 Company Research (example)      → @aao/integration-public-web + @aao/toolbox → @aao/framework → Core
 Document Intelligence (example) → @aao/integration-documents                 → @aao/framework → Core
 Operational Request (example)   → @aao/framework + @aao/approval             → Core
 Company Portability (example)   → @aao/config + @aao/framework + proofs       → Core
+Account Qualification (example) → @aao/integration-espocrm                   → @aao/framework → Core
 ```
 
 - **Integration ≠ Tool Runtime ≠ adapter contract ≠ Toolbox ≠ Capability Pack.** The Toolbox never depends on an integration, and no Core package depends on either.
 - **The Company Research proof** (`examples/company-research`) is a linear Workflow of 16 nodes planning and synthesizing public-web research.
 - **The Document Intelligence proof** (`examples/document-intelligence`) is a linear 9-node Workflow: intake → extract_document → validate_document → segment_document → admit_evidence → synthesize (model) → validate_grounding → render → final. Offsets are UTF-16 code units into canonical normalized page text; citations resolve to precomputed evidence-span IDs (`ev.<16-hex>`). It uses no vector database, RAG framework, OCR, or branching DSL.
-- **The Operational Request proof** (`examples/operational-request`) is a linear 9-node Workflow: intake → interpret (model) → validate_proposal → bind_approval_subject → require_approval (waitpoint) → revalidate_authority → execute_draft (governed tool) → render → final. It demonstrates governed action proposals, human approval waitpoints, separation of duties, authority revalidation, and safe draft execution. External side effects remain refused at the Tool Runtime preflight gate.
+- **The Operational Request proof** (`examples/operational-request`) is a linear 9-node Workflow: intake → interpret (model) → validate_proposal → bind_approval_subject → require_approval (waitpoint) → revalidate_authority → execute_draft (governed tool) → render → final. It demonstrates governed action proposals, human approval waitpoints, separation of duties, authority revalidation, and safe local draft execution. Host-gated `external_side_effect` is a later Framework admission ([ADR-042](docs/decisions/ADR-042-governed-external-execution.md)); this proof does not use it.
 - **The Company Configuration & Portability proof** (`examples/company-portability`, Sprint 25, [ADR-030](docs/decisions/ADR-030-company-configuration-portability.md)) demonstrates multi-company composition: configuring two distinct enterprises (Northstar Commerce and Arbor Consulting) across all three flagship workflows without workflow code duplication or AAO Core modifications. Declarative manifests (`CompanyManifestV1`) resolve against a host capability catalog, with identical workflow plan fingerprints and distinct configuration fingerprints. Pre-execution company admission (`requireCompanyAdmission`) deterministically refuses unauthorized principals with zero side effects before any model, tool, provider, or workflow run execution, and guarded facades prevent execution bypasses.
 - **Capability Packs & Reusable Business Templates** (`packages/capability-packs` and `examples/capability-packs`, Sprint 26, [ADR-031](docs/decisions/ADR-031-capability-packs-and-reusable-templates.md)) package the three flagship workflows into strictly versioned, immutable `CapabilityPackManifestV1` definitions (`aao.company-research@1.0.0`, `aao.document-intelligence@1.0.0`, `aao.operational-request@1.0.0`) with a non-authoritative catalog (`createCapabilityPackCatalog`), company pack selection (`CompanyPackSelectionV1`), and preflight compatibility validation (`validatePackCompatibility`).
 - **Operator Inspection** (`packages/operator-inspection`, `examples/operator-inspection`, Sprint 27, [ADR-032](docs/decisions/ADR-032-operator-inspection-control-center-foundation.md)) is a read-only projection layer reused by `aao inspect`, a GET-only loopback API, and a minimal local UI in `apps/control-plane`. It reports `UNKNOWN` Run status without authoritative Runtime state and `NOT_VERIFIED` compatibility without registration evidence. See [operator inspection](docs/architecture/operator-inspection.md).
+- **AAO Studio** (`apps/studio`, Sprint 36, [ADR-044](docs/decisions/ADR-044-studio-composition-and-local-operator-boundary.md)) is an optional React shell on the same Fastify control plane. A local operator session is required. Studio inspects one host-selected project through `/api/v1/studio/*` and does not execute Workflows or resolve Approvals. See [Studio](docs/architecture/studio.md).
 
 See [Integration Fabric](docs/architecture/integration-fabric.md), [Company Research proof](docs/proofs/company-research.md), [Document Intelligence proof](docs/proofs/document-intelligence.md), [Operational Request proof](docs/proofs/operational-request.md), [Company Portability proof](docs/proofs/company-portability.md), [company configuration](docs/architecture/company-configuration.md), [capability packs](docs/architecture/capability-packs.md), and [use capability packs](docs/guides/use-capability-packs.md).
 
@@ -336,7 +339,7 @@ See [ADR-025](docs/decisions/ADR-025-adapter-and-portability-contract.md), [adap
 - [Adapter contract](docs/architecture/adapter-contract.md) — `@aao/adapters`: manifests, kinds, capabilities, ports, cancellation, conformance vocabulary, report integrity, and the generated matrix.
 - [Portability](docs/architecture/portability.md) — the portability invariant, where substrate choice lives, and the cross-adapter proof.
 - [Framework surface](docs/architecture/framework-surface.md) — the public `@aao/framework` façade, application host, identity ownership, and model/agent/deterministic registration; with the developer [quickstart](docs/framework/quickstart.md) and [CLI](docs/framework/cli.md).
-- [Integration Fabric](docs/architecture/integration-fabric.md) — externally connected capabilities as normal governed Tools; `@aao/integration-public-web`, `@aao/integration-documents`.
+- [Integration Fabric](docs/architecture/integration-fabric.md) — externally connected capabilities as normal governed Tools; `@aao/integration-public-web`, `@aao/integration-documents`, `@aao/integration-espocrm`.
 - [Company Research proof](docs/proofs/company-research.md) — the Sprint 22 end-to-end proof Workflow.
 - [Document Intelligence proof](docs/proofs/document-intelligence.md) — the Sprint 23 end-to-end proof Workflow.
 - [Toolbox](docs/architecture/toolbox.md) — `@aao/toolbox`: the curated reusable Tool library, manifest contract, non-authoritative catalog and search, the AAO Core Toolbox, and its boundaries; with the generated [Core Tools catalog](docs/toolbox/core-tools.md).
@@ -362,7 +365,7 @@ Dependencies implement infrastructure; AAO defines product semantics.
 | Model policy and contracts | Yes | Vercel AI SDK behind the conformance-verified `model` adapter contract |
 | MCP policy and exposure | Yes | Official MCP TypeScript SDK as a conformance-verified `tool_provider` |
 | Durability semantics | Yes | `@aao/durability`; local filesystem reference store, single host / single writer (Sprint 14) |
-| Integration Fabric (external system capability access) | Yes | `@aao/integration-public-web` (Sprint 22) and `@aao/integration-documents` (Sprint 23): normal governed Tools around host-injected providers, no vendor SDK; MCP via `@aao/mcp-connector` |
+| Integration Fabric (external system capability access) | Yes | `@aao/integration-public-web` (Sprint 22), `@aao/integration-documents` (Sprint 23), `@aao/integration-espocrm` (Sprint 35): normal governed Tools around host-injected providers, no vendor SDK; MCP via `@aao/mcp-connector` |
 | Visualization truth | Yes | xyflow may visualize backend truth later |
 | Authorization | Yes | `@aao/authorization`, no external dependency (Sprint 9) |
 | Governance | Yes | `@aao/governance`, canonical contracts and deterministic validation (Sprint 11) |

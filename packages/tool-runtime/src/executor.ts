@@ -2,7 +2,8 @@ import { z } from "zod";
 import { authorize, type AuthorizationAllow, type AuthorizationContext } from "@aao/authorization";
 import type { JsonValue, PermissionClass } from "@aao/contracts";
 import { isJsonSafe } from "@aao/runtime";
-import { checkToolPermissionSupport } from "./permissions.js";
+import { assertRegisteredExternalBinding, externalSupportAllowed, isExternalConfirmationEvidence, isOpenExternalPrior, matchingApprovedRecord, parseProposal, requiresExternalGate, type ExternalExecutionAdmission } from "./external-gate.js";
+import { externalIdempotencyKey } from "@aao/contracts";
 import { auditToolAccess, type ToolAccessAuditBinding } from "./tool-audit.js";
 import { resolveToolBinding, type ToolRegistry } from "./registry.js";
 import { HandlerFailureCodeSchema, ToolExecutionRequestSchema, ToolResultSchema, type ToolExecutionResult, type ToolFailure, type ToolRef } from "./types.js";
@@ -32,6 +33,12 @@ export interface ExecuteToolParams extends ToolRuntimeDependencies {
    * port changes nothing and causes no retry.
    */
   audit?: ToolAccessAuditBinding;
+  /**
+   * Host-attested external execution admission. Required to invoke an
+   * `external_side_effect` handler. Absence keeps the V1 baseline: those
+   * Tools remain `TOOL_PERMISSION_UNSUPPORTED`.
+   */
+  externalExecution?: ExternalExecutionAdmission;
 }
 
 
@@ -92,7 +99,7 @@ export async function executeTool(params: ExecuteToolParams): Promise<ToolExecut
     return fail({
       code: "INVALID_TOOL_REQUEST",
       message: "Tool execution request does not match ToolExecutionRequestSchema.",
-      issues: parsed.error.issues.map((issue) => `${issue.path.join(".") || "(root)"}: ${issue.message}`),
+      issues: parsed.error.issues.map((issue) => `${issue.path.map(String).join(".") || "(root)"}: ${issue.message}`),
     });
   }
   const request = parsed.data;
@@ -115,13 +122,32 @@ export async function executeTool(params: ExecuteToolParams): Promise<ToolExecut
   }
 
   permissionClasses.push(...tool.spec.permissionClasses);
-  const support = checkToolPermissionSupport(tool.spec);
-  if (!support.supported) {
+  const blocked = externalSupportAllowed(tool.spec.permissionClasses, params.externalExecution);
+  if (blocked.length > 0) {
+    const code = blocked.includes("external_side_effect") && !blocked.includes("destructive") && !blocked.includes("sensitive_data") && params.externalExecution !== undefined
+      ? "TOOL_EXTERNAL_EXECUTION_DISABLED"
+      : "TOOL_PERMISSION_UNSUPPORTED";
     return failWith({
-      code: "TOOL_PERMISSION_UNSUPPORTED",
+      code,
       message: `Tool "${toolRef.id}" version "${toolRef.version}" requires permission classes Tool Runtime V1 does not execute.`,
-      unsupportedPermissionClasses: support.unsupported,
+      unsupportedPermissionClasses: blocked,
     });
+  }
+  if (requiresExternalGate(tool.spec.permissionClasses)) {
+    const admission = params.externalExecution;
+    if (admission === undefined || admission.enabled !== true || admission.durable !== true || admission.eligibleTool !== true) {
+      return failWith({
+        code: "TOOL_EXTERNAL_EXECUTION_DISABLED",
+        message: `Tool "${toolRef.id}" version "${toolRef.version}" requires explicit trusted-host external execution.`,
+        unsupportedPermissionClasses: ["external_side_effect"],
+      });
+    }
+    if (admission.cancelled !== false) {
+      return failWith({ code: "TOOL_EXTERNAL_CANCELLED", message: `Tool "${toolRef.id}" version "${toolRef.version}" is blocked by cancellation.` });
+    }
+    if (admission.recoveryPermitsExecution !== true) {
+      return failWith({ code: "TOOL_EXTERNAL_RECOVERY_BLOCKED", message: `Tool "${toolRef.id}" version "${toolRef.version}" cannot execute under the current recovery state.` });
+    }
   }
 
   // Authorization: the one canonical evaluator, over the registered spec's
@@ -150,43 +176,193 @@ export async function executeTool(params: ExecuteToolParams): Promise<ToolExecut
     return failWith({ code: "TOOL_INPUT_SCHEMA_MISMATCH", message: "Tool input does not match the Tool's inputSchema.", issues: inputCheck.issues });
   }
 
+  let providerIdempotencyKey: string | undefined;
+  if (requiresExternalGate(tool.spec.permissionClasses)) {
+    const admission = params.externalExecution!;
+    const proposal = parseProposal(request.input);
+    if (!proposal) {
+      return failWith({ code: "TOOL_APPROVAL_BINDING_MISMATCH", message: `Tool "${toolRef.id}" version "${toolRef.version}" input is not a governed external action.` });
+    }
+    if (proposal.toolRef.id !== toolRef.id || proposal.toolRef.version !== toolRef.version) {
+      return failWith({ code: "TOOL_APPROVAL_BINDING_MISMATCH", message: `Tool "${toolRef.id}" version "${toolRef.version}" does not match the approved action's Tool.` });
+    }
+    const bindingCode = assertRegisteredExternalBinding(tool, proposal);
+    if (bindingCode !== undefined) {
+      return failWith({ code: bindingCode as ToolFailure["code"], message: `Tool "${toolRef.id}" version "${toolRef.version}" provider binding is invalid.` });
+    }
+    if (admission.approvals.length === 0) {
+      return failWith({ code: "TOOL_APPROVAL_REQUIRED", message: `Tool "${toolRef.id}" version "${toolRef.version}" requires an eligible human Approval of this action.` });
+    }
+    const approval = matchingApprovedRecord({
+      runId: admission.runId,
+      revision: admission.stateRevision,
+      proposal,
+      toolRef,
+      toolExecutionId,
+      approvals: admission.approvals,
+      runExternalActions: admission.runExternalActions,
+    });
+    if (approval === undefined) {
+      const anyApproved = admission.approvals.some((record) => record.runId === admission.runId && record.status === "approved");
+      return failWith({
+        code: anyApproved ? "TOOL_APPROVAL_BINDING_MISMATCH" : "TOOL_APPROVAL_REQUIRED",
+        message: `Tool "${toolRef.id}" version "${toolRef.version}" is not bound to an approved action.`,
+      });
+    }
+    if (isOpenExternalPrior(admission.prior)) {
+      return failWith({ code: "TOOL_EXTERNAL_RECOVERY_BLOCKED", message: `Tool "${toolRef.id}" version "${toolRef.version}" has an unresolved external outcome.` });
+    }
+    const priorStatus = admission.prior?.outcome?.status;
+    if (priorStatus === "confirmed") {
+      const output = admission.prior?.outcome && "evidence" in admission.prior.outcome ? admission.prior.outcome.evidence : undefined;
+      if (output === undefined || !isExternalConfirmationEvidence(output) || !tool.outputSchema.validate(output).ok) {
+        return failWith({ code: "TOOL_EXTERNAL_RECOVERY_BLOCKED", message: `Tool "${toolRef.id}" version "${toolRef.version}" cannot reuse a confirmed outcome.` });
+      }
+      const reused = ToolResultSchema.safeParse({ schemaVersion: 1, toolExecutionId, toolRef: { ...toolRef }, output: clone(output) });
+      if (!reused.success) throw new Error("Tool Runtime produced a result that fails ToolResultSchema.");
+      try {
+        await admission.persistOutcome({ proposal, approval, outcome: "confirmed", invocationState: admission.prior?.providerInvocationState ?? "reconciled", recoveryStatus: "reused_result", evidence: output });
+      } catch { /* reuse does not require a journal rewrite */ }
+      if (observer) await notify(observer, "completed", { toolRef, toolExecutionId, permissionClasses });
+      return { ok: true, result: reused.data, authorization };
+    }
+    try {
+      await admission.persistIntent(proposal, approval);
+    } catch {
+      return failWith({ code: "TOOL_EXTERNAL_RECOVERY_BLOCKED", message: `Tool "${toolRef.id}" version "${toolRef.version}" could not persist execution intent.` });
+    }
+    try {
+      await admission.persistInvocation(proposal, approval);
+    } catch {
+      return failWith({ code: "TOOL_EXTERNAL_RECOVERY_BLOCKED", message: `Tool "${toolRef.id}" version "${toolRef.version}" could not persist invocation state.` });
+    }
+    if (proposal.providerIdempotency === "supported") {
+      providerIdempotencyKey = externalIdempotencyKey({
+        toolExecutionId,
+        system: proposal.target.system,
+        resourceType: proposal.target.resourceType,
+        resourceId: proposal.target.resourceId,
+      });
+    }
+  }
+
   invoked = true;
   if (observer) await notify(observer, "started", { toolRef, toolExecutionId, permissionClasses, authorization });
   let raw: unknown;
   try {
-    raw = await tool.handler.execute({ toolExecutionId, tool: { ...toolRef }, input: clone(request.input), ...(params.signal ? { signal: params.signal } : {}) });
+    raw = await tool.handler.execute({
+      toolExecutionId,
+      tool: { ...toolRef },
+      input: clone(request.input),
+      ...(params.signal ? { signal: params.signal } : {}),
+      ...(providerIdempotencyKey ? { providerIdempotencyKey } : {}),
+    });
   } catch {
     // Never expose or parse the thrown value (message, stack, URL, token, ...).
+    if (requiresExternalGate(tool.spec.permissionClasses) && params.externalExecution) {
+      const proposal = parseProposal(request.input);
+      const approval = proposal
+        ? matchingApprovedRecord({
+            runId: params.externalExecution.runId,
+            revision: params.externalExecution.stateRevision,
+            proposal,
+            toolRef,
+            toolExecutionId,
+            approvals: params.externalExecution.approvals,
+            runExternalActions: params.externalExecution.runExternalActions,
+          })
+        : undefined;
+      if (proposal && approval) {
+        try {
+          await params.externalExecution.persistOutcome({ proposal, approval, outcome: "unknown", invocationState: "called", recoveryStatus: "unresolved", failureReason: "handler_threw" });
+        } catch { /* keep invoked-without-outcome unresolved rather than inventing confirmation */ }
+      }
+    }
     return failWith({ code: "TOOL_EXECUTION_FAILED", message: `Tool "${toolRef.id}" version "${toolRef.version}" handler failed.` });
   }
 
   const shape = HandlerResultSchema.safeParse(raw);
+  const journal = requiresExternalGate(tool.spec.permissionClasses);
   if (!shape.success) {
+    if (journal) await journalIfExternal("unknown", "malformed_result", "called", "unresolved");
     return failWith({ code: "INVALID_TOOL_RESULT", message: "Tool handler returned a malformed result." });
   }
   if (!shape.data.ok) {
+    const unknown = shape.data.code === "EXTERNAL_OUTCOME_UNKNOWN";
+    if (journal) await journalIfExternal(unknown ? "unknown" : "provider_rejected", shape.data.code, "called", unknown ? "unresolved" : undefined);
     return failWith({
       code: "TOOL_EXECUTION_FAILED",
       message: `Tool "${toolRef.id}" version "${toolRef.version}" handler reported a failure.`,
       handlerFailureCode: shape.data.code,
-      ...(shape.data.retryable ? { handlerFailureRetryable: true as const } : {}),
+      ...(shape.data.retryable && !unknown ? { handlerFailureRetryable: true as const } : {}),
     });
   }
   const output = shape.data.output;
   if (output === undefined || !isJsonSafe(output)) {
+    if (journal) await journalIfExternal("unknown", "unsafe_output", "called", "unresolved");
     return failWith({ code: "INVALID_TOOL_RESULT", message: "Tool handler output is not JSON-safe." });
   }
   // Issues are deliberately omitted: output comes from the handler, and a
   // mismatch report must not echo arbitrary handler data into a failure.
   if (!tool.outputSchema.validate(output).ok) {
+    if (journal) await journalIfExternal("unknown", "output_schema", "called", "unresolved");
     return failWith({ code: "TOOL_OUTPUT_SCHEMA_MISMATCH", message: "Tool output does not match the Tool's outputSchema." });
   }
 
   const result = ToolResultSchema.safeParse({ schemaVersion: 1, toolExecutionId, toolRef: { ...toolRef }, output: clone(output) });
   // Every field was validated above; a failure here is a Tool Runtime bug.
   if (!result.success) throw new Error("Tool Runtime produced a result that fails ToolResultSchema.");
+  if (journal) {
+    const evidence = isExternalConfirmationEvidence(output) ? output : undefined;
+    if (evidence === undefined) {
+      await journalIfExternal("unknown", "missing_verification_evidence", "called", "unresolved");
+      return failWith({ code: "TOOL_EXTERNAL_RECOVERY_BLOCKED", message: `Tool "${toolRef.id}" version "${toolRef.version}" did not return explicit verification evidence.` });
+    }
+    const persisted = await journalIfExternal("confirmed", undefined, "called", "not_needed", evidence);
+    if (!persisted) {
+      await journalIfExternal("unknown", "outcome_journal_failed", "called", "unresolved");
+      return failWith({ code: "TOOL_EXTERNAL_RECOVERY_BLOCKED", message: `Tool "${toolRef.id}" version "${toolRef.version}" could not persist confirmation evidence.` });
+    }
+  }
   if (observer) await notify(observer, "completed", { toolRef, toolExecutionId, permissionClasses });
   return { ok: true, result: result.data, authorization };
+
+  async function journalIfExternal(
+    outcome: "confirmed" | "unknown" | "provider_rejected" | "blocked",
+    failureReason: string | undefined,
+    invocationState: "not_called" | "called" | "reconciled",
+    recoveryStatus?: "not_needed" | "reused_result" | "reconciled" | "unresolved",
+    evidence?: Record<string, JsonValue>,
+  ): Promise<boolean> {
+    if (!requiresExternalGate(permissionClasses) || !params.externalExecution) return false;
+    const proposal = parseProposal(request.input);
+    const approval = proposal
+      ? matchingApprovedRecord({
+          runId: params.externalExecution.runId,
+          revision: params.externalExecution.stateRevision,
+          proposal,
+          toolRef,
+          toolExecutionId,
+          approvals: params.externalExecution.approvals,
+          runExternalActions: params.externalExecution.runExternalActions,
+        })
+      : undefined;
+    if (!proposal || !approval) return false;
+    try {
+      await params.externalExecution.persistOutcome({
+        proposal,
+        approval,
+        outcome,
+        invocationState,
+        ...(failureReason ? { failureReason } : {}),
+        ...(recoveryStatus ? { recoveryStatus } : {}),
+        ...(evidence ? { evidence } : {}),
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  }
 }
 
 function clone<T extends JsonValue>(value: T): T {

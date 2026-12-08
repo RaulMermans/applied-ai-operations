@@ -54,7 +54,7 @@ describe("durability dependency direction (ADR-019)", () => {
     expect(code(join(packagesDir, "runtime", "src", "reliability.ts")).match(/executor\.execute\(/g)).toHaveLength(1);
   });
 
-  it("the Tool Runtime support gate is unchanged: only read_only and write_draft execute", () => {
+  it("the Tool Runtime baseline support array remains read_only and write_draft", () => {
     expect(code(join(packagesDir, "tool-runtime", "src", "permissions.ts"))).toContain('SUPPORTED_TOOL_PERMISSION_CLASSES: readonly PermissionClass[] = ["read_only", "write_draft"]');
   });
 });

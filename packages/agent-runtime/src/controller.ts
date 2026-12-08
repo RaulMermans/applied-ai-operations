@@ -78,7 +78,7 @@ export async function executeAgent(params: ExecuteAgentParams): Promise<AgentExe
     return fail({
       code: "INVALID_AGENT_REQUEST",
       message: "Agent execution request does not match AgentExecutionRequestSchema.",
-      issues: parsed.error.issues.map((issue) => `${issue.path.join(".") || "(root)"}: ${issue.message}`),
+      issues: parsed.error.issues.map((issue) => `${issue.path.map(String).join(".") || "(root)"}: ${issue.message}`),
     });
   }
   const request = parsed.data;

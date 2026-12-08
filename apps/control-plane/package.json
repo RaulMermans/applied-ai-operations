@@ -9,16 +9,30 @@
       "types": "./dist/app.d.ts",
       "default": "./dist/app.js"
     },
+    "./studio": {
+      "types": "./dist/studio/start.d.ts",
+      "default": "./dist/studio/start.js"
+    },
     "./package.json": "./package.json"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "start": "node dist/server.js"
+    "start": "node dist/server.js",
+    "studio": "node dist/server.js"
   },
   "dependencies": {
+    "@aao/approval": "workspace:*",
+    "@aao/capability-packs": "workspace:*",
     "@aao/config": "workspace:*",
+    "@aao/contracts": "workspace:*",
+    "@aao/durability": "workspace:*",
+    "@aao/evaluation": "workspace:*",
+    "@aao/framework": "workspace:*",
+    "@aao/observability": "workspace:*",
     "@aao/operator-inspection": "workspace:*",
-    "fastify": "^5.2.1"
+    "@aao/workflow-dsl": "workspace:*",
+    "fastify": "^5.2.1",
+    "zod": "^4.6.7"
   }
 }

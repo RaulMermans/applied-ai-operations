@@ -4,8 +4,9 @@
 // deterministic boundary: request → registry → permission support gate →
 // authorization (@aao/authorization, host-attested context required) →
 // inputSchema → handler (at most once) → JSON safety → outputSchema →
-// ToolResult. Only `read_only` / `write_draft` Tools execute; everything else
-// fails closed whatever the grants. `executeTool` is the only exported path
+// ToolResult. Baseline execution is `read_only` / `write_draft`. Governed
+// `external_side_effect` requires an explicit host admission. Other classes
+// fail closed. `executeTool` is the only exported path
 // that invokes a registered handler: registry lookups expose specs only. No
 // MCP, connectors, credentials, side effects, retries, persistence, or Agent
 // Tool use. The `tool` NodeExecutor bridges it into @aao/runtime.
@@ -25,6 +26,7 @@ export type {
   ToolHandlerContext,
   ToolHandlerResult,
   ToolHandler,
+  ToolExternalRegistration,
   RegisteredTool,
   ToolExecutionRequest,
   ToolResult,
@@ -35,6 +37,8 @@ export type {
 
 export { compileToolSchema, type CompiledToolSchema } from "./schema-validator.js";
 export { SUPPORTED_TOOL_PERMISSION_CLASSES, checkToolPermissionSupport } from "./permissions.js";
+export type { ExternalExecutionAdmission } from "./external-gate.js";
+export { isExternalConfirmationEvidence, isOpenExternalPrior, matchingApprovedRecord } from "./external-gate.js";
 export { createToolRegistry, type ToolRegistry } from "./registry.js";
 export { executeTool, type ToolRuntimeDependencies, type ExecuteToolParams, type ToolExecutionObserver } from "./executor.js";
 export type { ToolAccessAuditBinding } from "./tool-audit.js";

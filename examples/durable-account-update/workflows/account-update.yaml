@@ -1,0 +1,33 @@
+schemaVersion: 1
+id: account-update
+version: "1.0.0"
+name: Account update
+description: Validate an account update request, wait for eligible human approval, then create a simulated local draft.
+entryNodeId: validate
+nodes:
+  - id: validate
+    kind: deterministic
+    config:
+      executorRef:
+        id: account.update.validate
+        version: "1.0.0"
+  - id: approve
+    kind: approval
+    config:
+      subjectStateKey: proposal
+      permissionClasses: [write_draft]
+      requiredApproverRoleIds: [manager]
+      allowSelfApproval: false
+  - id: draft
+    kind: tool
+    config:
+      toolRef: { id: simulated.account.create_draft, version: "1.0.0" }
+      inputStateKey: proposal
+      resultStateKey: draft
+  - id: done
+    kind: final_output
+    config: {}
+edges:
+  - { sourceNodeId: validate, targetNodeId: approve }
+  - { sourceNodeId: approve, targetNodeId: draft }
+  - { sourceNodeId: draft, targetNodeId: done }

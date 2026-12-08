@@ -3,7 +3,7 @@ import * as conformance from "@aao/framework/conformance";
 
 const expected = [
   "AAOFrameworkError", "AAO_ADAPTER_CONTRACT_VERSION", "AAO_FRAMEWORK_API_VERSION",
-  "AdapterContractError", "checkAdapterCompatibility", "createAAO",
+  "AdapterContractError", "checkAdapterCompatibility", "createAAO", "createFileDurabilityStore",
   "defineAdapterManifest", "defineAgent", "defineEval", "defineGovernance",
   "defineModelAdapter", "defineModelPolicy", "defineTool", "defineWorkflow",
 ].sort();

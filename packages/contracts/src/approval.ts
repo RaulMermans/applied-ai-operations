@@ -18,7 +18,7 @@ export const ApprovalRecordSchema = z
     nodeId: NodeIdSchema,
     requestFingerprint: z.string().regex(/^[a-f0-9]{64}$/),
     requestedBy: PrincipalSchema,
-    requiredApproverRoleIds: z.array(identifierSchema).min(1).refine((ids) => new Set(ids).size === ids.length),
+    requiredApproverRoleIds: z.array(identifierSchema).min(1).max(64).refine((ids) => new Set(ids).size === ids.length),
     allowSelfApproval: z.boolean(),
     status: ApprovalStatusSchema,
     requestedAt: isoTimestampSchema,

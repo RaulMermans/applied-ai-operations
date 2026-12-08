@@ -22,6 +22,7 @@ export const PACKAGES = [
   "packages/operator-inspection",
   "packages/integration-public-web",
   "packages/integration-documents",
+  "packages/integration-espocrm",
 ];
 
 export const REQUIRED_PACKED_FILES = ["package/package.json", "package/README.md", "package/LICENSE"];

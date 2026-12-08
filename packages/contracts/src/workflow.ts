@@ -62,6 +62,14 @@ export type EdgeDefinition = z.infer<typeof EdgeDefinitionSchema>;
  * performs no graph-level semantic validation — see the field-level schemas
  * above for exactly what is and is not checked in this sprint.
  */
+/** Deterministic collection bounds for untrusted Workflow definitions. */
+export const WORKFLOW_LIMITS = Object.freeze({
+  maxNodes: 512,
+  maxEdges: 2048,
+  maxRequiredCapabilities: 256,
+  maxSourceBytes: 1024 * 1024,
+});
+
 export const WorkflowSchema = z
   .object({
     schemaVersion: schemaVersionSchema(1),
@@ -70,9 +78,9 @@ export const WorkflowSchema = z
     name: z.string().min(1),
     description: z.string().optional(),
     entryNodeId: NodeIdSchema,
-    nodes: z.array(NodeDefinitionSchema).min(1),
-    edges: z.array(EdgeDefinitionSchema),
-    requiredCapabilities: z.array(CapabilityIdSchema).optional(),
+    nodes: z.array(NodeDefinitionSchema).min(1).max(WORKFLOW_LIMITS.maxNodes),
+    edges: z.array(EdgeDefinitionSchema).max(WORKFLOW_LIMITS.maxEdges),
+    requiredCapabilities: z.array(CapabilityIdSchema).max(WORKFLOW_LIMITS.maxRequiredCapabilities).optional(),
   })
   .strict();
 export type Workflow = z.infer<typeof WorkflowSchema>;

@@ -39,7 +39,7 @@ export const WORKFLOW_DIAGNOSTIC_CODES: readonly WorkflowDiagnosticCode[] = [
  * Raw Zod issue objects are never exposed directly through the public API.
  */
 export function diagnosticsFromZodError(error: SchemaValidationError, rawSource: unknown): WorkflowDiagnostic[] {
-  return error.issues.map((issue) => {
+  return error.issues.slice(0, 32).map((issue) => {
     const path = issue.path.map(String).join(".");
     const diagnostic: WorkflowDiagnostic = {
       code: "SCHEMA_VALIDATION_ERROR",

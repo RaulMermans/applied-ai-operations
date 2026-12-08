@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "id": "durable-account-update",
+  "displayName": "Durable account update",
+  "framework": {
+    "package": "@aao/framework",
+    "version": "0.1.0-alpha.9"
+  },
+  "host": {
+    "entry": "dist/requester-host.js",
+    "reviewEntry": "dist/reviewer-host.js"
+  },
+  "workflows": [
+    {
+      "id": "account-update",
+      "version": "1.0.0",
+      "source": "workflows/account-update.yaml"
+    }
+  ],
+  "requirements": {
+    "environment": [],
+    "integrations": [],
+    "models": []
+  },
+  "durability": {
+    "store": {
+      "kind": "file",
+      "root": ".aao/state"
+    }
+  }
+}

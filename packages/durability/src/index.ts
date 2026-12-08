@@ -5,8 +5,8 @@
 // process restart through the single Runtime loop, and replays an ambiguous
 // operation only when trusted recovery/idempotency metadata makes it safe.
 // The reference store is local, single-host, single-writer filesystem
-// storage. No exactly-once claim, queue, worker pool, distributed
-// coordination, tracing, or external-side-effect enablement.
+// storage. No exactly-once claim, queue, worker pool, or distributed
+// coordination. External execution is gated by Tool Runtime + host config.
 
 export {
   MAX_RECOVERY_REPLAYS,
@@ -29,3 +29,4 @@ export type { DurabilityStore } from "./store.js";
 export { createFileDurabilityStore } from "./file-store.js";
 export { executionFromCheckpoint, planRecovery, type RecoveryPlan } from "./recovery.js";
 export { createDurableRuntimeHost, type DurableRuntimeHost, type DurableRuntimeHostOptions, type DurableRunResult, type DurableRunView, type DurabilityFailure, type CancellationRequest } from "./host.js";
+export { inspectDurableRun, listDurableRuns, inspectApprovalRecord, listDurableApprovals, type DurableRunInspection, type DurableApprovalInspection, type ExternalActionInspection } from "./inspection.js";

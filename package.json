@@ -9,6 +9,8 @@
   },
   "scripts": {
     "dev:control-plane": "tsx watch apps/control-plane/src/server.ts",
+    "studio": "pnpm --filter @aao/studio build && node apps/control-plane/dist/server.js --demo",
+    "studio:project": "pnpm --filter @aao/studio build && node apps/control-plane/dist/server.js --project",
     "dev:worker": "tsx watch apps/worker/src/main.ts",
     "typecheck": "pnpm build && pnpm -r --if-present run typecheck",
     "lint": "eslint . --max-warnings=0",
@@ -30,8 +32,14 @@
     "benchmark:local-v1": "pnpm --filter @aao/benchmarks-local-v1 benchmark",
     "release:verify:local-v1": "node scripts/release-verify-local-v1.mjs",
     "sdk:pack": "node scripts/sdk-package.mjs",
+    "studio:pack": "node scripts/studio-package.mjs",
+    "proof:studio-install": "node scripts/proof-studio-install.mjs",
+    "release:verify:studio-security": "node scripts/studio-security.mjs",
     "sdk:consumer": "node scripts/sdk-consumer.mjs",
     "proof:developer-experience": "node scripts/proof-developer-experience.mjs",
+    "proof:durable-framework": "node scripts/proof-durable-framework.mjs",
+    "proof:external-execution": "node scripts/proof-external-execution.mjs",
+    "proof:account-qualification": "node scripts/proof-account-qualification.mjs",
     "release:verify:sdk": "node scripts/release-verify-sdk.mjs",
     "release:verify:security": "node scripts/sdk-security.mjs",
     "check": "pnpm run typecheck && pnpm run lint && pnpm run test && node packages/framework/dist/cli/main.js eval ci && node packages/framework/dist/cli/main.js eval adapters"

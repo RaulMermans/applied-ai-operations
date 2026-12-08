@@ -4,7 +4,9 @@ Local V1 is a **source-distributable release candidate**. This document is the i
 
 This is the historical **Local V1 source** boundary. Sprint 31 separately stages a [local SDK release candidate](sdk-distribution.md) with rewritten package dependencies and an independent npm consumer. Neither phase publishes to npm.
 
-For the Sprint 32 candidate, see the [project-host ADR](../decisions/ADR-038-project-host-and-execution-cli.md) and [dependency security review](sprint-32-security.md). The CLI's trusted host is not sandboxed; Approval waits cannot continue across processes; the generated identity and provider are demonstrations; external side effects remain unsupported; installed-closure advisories block publication pending remediation or a supported risk decision.
+For the Sprint 32 candidate, see the [project-host ADR](../decisions/ADR-038-project-host-and-execution-cli.md) and [dependency security review](sprint-32-security.md). Sprint 33 adds optional Framework durability ([ADR-041](../decisions/ADR-041-framework-durability-composition.md)); in-memory execution remains the default. Sprint 34 adds host-gated governed external execution ([ADR-042](../decisions/ADR-042-governed-external-execution.md)) against a local reference HTTP service. Sprint 35 adds an EspoCRM adapter ([ADR-043](../decisions/ADR-043-espocrm-qualification-integration.md)); live mutation requires an authorized disposable instance and was not verified here. The CLI's trusted host is not sandboxed; the generated identity and provider are demonstrations; publication remains unauthorized.
+
+Sprint 32B adds deterministic collection and source-size bounds plus a shared `isJsonSafe` walk before several untrusted schema parses (workflow source, eval datasets, company manifests, MCP wire JSON, inspection evidence, project manifests, execution history). Those bounds do not cover every Zod entry point and do not protect a compromised trusted host. After [ADR-040](../decisions/ADR-040-proposed-zod-isolation-exception.md), canonical schemas use patched Zod 4.6.7 with a narrow `globalThis` exception for `__zod_globalConfig` and `__zod_globalRegistry`.
 
 ## Distribution
 
@@ -21,20 +23,25 @@ For the Sprint 32 candidate, see the [project-host ADR](../decisions/ADR-038-pro
 
 ## Approval and durability
 
-- Framework Approval records are **in memory**. An Approval-waiting Run cannot be successfully resumed after a full process restart of a `createAAO()` app; continuation fails closed (`INVALID_APPROVAL_CONTEXT`).
-- `@aao/durability` can persist Approvals when the host uses the file store as the Approval repository. The flagship Operational Request **proof** uses in-memory Approvals and does not claim full restart-resumable human Approval.
-- Local draft idempotency is not exactly-once execution of external systems. External side-effect permission classes fail closed.
+- Approval-waiting Runs are **in memory** unless `createAAO({ durability: { store } })` is set. Without a store, a waiting Run cannot continue after process exit.
+- With the local file store, Runs and Approvals survive process termination. Resume revalidates plan fingerprint, original requester, host capability fingerprint, current Governance, and the Approval subject fingerprint. A live second writer is `DURABILITY_CONCURRENT_WRITER`. There is no exactly-once claim and no multi-host coordination.
+- The flagship Operational Request **proof** still uses in-memory Approvals. The Sprint 33 durable account-update example is the cross-process proof.
+- Local draft idempotency is not exactly-once execution of external systems. `external_side_effect` requires explicit host admission and a bound Approval; unknown provider outcomes are not retried. `destructive` and `sensitive_data` fail closed.
 
 ## Tools, MCP, models
 
-- Executable permission classes: `read_only` and `write_draft`. `external_side_effect`, `destructive`, and `sensitive_data` fail closed.
+- Executable permission classes: `read_only`, `write_draft`, and host-gated `external_side_effect`. `destructive` and `sensitive_data` fail closed.
 - MCP is stdio only. Remote MCP metadata grants no authority. The host is responsible for what executable it launches; there is no sandbox for arbitrary MCP binaries.
 - Model adapters in the proofs and benchmarks are deterministic fakes. Those numbers are not OpenAI, Anthropic, or GPU inference latency.
 
-## Control Center
+## Control Center and Studio
 
-- Local, GET-only, unauthenticated, loopback-restricted.
+- Control Center HTML is GET/HEAD-only and loopback-restricted. `--demo` is unauthenticated; `--project` requires a Studio session for those same routes.
+- Studio mutations use host-attested requester/reviewer tokens, exact Origin, and CSRF. A local bootstrap token is not enterprise SSO.
 - Default views are demo fixtures. `NOT_VERIFIED` pack compatibility means trusted registration evidence was not supplied, not that the Runtime is broken.
+- Studio Integration Hub does not infer connectivity from environment variables. There is no generic connector ping.
+- Evaluation Lab cannot promote baselines or grant execution authority.
+- Studio is not in the packed Framework SDK (`AAO_STUDIO_UNAVAILABLE` on SDK-only installs). Optional `@aao/control-plane` and `@aao/studio` tarballs are a separate archive set (`0.1.0-alpha.9`).
 - No authenticated remote operator access.
 
 ## Security claims that are out of scope
@@ -47,7 +54,7 @@ Local V1 does **not** guarantee:
 - arbitrary MCP executable sandboxing;
 - full restart-resumable human Approval on the Framework / proof path;
 - exactly-once external effects;
-- general external side-effect execution;
+- general ungoverned external side-effect execution; production CRM/ERP providers (Sprint 34 proves a local reference HTTP account service only);
 - identity federation;
 - long-term Agent memory;
 - unrestricted autonomous Tool use.

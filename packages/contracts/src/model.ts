@@ -16,7 +16,7 @@ export const ModelPolicySpecSchema = z
     id: ModelPolicyIdSchema,
     version: entityVersionSchema,
     name: z.string().min(1),
-    requiredCapabilities: z.array(identifierSchema).optional(),
+    requiredCapabilities: z.array(identifierSchema).max(64).optional(),
     constraints: JsonObjectSchema.optional(),
   })
   .strict();

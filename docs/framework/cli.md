@@ -6,7 +6,21 @@ The installed `@aao/framework` binary supports `aao init <project-name>`, `aao d
 
 `doctor` and `workflow list` read the versioned project manifest and compile registered Workflow data without importing a host. `--host ... --trust-host` explicitly executes the selected local `.js` host and verifies exact Workflow registrations. This code has the local process's authority and is not sandboxed. The host must provide a `createAAO()` app; principal resolution, Tool handlers, Governance, and model adapters stay in trusted code. Static inspection may say `NOT_VERIFIED`; a host registration check still cannot prove Tool authorization before a real Run.
 
-`run` accepts a JSON object smaller than 1 MiB from within the project, uses the registered Workflow and selected host, and returns the canonical Runtime outcome. Its JSON mode writes only structured output to stdout. Exit codes: `0` completed, `2` project/input/selection validation failure, `3` approval waiting, `4` authorization denial, `5` runtime failure. Existing CLI commands retain their `0`/`1` behavior. Approval waiting is process local; cross-process continuation requires Sprint 33.
+`run` accepts a JSON object smaller than 1 MiB from within the project, uses the registered Workflow and selected host, and returns the canonical Runtime outcome. Its JSON mode writes only structured output to stdout. Exit codes: `0` completed, `2` project/input/selection validation failure, `3` approval waiting, `4` authorization denial, `5` runtime failure. Existing CLI commands retain their `0`/`1` behavior.
+
+When the trusted host constructed `createAAO({ durability })` and the project declares `durability.store.kind: "file"`, an approval wait is persisted. Later processes may:
+
+```text
+aao runs list --format json
+aao runs inspect <run-id> --format json
+aao approvals list --format json
+aao approvals inspect <approval-id> --format json
+aao approvals approve <approval-id> --host dist/reviewer-host.js --trust-host --format json
+aao resume <run-id> --host dist/requester-host.js --trust-host --format json
+aao cancel <run-id> --host dist/host.js --trust-host --format json
+```
+
+List/inspect open the store read-only and never import host code. `aao runs inspect` includes `externalActions` when the Run journaled a governed external action. Approve, reject, resume, and cancel require `--host` matching `host.entry` or optional `host.reviewEntry` plus `--trust-host`. The reviewer identity is `createProjectHost().attestedPrincipal`. In-memory hosts still wait in-process only. There is no separate external-execution CLI.
 
 `aao` is the single, canonical command line for AAO. It is TypeScript in `packages/framework/src/cli/`, compiled to `packages/framework/dist/cli/main.js`, which is the `@aao/framework` package `bin`. There is one implementation; the repository's `pnpm eval:*` scripts are aliases to it. See [ADR-024](../decisions/ADR-024-public-framework-surface.md).
 
@@ -16,7 +30,17 @@ The installed `@aao/framework` binary supports `aao init <project-name>`, `aao d
 aao
 ├── init <project-name>
 ├── doctor [--project <dir>] [--format text|json] [--host <entry> --trust-host]
-├── run <workflow-id> --input <json> --host <entry> --trust-host [--version <semver>] [--format text|json]
+├── run <workflow-id> --input <json> --host <entry> --trust-host [--run-id <id>] [--version <semver>] [--format text|json]
+├── resume <run-id> --host <entry> --trust-host [--version <semver>] [--format text|json]
+├── cancel <run-id> --host <entry> --trust-host [--format text|json]
+├── runs
+│   ├── list [--project <dir>] [--format text|json]
+│   └── inspect <run-id> [--project <dir>] [--format text|json]
+├── approvals
+│   ├── list [--project <dir>] [--format text|json]
+│   ├── inspect <approval-id> [--project <dir>] [--format text|json]
+│   ├── approve <approval-id> --host <entry> --trust-host [--format text|json]
+│   └── reject <approval-id> --host <entry> --trust-host [--format text|json]
 ├── workflow
 │   ├── list [--project <dir>] [--format text|json] [--host <entry> --trust-host]
 │   ├── validate <file> [--format text|json]
@@ -28,8 +52,11 @@ aao
 │       └── propose --id <baseline-id> --version <version> [--root <dir>]
 ├── adapters
 │   └── matrix    [--format json|markdown]
+├── studio [--demo | --project <dir>] [--port <n>]
 └── --help
 ```
+
+`aao studio` starts the optional control-plane Studio host when `@aao/control-plane` resolves from the project or the CLI install. It does not add frontend dependencies to the Framework SDK. An SDK-only install exits `AAO_STUDIO_UNAVAILABLE`. `--demo` is inspection-only. `--project <dir>` enables host-attested requester/reviewer operations through the canonical Framework API when the trusted host is configured. Tokens are printed on stdout and must be pasted into Studio; they are not placed in URLs. See [Studio installation](../release/studio-installation.md).
 
 `aao --help` lists the complete command tree, including the `inspect` commands. Every option is declared per command; an unknown or duplicate option or surplus argument is an error.
 

@@ -1,3 +1,4 @@
+import { isJsonSafe } from "@aao/contracts";
 import {
   CompanyManifestV1Schema,
   computeCompanyConfigFingerprint,
@@ -80,6 +81,10 @@ export function validateCompanyManifest(raw: unknown): ValidatedCompanyManifestR
     throw new CompanyConfigError("CONFIG_INVALID_SCHEMA", "Manifest must be a non-null object");
   }
 
+  if (!isJsonSafe(parsed)) {
+    throw new CompanyConfigError("CONFIG_INVALID_SCHEMA", "Manifest is not bounded JSON-safe data");
+  }
+
   if (hasPrototypePollutionKey(parsed)) {
     throw new CompanyConfigError(
       "CONFIG_INVALID_SCHEMA",
@@ -107,7 +112,7 @@ export function validateCompanyManifest(raw: unknown): ValidatedCompanyManifestR
   const parseResult = CompanyManifestV1Schema.safeParse(candidate);
   if (!parseResult.success) {
     const formatted = parseResult.error.issues
-      .map((issue) => `${issue.path.join(".") || "root"}: ${issue.message}`)
+      .map((issue) => `${issue.path.map(String).join(".") || "root"}: ${issue.message}`)
       .join("; ");
     throw new CompanyConfigError(
       "CONFIG_INVALID_SCHEMA",

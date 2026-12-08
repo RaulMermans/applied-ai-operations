@@ -190,7 +190,7 @@ const RunStartedDraftPayloadSchema = TRACE_EVENT_PAYLOAD_SCHEMAS["run.started"].
  */
 export const TraceEventDraftSchema = z.discriminatedUnion(
   "type",
-  TRACE_EVENT_TYPES.map((type) => z.object({ ...draftBase, type: z.literal(type), payload: type === "run.started" ? RunStartedDraftPayloadSchema : TRACE_EVENT_PAYLOAD_SCHEMAS[type] }).strict()) as unknown as [z.ZodType<TraceEventDraft> & z.core.$ZodTypeDiscriminable, ...(z.ZodType<TraceEventDraft> & z.core.$ZodTypeDiscriminable)[]],
+  TRACE_EVENT_TYPES.map((type) => z.object({ ...draftBase, type: z.literal(type), payload: type === "run.started" ? RunStartedDraftPayloadSchema : TRACE_EVENT_PAYLOAD_SCHEMAS[type] }).strict()) as unknown as Parameters<typeof z.discriminatedUnion>[1],
 );
 type DraftPayload<T extends TraceEventType> = T extends "run.started" ? z.infer<typeof RunStartedDraftPayloadSchema> : TracePayload<T>;
 export type TraceEventDraft = {

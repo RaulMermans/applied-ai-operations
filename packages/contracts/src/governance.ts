@@ -27,9 +27,21 @@ export type PermissionClass = z.infer<typeof PermissionClassSchema>;
  * always a set, never a single mutually-exclusive value. Duplicate entries are
  * rejected.
  */
+export const GOVERNANCE_LIMITS = Object.freeze({
+  maxActors: 1024,
+  maxRoles: 1024,
+  maxBindings: 4096,
+  maxPolicies: 1024,
+  maxRulesPerPolicy: 256,
+  maxPermissionClasses: 5,
+  maxPermissionClassEntries: 64,
+  maxReasonCodes: 64,
+});
+
 export const PermissionClassesSchema = z
   .array(PermissionClassSchema)
   .min(1)
+  .max(GOVERNANCE_LIMITS.maxPermissionClasses)
   .refine((classes) => new Set(classes).size === classes.length, {
     message: "permission classes must not contain duplicate entries",
   });
@@ -46,8 +58,8 @@ export type PolicyDecisionValue = z.infer<typeof PolicyDecisionValueSchema>;
 export const PolicyDecisionSchema = z
   .object({
     decision: PolicyDecisionValueSchema,
-    policyRefs: z.array(PolicyIdSchema).optional(),
-    reasonCodes: z.array(z.string().min(1).max(256)).optional(),
+    policyRefs: z.array(PolicyIdSchema).max(GOVERNANCE_LIMITS.maxPolicies).optional(),
+    reasonCodes: z.array(z.string().min(1).max(256)).max(GOVERNANCE_LIMITS.maxReasonCodes).optional(),
   })
   .strict();
 export type PolicyDecision = z.infer<typeof PolicyDecisionSchema>;
@@ -56,7 +68,7 @@ export const RoleSchema = z.object({
   id: identifierSchema,
   version: entityVersionSchema,
   description: z.string().optional(),
-  permissionClasses: z.array(PermissionClassSchema).min(1),
+  permissionClasses: z.array(PermissionClassSchema).min(1).max(GOVERNANCE_LIMITS.maxPermissionClassEntries),
 }).strict();
 export type Role = z.infer<typeof RoleSchema>;
 
@@ -71,23 +83,23 @@ export type RoleBinding = z.infer<typeof RoleBindingSchema>;
 export const GovernancePolicyRuleSchema = z.object({
   id: identifierSchema,
   effect: z.literal("DENY"),
-  permissionClasses: z.array(PermissionClassSchema).min(1),
-  actorTypes: z.array(PrincipalTypeSchema).min(1).optional(),
-  roleIds: z.array(identifierSchema).min(1).optional(),
+  permissionClasses: z.array(PermissionClassSchema).min(1).max(GOVERNANCE_LIMITS.maxPermissionClassEntries),
+  actorTypes: z.array(PrincipalTypeSchema).min(1).max(PRINCIPAL_TYPES.length).optional(),
+  roleIds: z.array(identifierSchema).min(1).max(GOVERNANCE_LIMITS.maxRoles).optional(),
 }).strict();
 export type GovernancePolicyRule = z.infer<typeof GovernancePolicyRuleSchema>;
 
 export const GovernancePolicySchema = z.object({
   id: PolicyIdSchema,
-  rules: z.array(GovernancePolicyRuleSchema).min(1),
+  rules: z.array(GovernancePolicyRuleSchema).min(1).max(GOVERNANCE_LIMITS.maxRulesPerPolicy),
 }).strict();
 export type GovernancePolicy = z.infer<typeof GovernancePolicySchema>;
 
 export const GovernanceConfigurationSchema = z.object({
-  actors: z.array(PrincipalSchema),
-  roles: z.array(RoleSchema),
-  bindings: z.array(RoleBindingSchema),
-  policies: z.array(GovernancePolicySchema),
+  actors: z.array(PrincipalSchema).max(GOVERNANCE_LIMITS.maxActors),
+  roles: z.array(RoleSchema).max(GOVERNANCE_LIMITS.maxRoles),
+  bindings: z.array(RoleBindingSchema).max(GOVERNANCE_LIMITS.maxBindings),
+  policies: z.array(GovernancePolicySchema).max(GOVERNANCE_LIMITS.maxPolicies),
 }).strict();
 export type GovernanceConfiguration = z.infer<typeof GovernanceConfigurationSchema>;
 
@@ -101,17 +113,17 @@ export type GovernanceReasonCode = z.infer<typeof GovernanceReasonCodeSchema>;
 
 export const ResolvedAuthoritySchema = z.object({
   actor: PrincipalSchema,
-  roleIds: z.array(identifierSchema),
-  permissionClasses: z.array(PermissionClassSchema),
-  policyRefs: z.array(PolicyIdSchema),
+  roleIds: z.array(identifierSchema).max(GOVERNANCE_LIMITS.maxRoles),
+  permissionClasses: z.array(PermissionClassSchema).max(GOVERNANCE_LIMITS.maxPermissionClasses),
+  policyRefs: z.array(PolicyIdSchema).max(GOVERNANCE_LIMITS.maxPolicies),
 }).strict();
 export type ResolvedAuthority = z.infer<typeof ResolvedAuthoritySchema>;
 
 export const GovernanceDecisionSchema = z.object({
   decision: PolicyDecisionValueSchema.extract(["ALLOW", "DENY"]),
   actorId: identifierSchema.optional(),
-  requestedPermissionClasses: z.array(PermissionClassSchema),
+  requestedPermissionClasses: z.array(PermissionClassSchema).max(GOVERNANCE_LIMITS.maxPermissionClasses),
   authority: ResolvedAuthoritySchema.optional(),
-  reasonCodes: z.array(GovernanceReasonCodeSchema).min(1),
+  reasonCodes: z.array(GovernanceReasonCodeSchema).min(1).max(GOVERNANCE_LIMITS.maxReasonCodes),
 }).strict();
 export type GovernanceDecision = z.infer<typeof GovernanceDecisionSchema>;

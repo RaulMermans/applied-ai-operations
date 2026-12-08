@@ -9,7 +9,7 @@ Developer
 @aao/framework
    │
    ├── definitions        defineWorkflow / defineTool / defineGovernance / defineEval / defineAgent / defineModelPolicy
-   ├── application host   createAAO → prepareWorkflow → execute / continue, approvals
+   ├── application host   createAAO → prepareWorkflow → execute / continue / resume, optional durability, approvals, runs
    └── CLI                aao workflow validate|compile, aao eval ci|adapters|baseline propose
    │
    ▼
@@ -41,7 +41,8 @@ Lower-level packages evolve under their own contracts.
 | --- | --- | --- |
 | `AAO_FRAMEWORK_API_VERSION` | `1` | Framework-surface contract version (not semver, not Workflow `schemaVersion`) |
 | `AAOFrameworkError` | class | Preparation/composition errors: `code`, bounded `diagnostics` |
-| `createAAO` | function | The application host |
+| `createAAO` | function | The application host; optional `durability.store` and `externalExecution` |
+| `createFileDurabilityStore` | function | Public factory for the local file `DurabilityStore` |
 | `defineWorkflow`, `defineTool`, `defineGovernance`, `defineEval`, `defineAgent`, `defineModelPolicy` | functions | Canonical definition validators |
 | `AAO_ADAPTER_CONTRACT_VERSION` | `1` | Adapter-contract version (Sprint 20), from `@aao/adapters` |
 | `defineAdapterManifest`, `checkAdapterCompatibility`, `AdapterContractError` | function / function / class | The manifest claim, pure compatibility, and adapter-contract errors, from `@aao/adapters` |
@@ -59,7 +60,7 @@ Types: `AAOApp`, `AAOApprovals`, `AAOClock`, `AAOOptions`, `AAOFrameworkDiagnost
 
 They are the Core types themselves, not copies.
 
-No public type contains a Vercel AI SDK, MCP SDK, LangGraph, provider SDK, or HTTP-framework type. The root's import graph reaches only `@aao/adapters`, `@aao/agent-runtime`, `@aao/approval`, `@aao/authorization`, `@aao/contracts`, `@aao/governance`, `@aao/model-runtime` (root only, never `/vercel-ai`), `@aao/runtime`, `@aao/tool-runtime`, `@aao/workflow-dsl`, and `node:crypto`. Conformance verification is the separate, explicit `@aao/framework/conformance` subpath.
+No public type contains a Vercel AI SDK, MCP SDK, LangGraph, provider SDK, or HTTP-framework type. The root's import graph reaches only `@aao/adapters`, `@aao/agent-runtime`, `@aao/approval`, `@aao/authorization`, `@aao/contracts`, `@aao/durability`, `@aao/governance`, `@aao/model-runtime` (root only, never `/vercel-ai`), `@aao/runtime`, `@aao/tool-runtime`, `@aao/workflow-dsl`, and `node:crypto`. Conformance verification is the separate, explicit `@aao/framework/conformance` subpath. `createDurableRuntimeHost` remains a durability-package export, not a Framework root export.
 
 ## Public vs internal
 
@@ -80,7 +81,7 @@ No public type contains a Vercel AI SDK, MCP SDK, LangGraph, provider SDK, or HT
 | MCP Tools | via `defineTool(createMcpToolBinding(...))` | ✅ `@aao/mcp-connector` | Stable; no general Tool-provider port |
 | Deterministic nodes | ✅ `deterministicExecutors` | ✅ `createDeterministicNodeExecutor` | Stable (Sprint 20) |
 | Adapter conformance | ✅ `@aao/framework/conformance` subpath | ✅ `@aao/evaluation`, `@aao/adapters` | Stable (Sprint 20) |
-| Durable execution | ❌ | ✅ `createDurableRuntimeHost` | Advanced, lower-level |
+| Durable execution | ✅ optional `durability.store`, `createFileDurabilityStore`, `resume` | ✅ `createDurableRuntimeHost` (not a Framework export) | Stable (Sprint 33) |
 | Trace / Metrics / Audit | ❌ | ✅ `@aao/observability` | Advanced, lower-level |
 | LangGraph | ❌ | research spike only | Deferred |
 | Toolbox | ❌ never from the root | ✅ `@aao/toolbox` (`coreToolbox`, `selectToolboxTools`, catalog) | Stable (Sprint 21) |

@@ -48,7 +48,7 @@ export function createAgentNodeExecutor(dependencies: AgentRuntimeDependencies):
   function validate(config: JsonObject): { ok: true; config: AgentNodeConfig } | { ok: false; issues: string[] } {
     const parsed = AgentNodeConfigSchema.safeParse(config);
     if (!parsed.success) {
-      return { ok: false, issues: parsed.error.issues.map((issue) => `${issue.path.join(".") || "(config)"}: ${issue.message}`) };
+      return { ok: false, issues: parsed.error.issues.map((issue) => `${issue.path.map(String).join(".") || "(config)"}: ${issue.message}`) };
     }
     const resolution = resolveExecutableAgent(parsed.data.agentRef, dependencies);
     if (!resolution.ok) {

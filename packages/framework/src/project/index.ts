@@ -1,6 +1,7 @@
 /** Versioned, inert AAO project metadata. Reading this module never imports host code. */
 import { lstatSync, readFileSync, realpathSync } from "node:fs";
 import { extname, isAbsolute, relative, resolve, sep } from "node:path";
+import { isJsonSafe } from "@aao/contracts";
 import { compileWorkflowSource, type WorkflowDiagnostic } from "@aao/workflow-dsl";
 import { z } from "zod";
 import { fingerprintCompiledPlan } from "../plan-fingerprint.js";
@@ -14,9 +15,10 @@ export const ProjectManifestSchema = z.object({
   id,
   displayName: z.string().min(1).max(120),
   framework: z.object({ package: z.literal("@aao/framework"), version: z.string().regex(/^\d+\.\d+\.\d+-alpha\.\d+$/) }).strict(),
-  host: z.object({ entry: path }).strict(),
+  host: z.object({ entry: path, reviewEntry: path.optional() }).strict(),
   workflows: z.array(registration).min(1).max(100),
   requirements: z.object({ environment: z.array(z.string().regex(/^[A-Z][A-Z0-9_]*$/)).max(100).default([]), integrations: z.array(id).max(100).default([]), models: z.array(id).max(100).default([]) }).strict(),
+  durability: z.object({ store: z.object({ kind: z.literal("file"), root: path }).strict() }).strict().optional(),
 }).strict().superRefine((project, context) => {
   const seen = new Set<string>();
   for (const [index, item] of project.workflows.entries()) {
@@ -57,6 +59,7 @@ export function inspectProject(root: string, installedFrameworkVersion: string):
     const stat = lstatSync(file);
     if (!stat.isFile() || stat.size > 256 * 1024) throw new Error("manifest unavailable or too large");
     const parsed: unknown = JSON.parse(readFileSync(file, "utf8"));
+    if (!isJsonSafe(parsed)) throw new Error("manifest is not bounded JSON-safe data");
     if (parsed && typeof parsed === "object" && "schemaVersion" in parsed && (parsed as { schemaVersion: unknown }).schemaVersion !== 1) {
       diagnostics.push(failure("PROJECT_SCHEMA_UNSUPPORTED", "aao.project.json", "Project manifest schema version is unsupported.", "Use schemaVersion 1 or a compatible AAO CLI."));
       return { status: "BLOCKED", diagnostics, workflows: [] };
@@ -85,6 +88,10 @@ export function inspectProject(root: string, installedFrameworkVersion: string):
   if (major !== 22) diagnostics.push(failure("PROJECT_RUNTIME_UNSUPPORTED", "node", "The current Node runtime is outside the qualified LTS line.", "Use Node 22 LTS."));
   try { if (!lstatSync(projectFile(root, manifest.host.entry)).isFile() || extname(manifest.host.entry) !== ".js") throw new Error("invalid host"); }
   catch { diagnostics.push(failure("PROJECT_HOST_UNAVAILABLE", manifest.host.entry, "Compiled trusted host is unavailable.", "Compile the project with npm run build; choose it explicitly for trusted checks and execution.")); }
+  if (manifest.host.reviewEntry) {
+    try { if (!lstatSync(projectFile(root, manifest.host.reviewEntry)).isFile() || extname(manifest.host.reviewEntry) !== ".js") throw new Error("invalid host"); }
+    catch { diagnostics.push(failure("PROJECT_HOST_UNAVAILABLE", manifest.host.reviewEntry, "Compiled reviewer host is unavailable.", "Compile the project with npm run build; choose the review host explicitly for approval decisions.")); }
+  }
   const workflows: ProjectWorkflow[] = [];
   for (const item of manifest.workflows) {
     try {
@@ -112,6 +119,14 @@ export function inspectProject(root: string, installedFrameworkVersion: string):
   for (const integration of manifest.requirements.integrations) diagnostics.push({ code: "PROJECT_INTEGRATION_NOT_VERIFIED", component: integration, status: "UNAVAILABLE", severity: "info", explanation: "Static inspection cannot attest a host integration.", remediation: "Select and run the trusted host for integration verification." });
   for (const model of manifest.requirements.models) diagnostics.push({ code: "PROJECT_MODEL_NOT_VERIFIED", component: model, status: "UNAVAILABLE", severity: "info", explanation: "Static inspection cannot attest a host model adapter.", remediation: "Select and run the trusted host for model verification." });
   if (diagnostics.some((item) => item.status === "BLOCKED")) return { status: "BLOCKED", manifest, diagnostics, workflows };
+  if (manifest.durability) {
+    try {
+      const dir = projectFile(root, manifest.durability.store.root);
+      if (lstatSync(dir).isSymbolicLink()) throw new Error("symlink");
+    } catch {
+      diagnostics.push({ code: "PROJECT_DURABILITY_NOT_VERIFIED", component: manifest.durability.store.root, status: "NOT_VERIFIED", severity: "info", explanation: "Declared local durability root is not yet present.", remediation: "The trusted host creates the store on first durable run." });
+    }
+  }
   diagnostics.push({ code: "PROJECT_HOST_NOT_VERIFIED", component: manifest.host.entry, status: "NOT_VERIFIED", severity: "info", explanation: "Static inspection cannot attest host registrations or identity.", remediation: "Run aao doctor --host <compiled-entry> --trust-host to execute the selected trusted host." });
   return { status: "NOT_VERIFIED", manifest, diagnostics, workflows };
 }

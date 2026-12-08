@@ -14,7 +14,7 @@
     "@aao/contracts": "workspace:*",
     "@aao/model-runtime": "workspace:*",
     "@aao/runtime": "workspace:*",
-    "zod": "^4.6.6"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@aao/workflow-dsl": "workspace:*",

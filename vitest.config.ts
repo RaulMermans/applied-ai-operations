@@ -21,9 +21,11 @@ export default defineConfig({
   resolve: {
     alias: [
       workspaceSourceAlias("@aao/framework/conformance", "./packages/framework/src/conformance/index.ts"),
+      workspaceSourceAlias("@aao/framework/project", "./packages/framework/src/project/index.ts"),
       workspaceSourceAlias("@aao/framework", "./packages/framework/src/index.ts"),
       workspaceSourceAlias("@aao/toolbox", "./packages/toolbox/src/index.ts"),
       workspaceSourceAlias("@aao/integration-public-web", "./packages/integration-public-web/src/index.ts"),
+      workspaceSourceAlias("@aao/integration-espocrm", "./packages/integration-espocrm/src/index.ts"),
       workspaceSourceAlias("@aao/adapters", "./packages/adapters/src/index.ts"),
       workspaceSourceAlias("@aao/mcp-connector/conformance", "./packages/mcp-connector/src/conformance.ts"),
       workspaceSourceAlias("@aao/mcp-connector", "./packages/mcp-connector/src/index.ts"),
@@ -45,6 +47,7 @@ export default defineConfig({
       workspaceSourceAlias("@aao/substrate-contracts", "./packages/substrate-contracts/src/index.ts"),
       workspaceSourceAlias("@aao/workflow-dsl", "./packages/workflow-dsl/src/index.ts"),
       workspaceSourceAlias("@aao/operator-inspection", "./packages/operator-inspection/src/index.ts"),
+      workspaceSourceAlias("@aao/capability-packs", "./packages/capability-packs/src/index.ts"),
     ],
   },
   test: {

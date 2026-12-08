@@ -71,7 +71,7 @@ Adapters (Model, Tool, MCP) implement AAO contracts and grant nothing. Tool spec
 
 ## Local HTTP exposure
 
-The Control Center is GET/HEAD-only and unauthenticated. It requires a loopback `Host` and, when present, a loopback `Origin`; it refuses `Sec-Fetch-Site: cross-site` and emits no CORS headers. HTML is served under `default-src 'none'; frame-ancestors 'none'`. Binding to a non-loopback address disables inspection entirely. The default source is the demo fixture (`DEMO DATA — NOT LIVE OPERATIONS`), and live evidence requires a host-constructed source.
+The Control Center is GET/HEAD-only. In `--demo` it remains unauthenticated on loopback. When Studio serves a real `--project`, `/`, `/control-center`, and `/api/v1/inspection/*` require a Studio session and the exact process Origin. Studio mutations additionally require CSRF, JSON, and host-attested requester or reviewer identity ([ADR-045](../decisions/ADR-045-studio-operational-boundary.md)). Mutation JSON returns bounded status fields only. Concurrent Studio mutations are serialized in-process so writer-lock release cannot overlap another mutation. Binding to a non-loopback address disables inspection entirely. The default source is the demo fixture (`DEMO DATA — NOT LIVE OPERATIONS`), and live evidence requires a host-constructed source.
 
 ## Privacy and audit
 
@@ -79,4 +79,4 @@ Trace and Audit are metadata-only (ADR-020/021): no request text, proposed value
 
 ## Unsupported security claims
 
-AAO Local V1 does **not** claim: protection against a compromised host; cryptographic or remote attestation; authenticated remote Control Center or remote operations; MCP executable sandboxing; full restart-resumable human Approval on the Framework/proof path; exactly-once external effects; general external side-effect execution; identity federation; long-term Agent memory; unrestricted autonomous Tool use; adversarial distributed multitenancy; prompt-injection immunity beyond validation and mandatory human Approval; or canonical Audit records for admission denials (deferred, see ADR-034).
+AAO Local V1 does **not** claim: protection against a compromised host; cryptographic or remote attestation; authenticated remote Control Center or remote operations; MCP executable sandboxing; exactly-once external effects; production CRM/ERP integration; identity federation; long-term Agent memory; unrestricted autonomous Tool use; adversarial distributed multitenancy; prompt-injection immunity beyond validation and mandatory human Approval; or canonical Audit records for admission denials (deferred, see ADR-034). Restart-resumable Approvals exist when `createAAO({ durability })` is set. Governed `external_side_effect` exists only with explicit host admission ([ADR-042](../decisions/ADR-042-governed-external-execution.md)).

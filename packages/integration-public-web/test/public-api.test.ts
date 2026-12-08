@@ -97,7 +97,7 @@ describe("Integration Fabric boundary (static)", () => {
   it("no Core package or app depends on it or on the Company Research proof (dependency direction is integration/application → Core)", () => {
     const roots = ["packages", "apps"].flatMap((group) => readdirSync(join(repositoryRoot, group)).map((name) => join(repositoryRoot, group, name)));
     for (const root of roots) {
-      if (root === packageRoot || !existsSync(join(root, "package.json"))) continue;
+      if (root === packageRoot || root.endsWith("control-plane") || root.endsWith("studio") || !existsSync(join(root, "package.json"))) continue;
       const pkg = readFileSync(join(root, "package.json"), "utf8");
       const text = pkg + sourceFiles(join(root, "src")).map(code).join("\n");
       expect(text, relative(repositoryRoot, root)).not.toMatch(/@aao\/integration-public-web|@aao\/example-company-research/);

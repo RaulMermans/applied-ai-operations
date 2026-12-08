@@ -4,7 +4,7 @@ import { parsePnpmClosureEntry } from "../../../scripts/sdk-consumer.mjs";
 
 const hex = (digit: string) => digit.repeat(64);
 const now = Date.parse("2026-12-03T12:00:00.000Z");
-const sdk = { sourceCommit: "a".repeat(40), version: "0.1.0-alpha.3", manifestSha256: hex("b"),
+const sdk = { sourceCommit: "a".repeat(40), version: "0.1.0-alpha.6", manifestSha256: hex("b"),
   consumer: { npm: { runtimeLockSha256: hex("c") }, pnpm: { runtimeLockSha256: hex("d") } } };
 const consumer = (packageManager: "npm" | "pnpm") => ({ packageManager,
   runtimeLockSha256: sdk.consumer[packageManager].runtimeLockSha256, auditSha256: hex("e"),
@@ -16,8 +16,8 @@ const report = () => ({ schemaVersion: 1, suite: "aao.sdk.security", sourceCommi
 
 describe("SDK dependency-security policy", () => {
   it("reports pnpm runtime packages before peer suffixes", () => {
-    expect(parsePnpmClosureEntry("ai@6.0.220_zod@3.25.76")).toEqual({ name: "ai", version: "6.0.220" });
-    expect(parsePnpmClosureEntry("@ai-sdk+provider-utils@4.0.36_zod@3.25.76")).toEqual({ name: "@ai-sdk/provider-utils", version: "4.0.36" });
+    expect(parsePnpmClosureEntry("ai@6.0.220_zod@4.6.7")).toEqual({ name: "ai", version: "6.0.220" });
+    expect(parsePnpmClosureEntry("@ai-sdk+provider-utils@4.0.36_zod@4.6.7")).toEqual({ name: "@ai-sdk/provider-utils", version: "4.0.36" });
   });
   it("passes current, matching, empty npm and pnpm runtime audits", () =>
     expect(decideSecurity(report(), sdk, now)).toBe(SECURITY_VERDICTS.PASS));

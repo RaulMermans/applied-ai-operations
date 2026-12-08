@@ -100,3 +100,5 @@ The final report is rendered deterministically by code (`buildDocumentIntelligen
 - The Workflow runs identically across native scripted models and the production Vercel AI SDK adapter, and across multiple fixture providers.
 - Bounded document processing is achieved without vector databases, RAG frameworks, or OCR infrastructure.
 - 27 verification cases run under the canonical Evaluation Runtime (`@aao/evaluation`) using standard deterministic graders.
+
+Sprint 32B reaffirmed the host-global isolation contract: importing `@aao/integration-documents` and extracting a PDF must add no unexpected `globalThis` keys or symbols, mutate no built-in prototypes, and leave `process.env` unchanged. [ADR-040](ADR-040-proposed-zod-isolation-exception.md) later accepted a narrow exception for the two verified Zod 4 initialization keys (`__zod_globalConfig`, `__zod_globalRegistry`) with exact descriptors. All other new keys, wildcard `__zod_*` names, prototype mutation, and `process.env` changes remain forbidden.

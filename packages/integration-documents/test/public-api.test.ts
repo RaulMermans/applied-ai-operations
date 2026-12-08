@@ -154,7 +154,7 @@ describe("Integration Fabric boundary (static)", () => {
   it("no Core package depends on it (dependency direction is integration → Core)", () => {
     const roots = ["packages", "apps"].flatMap((group) => readdirSync(join(repositoryRoot, group)).map((name) => join(repositoryRoot, group, name)));
     for (const root of roots) {
-      if (root === packageRoot || !existsSync(join(root, "package.json"))) continue;
+      if (root === packageRoot || root.endsWith("control-plane") || root.endsWith("studio") || !existsSync(join(root, "package.json"))) continue;
       const pkg = readFileSync(join(root, "package.json"), "utf8");
       const text = pkg + sourceFiles(join(root, "src")).map(code).join("\n");
       expect(text, relative(repositoryRoot, root)).not.toMatch(/@aao\/integration-documents/);
