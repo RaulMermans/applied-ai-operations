@@ -19,8 +19,22 @@ jobs:
         run: |
           set -eu
           base=http://127.0.0.1:8090
-          curl --retry 30 --retry-connrefused --retry-delay 2 -fsS "$base/health/ready"
-          curl -fsS "$base/studio" | grep -q '<html'
+          # Docker can reset connections while the Node process initializes.
+          ready=0
+          for attempt in $(seq 1 60); do
+            if curl --connect-timeout 2 --max-time 5 -fsS "$base/health/ready"; then
+              ready=1
+              break
+            fi
+            if [ "$(docker inspect -f '{{.State.Running}}' aao-cloud-demo)" != true ]; then
+              docker logs aao-cloud-demo
+              exit 1
+            fi
+            sleep 2
+          done
+          test "$ready" = 1
+          curl -fsS "$base/studio" -o /tmp/aao-studio.html
+          grep -q '<html' /tmp/aao-studio.html
           curl -fsS "$base/api/v1/studio/session" | jq -e '.boundHost == "hosted-demo" and .capabilities.execute == false and .capabilities.resolveApprovals == false'
           curl -fsS "$base/api/v1/studio/project" | jq -e '.dataClass == "demonstration" and .operations.enabled == false'
           curl -fsS "$base/api/v1/studio/workflows" | jq -e '.workflows | length > 0'
