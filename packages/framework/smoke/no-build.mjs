@@ -13,7 +13,7 @@ import { URL, fileURLToPath } from 'node:url';
 const assert = (condition, message) => { if (!condition) throw new Error(message); };
 const repositoryRoot = fileURLToPath(new URL('../../../', import.meta.url));
 const manifest = JSON.parse(readFileSync(join(repositoryRoot, 'packages', 'framework', 'package.json'), 'utf8'));
-const closure = ['framework', ...Object.keys(manifest.dependencies).map((name) => name.replace('@aao/', ''))];
+const closure = ['framework', ...Object.keys(manifest.dependencies ?? {}).filter((name) => name.startsWith('@aao/')).map((name) => name.replace('@aao/', ''))];
 // Transitive workspace dependencies of the closure (e.g. durability is not needed; contracts is).
 for (let index = 0; index < closure.length; index += 1) {
   const dependencies = JSON.parse(readFileSync(join(repositoryRoot, 'packages', closure[index], 'package.json'), 'utf8')).dependencies ?? {};
