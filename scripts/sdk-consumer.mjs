@@ -75,7 +75,7 @@ function runExpectedExit(command, args, cwd, env, expected) {
   });
 }
 
-function startRegistry(manifest, directory) {
+export function startRegistry(manifest, directory) {
   const packages = new Map(manifest.artifacts.map((item) => {
     const bytes = readFileSync(join(directory, item.file));
     const packageJson = JSON.parse(execFileSync("tar", ["-xOf", join(directory, item.file), "package/package.json"], { encoding: "utf8" }));

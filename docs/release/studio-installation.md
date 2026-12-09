@@ -2,7 +2,7 @@
 
 Studio is optional. `@aao/framework` remains the lightweight SDK. Compiled frontend assets live in `@aao/studio`. The existing Fastify control plane in `@aao/control-plane` serves them. There is no second backend and no extra bundler at install time.
 
-Public npm publication is not authorized. Use locally packed tarballs.
+The source workspace path below uses locally packed tarballs. The separate public npm candidate and its installation commands are in [public npm distribution](public-npm.md).
 
 ## Prerequisites
 
