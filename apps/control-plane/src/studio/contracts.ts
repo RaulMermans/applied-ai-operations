@@ -112,7 +112,7 @@ export const StudioSessionSchema = z
         resolveApprovals: z.boolean(),
       })
       .strict(),
-    boundHost: z.literal("loopback"),
+    boundHost: z.enum(["loopback", "hosted-demo"]),
     expiresAt: z.string().min(1),
     dataClass: StudioDataClassSchema,
   })

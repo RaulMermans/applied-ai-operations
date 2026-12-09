@@ -81,6 +81,7 @@ export const api = {
 
 export interface StudioSession {
   authenticated: true;
+  boundHost?: "loopback" | "hosted-demo";
   identity: { id: string; type: "user"; authority: "inspect" | "execute" | "review" };
   csrfToken: string;
   capabilities: { inspect: true; execute: boolean; resolveApprovals: boolean };

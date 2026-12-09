@@ -1,0 +1,14 @@
+.git
+**/.git
+**/node_modules
+**/dist
+**/coverage
+**/.env
+**/.env.*
+**/.npmrc
+**/*.pem
+**/*.key
+**/.aao
+**/.aao/**
+**/.DS_Store
+docs/release/out

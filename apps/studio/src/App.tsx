@@ -196,9 +196,11 @@ export function App() {
             <button className="btn" type="button" onClick={() => setRefreshKey((value) => value + 1)}>
               <RefreshCw size={14} /> Refresh
             </button>
-            <button className="btn" type="button" onClick={() => { void api.logout().finally(() => { setAuthed(false); setSession(null); }); }}>
-              <LogOut size={14} /> Sign out
-            </button>
+            {session?.boundHost === "hosted-demo" ? <span className="crumb">Public demo · read only</span> : (
+              <button className="btn" type="button" onClick={() => { void api.logout().finally(() => { setAuthed(false); setSession(null); }); }}>
+                <LogOut size={14} /> Sign out
+              </button>
+            )}
           </div>
         </header>
         <main className="main">
@@ -206,7 +208,7 @@ export function App() {
             <div>
               <h1>{title}</h1>
               {route.name === "overview" ? (
-                <p>{project?.operations.enabled ? "Canonical Framework execution through the trusted project host." : "Inspection session. Mutations require a host-attested requester or reviewer token."}</p>
+                <p>{session?.boundHost === "hosted-demo" ? "Explore synthetic workflow, execution and governance evidence. This hosted demonstration cannot execute or approve operations." : project?.operations.enabled ? "Canonical Framework execution through the trusted project host." : "Inspection session. Mutations require a host-attested requester or reviewer token."}</p>
               ) : null}
             </div>
           </div>

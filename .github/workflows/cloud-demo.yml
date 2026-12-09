@@ -1,0 +1,35 @@
+name: Hosted Studio container
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build container
+        run: docker build -t aao-cloud-demo .
+      - name: Run container
+        run: docker run -d --name aao-cloud-demo -e PORT=8090 -p 127.0.0.1:8090:8090 aao-cloud-demo
+      - name: Verify read-only fixture demo
+        run: |
+          set -eu
+          base=http://127.0.0.1:8090
+          curl --retry 30 --retry-connrefused --retry-delay 2 -fsS "$base/health/ready"
+          curl -fsS "$base/studio" | grep -q '<html'
+          curl -fsS "$base/api/v1/studio/session" | jq -e '.boundHost == "hosted-demo" and .capabilities.execute == false and .capabilities.resolveApprovals == false'
+          curl -fsS "$base/api/v1/studio/project" | jq -e '.dataClass == "demonstration" and .operations.enabled == false'
+          curl -fsS "$base/api/v1/studio/workflows" | jq -e '.workflows | length > 0'
+          curl -fsS "$base/api/v1/studio/overview" | jq -e '.project.dataClass == "demonstration"'
+          status=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$base/api/v1/studio/session" -H 'Content-Type: application/json' -d '{}')
+          test "$status" = 405 || test "$status" = 404
+      - name: Container logs
+        if: always()
+        run: docker logs aao-cloud-demo || true
+      - name: Cleanup
+        if: always()
+        run: docker rm -f aao-cloud-demo || true

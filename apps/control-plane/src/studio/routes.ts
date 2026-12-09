@@ -25,7 +25,7 @@ function studioError(reply: FastifyReply, status: number, code: string, message:
   return reply.header("cache-control", "no-store").code(status).send({ error: { code, message } });
 }
 
-function sessionPayload(host: StudioHostContext, session: StudioSessionRecord) {
+function sessionPayload(host: StudioHostContext, session: StudioSessionRecord, hostedDemo = false) {
   return StudioSessionSchema.parse({
     authenticated: true,
     identity: {
@@ -39,7 +39,7 @@ function sessionPayload(host: StudioHostContext, session: StudioSessionRecord) {
       execute: session.identity.authority === "execute" && host.operations?.capability.enabled === true,
       resolveApprovals: session.identity.authority === "review" && host.operations?.capability.enabled === true,
     },
-    boundHost: "loopback",
+    boundHost: hostedDemo ? "hosted-demo" : "loopback",
     expiresAt: new Date(session.expiresAt).toISOString(),
     dataClass: host.dataClass,
   });
@@ -54,17 +54,37 @@ export function registerStudioRoutes(
   app: FastifyInstance,
   host: StudioHostContext,
   sessions: StudioSessionStore,
+  hostedDemo = false,
 ): void {
+  if (hostedDemo && (host.mode !== "demo" || host.dataClass !== "demonstration" || host.projectRoot !== undefined || host.operations !== undefined)) {
+    throw new Error("Hosted Studio must use an inspection-only demonstration host.");
+  }
   app.addHook("onRequest", async (request, reply) => {
     const path = request.url.split("?")[0] ?? "";
     const studio = path.startsWith("/api/v1/studio") || path === "/studio" || path.startsWith("/studio/");
     if (!studio) return;
+    if (hostedDemo) {
+      // Public fixture data has no browser credentials or mutation authority.
+      // Cross-site navigation to Studio is allowed; cross-origin API reads are not.
+      if (path.startsWith("/api/v1/studio")) {
+        const site = request.headers["sec-fetch-site"];
+        const origin = request.headers.origin;
+        if (site === "cross-site" || site === "same-site" || (origin !== undefined && origin !== `https://${request.headers.host}` && origin !== `http://${request.headers.host}`)) {
+          return studioError(reply, 403, "INSPECTION_INVALID_REQUEST", "Hosted Studio API is same-origin only.");
+        }
+      }
+      return;
+    }
     if (!isExactStudioOrigin(request, host.allowedOrigin)) {
       return studioError(reply, 403, "INSPECTION_INVALID_REQUEST", "Studio accepts the exact loopback origin of this process only.");
     }
   });
 
-  const requireSession = async (request: FastifyRequest, reply: FastifyReply) => {
+  const requireSession = async (request: FastifyRequest, reply: FastifyReply): Promise<StudioSessionRecord | undefined> => {
+    if (hostedDemo) {
+      // Stateless public viewer descriptor, not a credential. Never stored or accepted for writes.
+      return { id: "hosted-demo", expiresAt: Date.now() + 60 * 60 * 1000, csrfToken: "hosted-demo-read-only", identity: { principal: { id: "public.demo.viewer", type: "user" }, authority: "inspect" } };
+    }
     const sid = parseCookie(request.headers.cookie, sessions.cookieName());
     const session = sid ? sessions.get(sid) : undefined;
     if (!session) {
@@ -97,7 +117,7 @@ export function registerStudioRoutes(
     return true;
   };
 
-  app.post("/api/v1/studio/session", async (request, reply) => {
+  if (!hostedDemo) app.post("/api/v1/studio/session", async (request, reply) => {
     if (!requireJson(request, reply)) return;
     const body = request.body;
     const token = body && typeof body === "object" && "token" in body && typeof (body as { token: unknown }).token === "string"
@@ -116,10 +136,10 @@ export function registerStudioRoutes(
   app.get("/api/v1/studio/session", async (request, reply) => {
     const session = await requireSession(request, reply);
     if (!session) return;
-    return reply.header("cache-control", "no-store").send(sessionPayload(host, session));
+    return reply.header("cache-control", "no-store").send(sessionPayload(host, session, hostedDemo));
   });
 
-  app.post("/api/v1/studio/session/revoke", async (request, reply) => {
+  if (!hostedDemo) app.post("/api/v1/studio/session/revoke", async (request, reply) => {
     const sid = parseCookie(request.headers.cookie, sessions.cookieName());
     if (sid) sessions.revoke(sid);
     return reply.header("set-cookie", sessions.cookieHeader("", true)).header("cache-control", "no-store").code(204).send();
@@ -279,7 +299,7 @@ export function registerStudioRoutes(
         name: project.name,
         frameworkVersion: project.frameworkVersion,
         readiness: project.readiness,
-        executionMode: process.env.AAO_EXECUTION_MODE === "live" ? "live" : host.mode === "demo" ? "demonstration" : "fixture",
+        executionMode: hostedDemo ? "demonstration" : process.env.AAO_EXECUTION_MODE === "live" ? "live" : host.mode === "demo" ? "demonstration" : "fixture",
         durabilityBackend: project.durabilityRoot ? "file" : "none",
         durabilityRoot: project.durabilityRoot,
       },
@@ -289,7 +309,7 @@ export function registerStudioRoutes(
       permissionClasses: ["read_only", "write_draft", "external_side_effect"],
       governance: {
         selfApproval: "forbidden for the qualification reviewer path",
-        studioAuthority: "Host-attested viewer, requester, and reviewer sessions. Login does not grant mutation authority.",
+        studioAuthority: hostedDemo ? "Public read-only fixture inspection. No operator credentials or execution authority." : "Host-attested viewer, requester, and reviewer sessions. Login does not grant mutation authority.",
       },
       limitations: [
         "Studio is optional and is not in the Framework SDK package.",
@@ -306,6 +326,9 @@ export function registerStudioRoutes(
     }),
     source: host.operations?.durabilityRoot ? "configured" : host.mode === "demo" ? "unavailable" : "configured",
   })));
+
+  // Hosted mode never registers any operational or evaluation mutation route.
+  if (hostedDemo) return;
 
   app.post("/api/v1/studio/workflows/:id/runs", mutate("execute", async (request, session) => {
     const workflowId = (request.params as { id: string }).id;
