@@ -13,7 +13,7 @@ Local-first infrastructure for durable, governed AI operations.
 [![License: MIT](https://img.shields.io/badge/license-MIT-64748b)](LICENSE)
 [![Node.js](https://img.shields.io/badge/Node.js-22-64748b)](.nvmrc)
 
-[Quickstart](#quickstart) · [Studio](#studio) · [Architecture](#architecture) · [Examples](#examples) · [Documentation](#documentation)
+[Quickstart](#quickstart) · [Studio](#studio) · [Cloud Run demo guide](docs/guides/cloud-run-demo.md) · [Architecture](#architecture) · [Examples](#examples) · [Documentation](#documentation)
 
 </div>
 
@@ -125,6 +125,14 @@ Explore the same canonical workflow through three perspectives: **Architecture**
 </table>
 
 Screenshots are from the local fixture demonstration. They do not establish live-provider verification.
+
+## Hosted Studio demonstration
+
+A separate, read-only Studio container is prepared for Google Cloud Run, with a deployment workflow and readiness smoke checks. Visitors can inspect canonical synthetic workflow, run, governance and evaluation evidence without access to operator actions, live models, CRM integrations or mutable shared projects.
+
+[Cloud Run deployment and validation guide](docs/guides/cloud-run-demo.md) · [Deployment workflow](.github/workflows/cloud-demo.yml)
+
+This is a fixture-based demonstration, not a hosted production control plane. Public service availability and live-provider execution are not asserted here.
 
 ## Examples
 
