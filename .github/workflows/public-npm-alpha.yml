@@ -1,0 +1,83 @@
+name: Public npm alpha qualification
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/public-npm-alpha.yml'
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the qualified alpha packages to npm (requires NPM_ALPHA_TOKEN)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: public-npm-alpha-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  qualify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.26.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - name: Install locked dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Qualify SDK and Studio
+        run: |
+          pnpm release:verify:sdk
+          pnpm release:verify:security
+          pnpm studio:pack
+          pnpm proof:studio-install
+          pnpm release:verify:studio-security
+      - name: Qualify public distribution
+        run: |
+          node scripts/public-npm-package.mjs
+          node scripts/public-npm-consumer.mjs
+      - name: Preserve qualified public candidate
+        uses: actions/upload-artifact@v4
+        with:
+          name: public-npm-alpha-candidate
+          retention-days: 1
+          if-no-files-found: error
+          path: |
+            docs/release/out/public-npm/
+            docs/release/out/sdk-verify.json
+            docs/release/out/sdk-security.json
+            docs/release/out/studio-security.json
+            docs/release/out/public-npm-consumer.json
+      - name: Publish explicitly requested alpha from main
+        if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_ALPHA_TOKEN }}
+        run: |
+          set -eu
+          if [ -z "${NODE_AUTH_TOKEN:-}" ]; then
+            echo "::error::NPM_ALPHA_TOKEN is not configured. No publication attempted."
+            exit 1
+          fi
+          umask 077
+          npmrc=$(mktemp)
+          trap 'rm -f "$npmrc"' EXIT
+          printf '%s\n' '//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}' > "$npmrc"
+          export NPM_CONFIG_USERCONFIG="$npmrc"
+          node scripts/public-npm-publish.mjs
+      - name: Preserve publication result
+        if: always() && github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: public-npm-alpha-publication
+          retention-days: 7
+          if-no-files-found: warn
+          path: docs/release/out/public-npm-publish.json
