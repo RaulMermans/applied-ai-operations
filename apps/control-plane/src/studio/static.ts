@@ -7,6 +7,7 @@ const TYPES: Record<string, string> = {
   ".js": "text/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8",
   ".svg": "image/svg+xml",
+  ".png": "image/png",
   ".json": "application/json",
   ".ico": "image/x-icon",
   ".woff2": "font/woff2",
@@ -36,6 +37,13 @@ function sendFile(reply: FastifyReply, file: string): FastifyReply {
 }
 
 export function registerStudioStatic(app: FastifyInstance, distRoot: string | undefined): void {
+  app.get("/favicon.ico", async (_request, reply) => {
+    if (!distRoot) return reply.code(404).send();
+    const icon = join(distRoot, "favicon.ico");
+    if (!existsSync(icon)) return reply.code(404).send();
+    return sendFile(reply, icon);
+  });
+
   app.get("/studio", async (_request, reply) => {
     if (!distRoot) return reply.code(503).send({ error: { code: "STUDIO_FRONTEND_UNAVAILABLE", message: "Studio frontend is not built." } });
     const index = join(distRoot, "index.html");

@@ -1,8 +1,13 @@
 <div align="center">
 
-# AAO
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/aao-logo.png" />
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/aao-logo-light.png" />
+  <img alt="AAO — Applied AI Operations" src="docs/assets/aao-logo-light.png" width="440" />
+</picture>
 
-### Applied AI Operations
+<br />
+<br />
 
 **Build AI workflows. Keep control of every action.**
 

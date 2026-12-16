@@ -144,7 +144,7 @@ export function App() {
       <div className="login">
         <div className="login-card">
           <div className="wordmark" style={{ padding: 0 }}>
-            <div className="mark" aria-hidden="true"><span /><span /><span /><span /></div>
+            <img className="mark-icon" src={`${import.meta.env.BASE_URL}aao-icon.png`} alt="" aria-hidden="true" />
             <div><strong>AAO</strong><small>STUDIO</small></div>
           </div>
           <h1>Local operator sign-in</h1>
@@ -168,7 +168,7 @@ export function App() {
     <div className="app">
       <aside className="sidebar">
         <a className="wordmark" href="#/">
-          <div className="mark" aria-hidden="true"><span /><span /><span /><span /></div>
+          <img className="mark-icon" src={`${import.meta.env.BASE_URL}aao-icon.png`} alt="" aria-hidden="true" />
           <div><strong>AAO</strong><small>STUDIO</small></div>
         </a>
         <nav className="nav" aria-label="Studio">
