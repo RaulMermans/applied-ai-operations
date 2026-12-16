@@ -13,7 +13,7 @@ Local-first infrastructure for durable, governed AI operations.
 [![License: MIT](https://img.shields.io/badge/license-MIT-64748b)](LICENSE)
 [![Node.js](https://img.shields.io/badge/Node.js-22-64748b)](.nvmrc)
 
-[Quickstart](#quickstart) · [Studio](#studio) · [Cloud Run demo guide](docs/guides/cloud-run-demo.md) · [Architecture](#architecture) · [Examples](#examples) · [Documentation](#documentation)
+[Open the read-only Studio demo](https://applied-ai-operations-870674884609.europe-southwest1.run.app/studio) · [Quickstart](#quickstart) · [Studio](#studio) · [Cloud Run demo guide](docs/guides/cloud-run-demo.md) · [Architecture](#architecture) · [Examples](#examples) · [Documentation](#documentation)
 
 </div>
 
@@ -65,7 +65,7 @@ The visual graph is a projection of the compiled plan, never an execution source
 
 Requires Node `>=22.23.4 <23` (see [`.nvmrc`](.nvmrc)) and pnpm `10.26.0`.
 
-### 01 / Run from source
+### 01 / Run the fixture workflow and CLI
 
 ```bash
 git clone https://github.com/RaulMermans/applied-ai-operations.git
@@ -73,9 +73,12 @@ cd applied-ai-operations
 pnpm install --frozen-lockfile
 pnpm build
 pnpm proof:account-qualification
+pnpm aao workflow validate examples/sdk-consumer/workflow.json
 ```
 
 The example uses a fixture CRM and scripted model. No live credentials are needed.
+
+The [TypeScript account lookup example](examples/sdk-consumer/read-only.ts) defines a fixture-backed tool, compiles its workflow and checks the result. The CLI validation above reads the matching workflow definition.
 
 ### 02 / Open Studio
 
@@ -89,7 +92,7 @@ Open [localhost:4000/studio](http://127.0.0.1:4000/studio) and use the process-i
 
 ### 03 / Install outside the repository
 
-AAO is currently a local release candidate, not published on npm.
+The distribution version is **0.1.0-alpha.9**. Public npm installation is pending. To install the compiled SDK and optional Studio from this checkout, pack them first.
 
 ```bash
 pnpm sdk:pack
@@ -128,11 +131,13 @@ Screenshots are from the local fixture demonstration. They do not establish live
 
 ## Hosted Studio demonstration
 
-A separate, read-only Studio container is prepared for Google Cloud Run, with a deployment workflow and readiness smoke checks. Visitors can inspect canonical synthetic workflow, run, governance and evaluation evidence without access to operator actions, live models, CRM integrations or mutable shared projects.
+[Open the public Studio demo](https://applied-ai-operations-870674884609.europe-southwest1.run.app/studio). Select **Workflows → Operational request** and switch between Architecture, Execution and Governance. Under **Runs**, open `run.arbor.ops.002` to see a request waiting for approval. **Evaluations → Runtime foundation** shows the approved offline baseline.
 
-[Cloud Run deployment and validation guide](docs/guides/cloud-run-demo.md) · [Deployment workflow](.github/workflows/cloud-demo.yml)
+The Google Cloud Run service serves synthetic fixtures. Visitors have inspection access. The service rejects requests to start runs, resolve approvals or execute evaluations.
 
-This is a fixture-based demonstration, not a hosted production control plane. Public service availability and live-provider execution are not asserted here.
+[Cloud Run deployment and validation guide](docs/guides/cloud-run-demo.md) · [Container smoke test](.github/workflows/cloud-demo.yml)
+
+
 
 ## Examples
 
@@ -147,7 +152,7 @@ This is a fixture-based demonstration, not a hosted production control plane. Pu
 
 ## Release status and boundaries
 
-AAO is a local-first prerelease candidate. Automated fixture proofs, installed-artifact qualification, live-provider evidence and independent human adoption are distinct.
+AAO 0.1.0-alpha.9 is a local-first developer alpha. Automated fixture proofs, installed-artifact qualification, live-provider evidence and independent human adoption are distinct.
 
 | Area | Scope |
 | :--- | :--- |
@@ -160,7 +165,7 @@ AAO is a local-first prerelease candidate. Automated fixture proofs, installed-a
 
 Run `pnpm check`, `pnpm release:verify:sdk`, `pnpm release:verify:security`, `pnpm proof:studio-install` and `pnpm release:verify:studio-security` to qualify the current committed candidate. Studio frontend security evidence is currently limited; signature detection alone does not establish a complete bundled-dependency audit.
 
-[Known limitations](docs/release/local-v1-limitations.md) · [Capability inventory](docs/capabilities.md) · [Release changelog](docs/release/sprint-39-changelog.md)
+[Known limitations](docs/release/local-v1-limitations.md) · [Capability inventory](docs/capabilities.md) · [Alpha changelog](docs/release/alpha-9.md)
 
 ## Documentation
 

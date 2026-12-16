@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { spawn, execFileSync } from "node:child_process";
-import { cpSync, existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -55,37 +55,42 @@ async function startRegistry(manifest, directory) {
 
 const git = (...args) => execFileSync("git", args, { cwd: ROOT, encoding: "utf8" }).trim();
 const commit = git("rev-parse", "HEAD");
-const directory = join(ROOT, "docs/release/out/sdk");
-if (!existsSync(join(directory, "manifest.json"))) throw new Error("Packed SDK artifacts are required; run pnpm sdk:pack on a clean worktree after build");
-const manifest = JSON.parse(readFileSync(join(directory, "manifest.json"), "utf8"));
-assertSdkManifest(manifest, new Set(manifest.packageOrder));
-verifyArtifactHashes(manifest, directory);
-if (!manifest.packageOrder.includes("@aao/durability")) throw new Error("SDK closure is missing @aao/durability");
+async function qualifiedRegistry() {
+  const directory = join(ROOT, "docs/release/out/sdk");
+  if (!existsSync(join(directory, "manifest.json"))) throw new Error("Packed SDK artifacts are required; run pnpm sdk:pack on a clean worktree after build");
+  const manifest = JSON.parse(readFileSync(join(directory, "manifest.json"), "utf8"));
+  assertSdkManifest(manifest, new Set(manifest.packageOrder));
+  verifyArtifactHashes(manifest, directory);
+  if (!manifest.packageOrder.includes("@aao/durability")) throw new Error("SDK closure is missing @aao/durability");
+  return startRegistry(manifest, directory);
+}
 
+const published = process.argv.includes("--published");
+const scope = published ? "@applied-ai-operations" : "@aao";
+const server = published ? null : await qualifiedRegistry();
+const registry = server ? `http://127.0.0.1:${server.address().port}/` : "https://registry.npmjs.org/";
 const consumer = mkdtempSync(join(tmpdir(), "aao-durable-sdk-"));
-const server = await startRegistry(manifest, directory);
-const address = server.address();
-const registry = `http://127.0.0.1:${address.port}/`;
 const env = {
   PATH: process.env.PATH, HOME: process.env.HOME, TMPDIR: process.env.TMPDIR ?? "/tmp",
-  NPM_CONFIG_USERCONFIG: join(consumer, ".npmrc"), NPM_CONFIG_CACHE: process.env.npm_config_cache ?? join(process.env.HOME, ".npm"),
+  NPM_CONFIG_USERCONFIG: join(consumer, ".npmrc"), NPM_CONFIG_CACHE: published ? join(consumer, ".npm-cache") : process.env.npm_config_cache ?? join(process.env.HOME, ".npm"),
   CI: "true", NODE_PATH: "",
 };
 
 try {
-  writeFileSync(join(consumer, ".npmrc"), `@aao:registry=${registry}\nregistry=https://registry.npmjs.org/\nengine-strict=true\nignore-scripts=true\nfund=false\naudit=false\n`);
+  writeFileSync(join(consumer, ".npmrc"), `${scope}:registry=${registry}\nregistry=https://registry.npmjs.org/\nengine-strict=true\nignore-scripts=true\nfund=false\naudit=false\n`);
   mkdirSync(join(consumer, "src"), { recursive: true });
   mkdirSync(join(consumer, "workflows"), { recursive: true });
   mkdirSync(join(consumer, "examples"), { recursive: true });
   const source = join(ROOT, "examples/durable-account-update");
   for (const file of ["aao.project.json", "tsconfig.json", "workflows/account-update.yaml", "examples/input.json", "src/shared.ts", "src/requester-host.ts", "src/reviewer-host.ts"]) {
-    cpSync(join(source, file), join(consumer, file));
+    const contents = readFileSync(join(source, file), "utf8").replaceAll("@aao/", `${scope}/`);
+    writeFileSync(join(consumer, file), contents);
   }
   writeFileSync(join(consumer, "package.json"), JSON.stringify({
     name: "aao-durable-account-update-consumer", private: true, type: "module", version: "1.0.0",
     engines: { node: ">=22.23.4 <23.0.0" },
     scripts: { build: "tsc -p tsconfig.json" },
-    dependencies: { "@aao/framework": SDK_VERSION },
+    dependencies: { [`${scope}/framework`]: SDK_VERSION },
     devDependencies: { typescript: "5.8.3", "@types/node": "22.15.3" },
   }, null, 2) + "\n");
   await run("npm", ["install", "--package-lock=true"], consumer, env);
@@ -109,6 +114,7 @@ try {
   const result = {
     schemaVersion: 1,
     suite: "aao.sprint33.durable-framework",
+    registry,
     sourceCommit: commit,
     version: SDK_VERSION,
     passed: true,
@@ -122,6 +128,6 @@ try {
   process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
   process.stdout.write("AAO_PERSISTENT_APPROVALS_VERIFIED\nAAO_CROSS_PROCESS_RESUME_VERIFIED\nAAO_DURABLE_SDK_CONSUMER_VERIFIED\n");
 } finally {
-  server.close();
+  server?.close();
   rmSync(consumer, { recursive: true, force: true });
 }

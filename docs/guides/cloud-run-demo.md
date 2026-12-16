@@ -4,6 +4,10 @@ The root Dockerfile runs an explicitly separate, **read-only** Studio instance u
 
 Local Studio and its loopback checks remain unchanged. The hosted entrypoint requires AAO_HOSTED_DEMO=1, set by the Dockerfile; it listens on 0.0.0.0 using PORT. Do not mount real project data or inject live provider credentials into this service. Use a dedicated runtime service account with no project-level roles or secrets.
 
+[Open the public Studio](https://applied-ai-operations-870674884609.europe-southwest1.run.app/studio) · [Service readiness](https://applied-ai-operations-870674884609.europe-southwest1.run.app/health/ready)
+
+The GitHub workflow builds and smoke-tests the container. Cloud Build handles deployment separately.
+
 ## Verify the image
 
 From the repository root:

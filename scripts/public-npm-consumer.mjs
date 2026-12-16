@@ -11,7 +11,7 @@ import { PUBLIC_SCOPE } from "./public-npm-package.mjs";
 import { startRegistry } from "./sdk-consumer.mjs";
 
 const directory = join(ROOT, "docs/release/out/public-npm");
-const reportFile = join(ROOT, "docs/release/out/public-npm-consumer.json");
+const npmRegistry = "https://registry.npmjs.org/";
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
 function run(command, args, cwd, env) {
@@ -71,7 +71,8 @@ async function studioSmoke(cli, cwd, env) {
   }
 }
 
-export async function qualifyPublicNpmConsumer({ allowDirty = false } = {}) {
+export async function qualifyPublicNpmConsumer({ allowDirty = false, published = false } = {}) {
+  const reportFile = join(ROOT, "docs/release/out", published ? "public-npm-registry.json" : "public-npm-consumer.json");
   const sourceCommit = execFileSync("git", ["rev-parse", "HEAD"], { cwd: ROOT, encoding: "utf8" }).trim();
   if (execFileSync("git", ["status", "--porcelain=v1"], { cwd: ROOT, encoding: "utf8" }).trim() && !allowDirty) {
     throw new Error("Dirty source cannot qualify public npm artifacts");
@@ -87,16 +88,15 @@ export async function qualifyPublicNpmConsumer({ allowDirty = false } = {}) {
       throw new Error(`Public tarball identity mismatch: ${item.name}`);
     }
   });
-  const report = { schemaVersion: 1, suite: "aao.public-npm.consumer", sourceCommit,
+  const report = { schemaVersion: 1, suite: published ? "aao.public-npm.registry" : "aao.public-npm.consumer", sourceCommit,
     scope: manifest.scope, version: SDK_VERSION, artifacts: manifest.artifacts.map(({ name, sha256 }) => ({ name, sha256 })),
     consumers: [], decision: "PUBLIC_NPM_NOT_VERIFIED" };
   const save = () => writeFileSync(reportFile, JSON.stringify(report, null, 2) + "\n");
   save();
-  const server = await startRegistry(manifest, directory);
-  const address = server.address();
-  const registry = `http://127.0.0.1:${address.port}/`;
+  const server = published ? null : await startRegistry(manifest, directory);
+  const registry = server ? `http://127.0.0.1:${server.address().port}/` : npmRegistry;
   try {
-    for (const manager of ["npm", "pnpm"]) {
+    for (const manager of published ? ["npm"] : ["npm", "pnpm"]) {
       const consumer = mkdtempSync(join(tmpdir(), `aao-public-${manager}-`));
       try {
         writeFileSync(join(consumer, "package.json"), JSON.stringify({ name: "aao-public-consumer", private: true, type: "module" }));
@@ -104,11 +104,26 @@ export async function qualifyPublicNpmConsumer({ allowDirty = false } = {}) {
           `@applied-ai-operations:registry=${registry}\nregistry=https://registry.npmjs.org/\nignore-scripts=true\nengine-strict=true\nfund=false\n`);
         const env = { ...process.env, NPM_CONFIG_USERCONFIG: join(consumer, ".npmrc"), NODE_PATH: "",
           npm_config_audit: "false", npm_config_fund: "false", npm_config_update_notifier: "false" };
+        if (published) {
+          env.npm_config_cache = join(consumer, ".npm-cache");
+          env.npm_config_prefer_online = "true";
+        }
         const roots = ["framework", "studio", "control-plane"].map((name) => `${PUBLIC_SCOPE}${name}@${SDK_VERSION}`);
         await run(manager, manager === "npm" ? ["install", "--ignore-scripts", ...roots] : ["add", "--ignore-scripts", ...roots], consumer, env);
         const lock = readFileSync(join(consumer, manager === "npm" ? "package-lock.json" : "pnpm-lock.yaml"), "utf8");
         for (const item of manifest.artifacts) {
           if (!lock.includes(item.name)) throw new Error(`Missing public package from consumer lock: ${item.name}`);
+        }
+        if (published) {
+          const packages = JSON.parse(lock).packages;
+          for (const item of manifest.artifacts) {
+            const installed = packages[`node_modules/${item.name}`];
+            const expected = createHash("sha512").update(readFileSync(join(directory, item.file))).digest("base64");
+            if (installed?.version !== SDK_VERSION || new URL(installed.resolved).origin !== new URL(npmRegistry).origin ||
+                installed.integrity !== `sha512-${expected}`) {
+              throw new Error(`Public registry source or integrity mismatch: ${item.name}`);
+            }
+          }
         }
         for (const file of ["read-only.ts", "approved-draft.ts", "api-contract.ts", "workflow.json", "public-api.mjs"]) {
           const source = readFileSync(join(ROOT, "examples/sdk-consumer", file), "utf8");
@@ -135,20 +150,25 @@ export async function qualifyPublicNpmConsumer({ allowDirty = false } = {}) {
         rmSync(consumer, { recursive: true, force: true });
       }
     }
-    report.decision = "AAO_PUBLIC_NPM_CONSUMER_READY";
+    if (published) {
+      await run("node", [join(ROOT, "scripts/proof-durable-framework.mjs"), "--published"], ROOT, process.env);
+      report.crossProcessResume = true;
+    }
+    report.decision = published ? "AAO_PUBLIC_NPM_REGISTRY_READY" : "AAO_PUBLIC_NPM_CONSUMER_READY";
   } catch (error) {
     report.decision = "AAO_PUBLIC_NPM_CONSUMER_BLOCKED";
     report.failure = error instanceof Error ? error.message : String(error);
   }
   report.finishedAt = new Date().toISOString();
   save();
-  await new Promise((resolve) => server.close(resolve));
+  if (server) await new Promise((resolve) => server.close(resolve));
   return report;
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const report = await qualifyPublicNpmConsumer({ allowDirty: process.argv.includes("--allow-dirty") });
+  const published = process.argv.includes("--published");
+  const report = await qualifyPublicNpmConsumer({ allowDirty: process.argv.includes("--allow-dirty"), published });
   process.stdout.write(JSON.stringify({ decision: report.decision, sourceCommit: report.sourceCommit,
     consumers: report.consumers.map(({ manager, packages }) => ({ manager, packages })), failure: report.failure }, null, 2) + "\n");
-  process.exitCode = report.decision === "AAO_PUBLIC_NPM_CONSUMER_READY" ? 0 : 1;
+  process.exitCode = report.decision === (published ? "AAO_PUBLIC_NPM_REGISTRY_READY" : "AAO_PUBLIC_NPM_CONSUMER_READY") ? 0 : 1;
 }
