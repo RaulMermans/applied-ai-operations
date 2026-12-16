@@ -9,11 +9,12 @@
 Local-first infrastructure for durable, governed AI operations.
 
 [![CI](https://github.com/RaulMermans/applied-ai-operations/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/RaulMermans/applied-ai-operations/actions/workflows/ci.yml)
+[![GitHub alpha](https://img.shields.io/badge/GitHub%20alpha-0.1.0--alpha.9-5865a6)](https://github.com/RaulMermans/applied-ai-operations/releases/tag/v0.1.0-alpha.9)
 [![SDK qualification](https://github.com/RaulMermans/applied-ai-operations/actions/workflows/sdk-distribution.yml/badge.svg?branch=main)](https://github.com/RaulMermans/applied-ai-operations/actions/workflows/sdk-distribution.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-64748b)](LICENSE)
 [![Node.js](https://img.shields.io/badge/Node.js-22-64748b)](.nvmrc)
 
-[Quickstart](#quickstart) · [Studio](#studio) · [Cloud Run demo guide](docs/guides/cloud-run-demo.md) · [Architecture](#architecture) · [Examples](#examples) · [Documentation](#documentation)
+[Open the read-only Studio demo](https://applied-ai-operations-870674884609.europe-southwest1.run.app/studio) · [Quickstart](#quickstart) · [Studio](#studio) · [Cloud Run demo guide](docs/guides/cloud-run-demo.md) · [Architecture](#architecture) · [Examples](#examples) · [Documentation](#documentation)
 
 </div>
 
@@ -63,21 +64,40 @@ The visual graph is a projection of the compiled plan, never an execution source
 
 ## Quickstart
 
-Requires Node `>=22.23.4 <23` (see [`.nvmrc`](.nvmrc)) and pnpm `10.26.0`.
+Use Node.js `>=22.23.4 <23`. To try the compiled alpha without building the monorepo, download **aao-0.1.0-alpha.9.zip** and **SHA256SUMS** from the [GitHub prerelease](https://github.com/RaulMermans/applied-ai-operations/releases/tag/v0.1.0-alpha.9) into an empty directory. On Linux, run:
 
-### 01 / Run from source
+```bash
+sha256sum -c SHA256SUMS
+unzip -q aao-0.1.0-alpha.9.zip
+npm init -y
+npm install --ignore-scripts ./public-npm/*.tgz
+node examples/lookup.mts
+node examples/approval.mts
+npx --no-install aao workflow validate examples/workflow.json
+npx --no-install aao studio --demo --port 4000
+```
+
+The lookup example allows the analyst and denies the outsider. The approval example rejects self-approval and creates one local draft after an eligible reviewer approves. Studio prints the loopback URL and a local session token. Public npm installation by package name is pending.
+
+### Run from source
+
+Use pnpm `10.26.0` for the workspace.
 
 ```bash
 git clone https://github.com/RaulMermans/applied-ai-operations.git
 cd applied-ai-operations
 pnpm install --frozen-lockfile
 pnpm build
+pnpm sdk:pack
 pnpm proof:account-qualification
+pnpm aao workflow validate examples/sdk-consumer/workflow.json
 ```
 
 The example uses a fixture CRM and scripted model. No live credentials are needed.
 
-### 02 / Open Studio
+The [TypeScript account lookup example](examples/sdk-consumer/read-only.ts) defines a fixture-backed tool, compiles its workflow and checks the result. The CLI validation above reads the matching workflow definition.
+
+### Open Studio from source
 
 ```bash
 pnpm --filter @aao/studio build
@@ -86,26 +106,6 @@ AAO_EXECUTION_MODE=fixture pnpm aao studio --project examples/account-qualificat
 ```
 
 Open [localhost:4000/studio](http://127.0.0.1:4000/studio) and use the process-issued token printed to the terminal. Do not put tokens in URLs or commit them.
-
-### 03 / Install outside the repository
-
-AAO is currently a local release candidate, not published on npm.
-
-```bash
-pnpm sdk:pack
-pnpm studio:pack
-```
-
-In a fresh directory outside the monorepo:
-
-```bash
-npm init -y
-npm install /absolute/path/to/docs/release/out/sdk/*.tgz
-# Optional visual interface:
-npm install /absolute/path/to/docs/release/out/sdk/*.tgz \
-  /absolute/path/to/docs/release/out/studio/*.tgz
-npx aao studio --demo --port 4000
-```
 
 [SDK installation](docs/release/sdk-installation.md) · [Independent Studio installation](docs/release/studio-installation.md) · [Local V1 guide](docs/guides/getting-started-local-v1.md)
 
@@ -128,11 +128,11 @@ Screenshots are from the local fixture demonstration. They do not establish live
 
 ## Hosted Studio demonstration
 
-A separate, read-only Studio container is prepared for Google Cloud Run, with a deployment workflow and readiness smoke checks. Visitors can inspect canonical synthetic workflow, run, governance and evaluation evidence without access to operator actions, live models, CRM integrations or mutable shared projects.
+[Open the public Studio demo](https://applied-ai-operations-870674884609.europe-southwest1.run.app/studio). Select **Workflows → Operational request** and switch between Architecture, Execution and Governance. Under **Runs**, open `run.arbor.ops.002` to see a request waiting for approval. **Evaluations → Runtime foundation** shows the approved offline baseline.
 
-[Cloud Run deployment and validation guide](docs/guides/cloud-run-demo.md) · [Deployment workflow](.github/workflows/cloud-demo.yml)
+The Google Cloud Run service serves synthetic fixtures. Visitors have inspection access. The service rejects requests to start runs, resolve approvals or execute evaluations.
 
-This is a fixture-based demonstration, not a hosted production control plane. Public service availability and live-provider execution are not asserted here.
+[Cloud Run deployment and validation guide](docs/guides/cloud-run-demo.md) · [Container smoke test](.github/workflows/cloud-demo.yml)
 
 ## Examples
 
@@ -147,11 +147,11 @@ This is a fixture-based demonstration, not a hosted production control plane. Pu
 
 ## Release status and boundaries
 
-AAO is a local-first prerelease candidate. Automated fixture proofs, installed-artifact qualification, live-provider evidence and independent human adoption are distinct.
+AAO 0.1.0-alpha.9 is a local-first developer alpha. Automated fixture proofs, installed-artifact qualification, live-provider evidence and independent human adoption are distinct.
 
 | Area | Scope |
 | :--- | :--- |
-| SDK and Studio | Local packed artifacts; no public npm release |
+| SDK and Studio | Compiled GitHub release archives; public npm installation pending |
 | External actions | Explicit host admission and approval; no universal exactly-once guarantee |
 | Persistence | Local single-host writer boundary; not distributed coordination |
 | Live CRM and Ollama | Integration implemented; live proof not yet verified |
@@ -160,7 +160,7 @@ AAO is a local-first prerelease candidate. Automated fixture proofs, installed-a
 
 Run `pnpm check`, `pnpm release:verify:sdk`, `pnpm release:verify:security`, `pnpm proof:studio-install` and `pnpm release:verify:studio-security` to qualify the current committed candidate. Studio frontend security evidence is currently limited; signature detection alone does not establish a complete bundled-dependency audit.
 
-[Known limitations](docs/release/local-v1-limitations.md) · [Capability inventory](docs/capabilities.md) · [Release changelog](docs/release/sprint-39-changelog.md)
+[Known limitations](docs/release/local-v1-limitations.md) · [Capability inventory](docs/capabilities.md) · [Alpha changelog](docs/release/alpha-9.md)
 
 ## Documentation
 

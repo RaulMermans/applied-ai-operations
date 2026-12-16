@@ -29,3 +29,7 @@ npm install @applied-ai-operations/control-plane@0.1.0-alpha.9 @applied-ai-opera
 ```
 
 Studio's automated journey uses fixture CRM and a scripted model. It is not live EspoCRM/model qualification or independent human adoption. The source workspace remains private and local-first; only the inspected staged tarballs are candidates for public npm.
+
+Use the **Public npm alpha qualification** workflow on `main` for publication. Dispatch with `publish=false` first, then with `publish=true` after the release gates pass. If npm returns `EOTP`, the owner must supply a publishing credential allowed by the organization's 2FA policy for this scope through the GitHub Actions secret `NPM_ALPHA_TOKEN`. Never enter an OTP or token into the repository or a workflow input.
+
+After publication, `node scripts/public-npm-consumer.mjs --published` installs from the public registry with an empty npm cache and compares the lockfile origin and integrity of every AAO package with its qualified artifact. It exercises TypeScript, the SDK, CLI, Studio, and a cross-process approval and resume. The result is recorded separately in `public-npm-registry.json`.
