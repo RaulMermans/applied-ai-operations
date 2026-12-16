@@ -117,6 +117,10 @@ export async function qualifyPublicNpmConsumer({ allowDirty = false, published =
         if (published) {
           const packages = JSON.parse(lock).packages;
           for (const item of manifest.artifacts) {
+            const metadata = await fetch(new URL(encodeURIComponent(item.name), npmRegistry));
+            if (!metadata.ok || (await metadata.json())["dist-tags"]?.alpha !== SDK_VERSION) {
+              throw new Error(`Missing public alpha tag for ${item.name}@${SDK_VERSION}`);
+            }
             const installed = packages[`node_modules/${item.name}`];
             const expected = createHash("sha512").update(readFileSync(join(directory, item.file))).digest("base64");
             if (installed?.version !== SDK_VERSION || new URL(installed.resolved).origin !== new URL(npmRegistry).origin ||
