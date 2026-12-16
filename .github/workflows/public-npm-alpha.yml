@@ -6,6 +6,7 @@ on:
       - '.github/workflows/public-npm-alpha.yml'
       - 'scripts/public-npm-*.mjs'
       - 'scripts/proof-durable-framework.mjs'
+      - 'scripts/proof-account-qualification.mjs'
   workflow_dispatch:
     inputs:
       publish:
@@ -39,6 +40,7 @@ jobs:
       - name: Qualify SDK and Studio
         run: |
           pnpm release:verify:sdk
+          pnpm proof:account-qualification
           pnpm release:verify:security
           pnpm studio:pack
           pnpm proof:studio-install
