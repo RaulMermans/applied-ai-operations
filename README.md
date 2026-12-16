@@ -77,7 +77,7 @@ npx --no-install aao workflow validate examples/workflow.json
 npx --no-install aao studio --demo --port 4000
 ```
 
-The lookup example allows the analyst and denies the outsider. The approval example rejects self-approval and creates one local draft after manager approval. Studio prints the loopback URL and a local session token. Public npm installation by package name is pending.
+The lookup example allows the analyst and denies the outsider. The approval example rejects self-approval and creates one local draft after an eligible reviewer approves. Studio prints the loopback URL and a local session token. Public npm installation by package name is pending.
 
 ### Run from source
 
