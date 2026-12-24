@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { SDK_VERSION, assertPackageEntrypoints, assertSdkManifest, distributionGraph, releaseDependencies, releaseExports, verifyArtifactHashes, verifyImports } from "../../../scripts/sdk-package.mjs";
+import { isolatedEnv } from "../../../scripts/child-env.mjs";
 import { DECISIONS, REPORT_SUITE, assertReportIdentity } from "../../../scripts/release-verify-sdk.mjs";
 
 const directories: string[] = [];
@@ -80,5 +81,18 @@ describe("SDK distribution contract", () => {
     expect(() => assertReportIdentity({ ...ready, steps: ready.steps.map((step) => step.id === "sdk.consumer.npm" ? { ...step, passed: false } : step) }, source)).toThrow(/Stale or invalid/);
     expect(() => assertReportIdentity({ ...ready, steps: ready.steps.filter((step) => step.id !== "sdk.consumer.pnpm") }, source)).toThrow(/Stale or invalid/);
     expect(() => assertReportIdentity({ ...ready, decision: DECISIONS.BLOCKED }, source)).toThrow(/Stale or invalid/);
+  });
+});
+
+describe("isolated consumer environment", () => {
+  const parent = { PATH: "/bin", HOME: "/home/x", NPM_TOKEN: "secret", NODE_PATH: "/repo/node_modules", NODE_TLS_REJECT_UNAUTHORIZED: "0" };
+
+  it("passes the extra CA bundle only when the parent has one", () => {
+    expect(isolatedEnv({}, { ...parent, NODE_EXTRA_CA_CERTS: "/ca.pem" }).NODE_EXTRA_CA_CERTS).toBe("/ca.pem");
+    for (const value of [undefined, ""]) expect("NODE_EXTRA_CA_CERTS" in isolatedEnv({}, { ...parent, NODE_EXTRA_CA_CERTS: value })).toBe(false);
+  });
+
+  it("inherits nothing else, and never a relaxed TLS setting", () => {
+    expect(isolatedEnv({ CI: "true" }, parent)).toEqual({ PATH: "/bin", HOME: "/home/x", TMPDIR: "/tmp", CI: "true" });
   });
 });

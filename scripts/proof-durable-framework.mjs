@@ -5,6 +5,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ROOT, SDK_VERSION, assertSdkManifest, verifyArtifactHashes } from "./sdk-package.mjs";
+import { isolatedEnv } from "./child-env.mjs";
 
 const sha1 = (bytes) => createHash("sha1").update(bytes).digest("hex");
 
@@ -70,11 +71,10 @@ const scope = published ? "@applied-ai-operations" : "@aao";
 const server = published ? null : await qualifiedRegistry();
 const registry = server ? `http://127.0.0.1:${server.address().port}/` : "https://registry.npmjs.org/";
 const consumer = mkdtempSync(join(tmpdir(), "aao-durable-sdk-"));
-const env = {
-  PATH: process.env.PATH, HOME: process.env.HOME, TMPDIR: process.env.TMPDIR ?? "/tmp",
+const env = isolatedEnv({
   NPM_CONFIG_USERCONFIG: join(consumer, ".npmrc"), NPM_CONFIG_CACHE: published ? join(consumer, ".npm-cache") : process.env.npm_config_cache ?? join(process.env.HOME, ".npm"),
   CI: "true", NODE_PATH: "",
-};
+});
 
 try {
   writeFileSync(join(consumer, ".npmrc"), `${scope}:registry=${registry}\nregistry=https://registry.npmjs.org/\nengine-strict=true\nignore-scripts=true\nfund=false\naudit=false\n`);

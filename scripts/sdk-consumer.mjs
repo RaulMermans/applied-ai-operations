@@ -5,6 +5,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, sep } from "node:path";
 import { ROOT, SDK_VERSION, assertSdkManifest, verifyArtifactHashes } from "./sdk-package.mjs";
+import { isolatedEnv } from "./child-env.mjs";
 
 const shasum = (bytes) => createHash("sha1").update(bytes).digest("hex");
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
@@ -135,11 +136,10 @@ export async function qualifyConsumer(options = {}) {
       compilerOptions: { target: "ES2022", module: "NodeNext", moduleResolution: "NodeNext", strict: true, skipLibCheck: false, outDir: "dist" },
       include: ["read-only.ts", "approved-draft.ts", "api-contract.ts"],
     }));
-    const env = {
-      PATH: process.env.PATH, HOME: process.env.HOME, TMPDIR: process.env.TMPDIR ?? "/tmp",
+    const env = isolatedEnv({
       NPM_CONFIG_USERCONFIG: join(consumer, ".npmrc"), NPM_CONFIG_CACHE: process.env.npm_config_cache ?? join(process.env.HOME, ".npm"),
       CI: "true", NODE_PATH: "",
-    };
+    });
     const steps = [];
     const packageManagerVersion = (await run(packageManager, ["--version"], consumer, env)).stdout.trim();
     const store = join(consumer, ".pnpm-store");
@@ -179,6 +179,11 @@ export async function qualifyConsumer(options = {}) {
     steps.push({ id: "consumer.typecheck", passed: true });
     const readOnly = await run("node", ["dist/read-only.js"], consumer, env);
     const approvedDraft = await run("node", ["dist/approved-draft.js"], consumer, env);
+    const draftEvidence = JSON.parse(approvedDraft.stdout);
+    if (draftEvidence.waiting !== "WAITING_FOR_APPROVAL" || draftEvidence.selfApproval !== "APPROVAL_SELF_APPROVAL_FORBIDDEN" ||
+        draftEvidence.secondDecision !== "APPROVAL_ALREADY_RESOLVED" || draftEvidence.completed !== "COMPLETED" || draftEvidence.draftCalls !== 1) {
+      throw new Error("Packed approval waitpoint evidence is incomplete");
+    }
     steps.push({ id: "consumer.governance", passed: true, evidence: [readOnly.stdout.trim(), approvedDraft.stdout.trim()] });
     const cli = join(consumer, "node_modules/.bin/aao");
     if (!existsSync(cli)) throw new Error("Missing installed AAO CLI");

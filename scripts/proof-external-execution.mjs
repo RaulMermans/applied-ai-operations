@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { ROOT, SDK_VERSION, assertSdkManifest, verifyArtifactHashes } from "./sdk-package.mjs";
+import { isolatedEnv } from "./child-env.mjs";
 
 const sha1 = (bytes) => createHash("sha1").update(bytes).digest("hex");
 
@@ -66,11 +67,10 @@ const consumer = mkdtempSync(join(tmpdir(), "aao-external-sdk-"));
 const server = await startRegistry(manifest, directory);
 const address = server.address();
 const registry = `http://127.0.0.1:${address.port}/`;
-const env = {
-  PATH: process.env.PATH, HOME: process.env.HOME, TMPDIR: process.env.TMPDIR ?? "/tmp",
+const env = isolatedEnv({
   NPM_CONFIG_USERCONFIG: join(consumer, ".npmrc"), NPM_CONFIG_CACHE: process.env.npm_config_cache ?? join(process.env.HOME, ".npm"),
   CI: "true", NODE_PATH: "",
-};
+});
 
 let crm;
 try {

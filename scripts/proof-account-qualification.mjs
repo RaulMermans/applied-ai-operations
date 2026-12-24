@@ -5,6 +5,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { ROOT, SDK_VERSION, assertSdkManifest, verifyArtifactHashes } from "./sdk-package.mjs";
+import { isolatedEnv } from "./child-env.mjs";
 
 const sha1 = (bytes) => createHash("sha1").update(bytes).digest("hex");
 
@@ -95,13 +96,12 @@ const consumer = mkdtempSync(join(tmpdir(), "aao-qual-sdk-"));
 const server = await startRegistry(records);
 const address = server.address();
 const registry = `http://127.0.0.1:${address.port}/`;
-const env = {
-  PATH: process.env.PATH, HOME: process.env.HOME, TMPDIR: process.env.TMPDIR ?? "/tmp",
+const env = isolatedEnv({
   NPM_CONFIG_USERCONFIG: join(consumer, ".npmrc"), NPM_CONFIG_CACHE: process.env.npm_config_cache ?? join(process.env.HOME, ".npm"),
   CI: "true", NODE_PATH: "",
   AAO_FIXTURE_CRM_STATE: join(consumer, ".aao", "crm", "state.json"),
   AAO_MODEL_PROVIDER: "scripted",
-};
+});
 
 try {
   writeFileSync(join(consumer, ".npmrc"), `@aao:registry=${registry}\nregistry=https://registry.npmjs.org/\nengine-strict=true\nignore-scripts=true\nfund=false\naudit=false\n`);

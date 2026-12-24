@@ -1,4 +1,4 @@
-import { createAAO, defineGovernance, defineTool, defineWorkflow, type Principal } from "@aao/framework";
+import { createAAO, defineGovernance, defineTool, defineWorkflow, type ApprovalRecord, type Principal } from "@aao/framework";
 
 const requester: Principal = { id: "user.requester", type: "user" };
 const approver: Principal = { id: "user.approver", type: "user" };
@@ -12,6 +12,8 @@ const governance = defineGovernance({
   ],
   bindings: [
     { id: "requester.binding", actorId: requester.id, roleId: "requester", status: "active" },
+    // The requester is also an eligible approver, so only the self-approval rule can refuse them below.
+    { id: "requester.approver.binding", actorId: requester.id, roleId: "approver", status: "active" },
     { id: "approver.binding", actorId: approver.id, roleId: "approver", status: "active" },
   ],
   policies: [],
@@ -49,10 +51,19 @@ const pending = await start("run.approved");
 if (!pending.ok || pending.execution?.run.status !== "WAITING_FOR_APPROVAL" || draftCalls !== 0) throw new Error("Approval waitpoint failed");
 const approvalId = pending.execution.wait?.referenceId;
 if (!approvalId) throw new Error("Missing canonical approval ID");
-let selfApprovalBlocked = false;
-try { app.approvals.approve(approvalId, requester); } catch { selfApprovalBlocked = true; }
-if (!selfApprovalBlocked || draftCalls !== 0) throw new Error("Self-approval was accepted");
+/** The canonical Approval error code of a refused resolution, or undefined when it was accepted. */
+const refusal = (resolve: () => unknown): string | undefined => {
+  try { resolve(); return undefined; } catch (error) { return (error as { code?: string }).code ?? "UNCODED"; }
+};
+const selfApproval = refusal(() => app.approvals.approve(approvalId, requester));
+if (selfApproval !== "APPROVAL_SELF_APPROVAL_FORBIDDEN" || draftCalls !== 0) throw new Error(`Self-approval was not refused canonically: ${selfApproval}`);
+const stillPending = await prepared.continue(pending.execution);
+if (stillPending.ok || Number(draftCalls) !== 0 || app.approvals.get(approvalId)?.status !== "pending") throw new Error("A pending Approval let the Run continue");
 app.approvals.approve(approvalId, approver);
+const record: ApprovalRecord | undefined = app.approvals.get(approvalId);
+if (record?.status !== "approved" || record.requestedBy.id !== requester.id || record.resolvedBy?.id !== approver.id || !record.resolvedAt || !record.requestFingerprint) throw new Error("Approval evidence is incomplete");
+const secondDecision = refusal(() => app.approvals.reject(approvalId, approver));
+if (secondDecision !== "APPROVAL_ALREADY_RESOLVED") throw new Error(`A resolved Approval was decided again: ${secondDecision}`);
 const completed = await prepared.continue(pending.execution);
 if (!completed.ok || completed.execution?.run.status !== "COMPLETED" || Number(draftCalls) !== 1 || localDrafts.size !== 1) throw new Error("Approved draft did not complete");
 const draftResult = completed.execution.state.values.draft as { output: { draftId: string } };
@@ -62,4 +73,4 @@ if (!rejectedPending.ok || !rejectedPending.execution?.wait) throw new Error("Re
 app.approvals.reject(rejectedPending.execution.wait.referenceId, approver);
 const rejected = await prepared.continue(rejectedPending.execution);
 if (rejected.ok || Number(draftCalls) !== 1 || localDrafts.size !== 1) throw new Error("Rejected proposal executed");
-console.log(JSON.stringify({ example: "approved-draft", waiting: pending.execution.run.status, selfApprovalBlocked, completed: completed.execution.run.status, draft: draftResult.output, rejected: rejected.failure.code, draftCalls, externalSystemUpdated: false }));
+console.log(JSON.stringify({ example: "approved-draft", waiting: pending.execution.run.status, selfApproval, secondDecision, approvedBy: record.resolvedBy.id, completed: completed.execution.run.status, draft: draftResult.output, rejected: rejected.failure.code, draftCalls, externalSystemUpdated: false }));

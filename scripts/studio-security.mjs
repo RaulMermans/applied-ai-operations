@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { ROOT, SDK_VERSION } from "./sdk-package.mjs";
 import { gitSource } from "./release-verify-sdk.mjs";
 import { uniqueAdvisories } from "./sdk-security.mjs";
+import { isolatedEnv } from "./child-env.mjs";
 
 export const STUDIO_SECURITY_VERDICTS = Object.freeze({
   PASS: "AAO_STUDIO_SECURITY_PASS",
@@ -135,13 +136,10 @@ export async function runStudioSecurity() {
       type: "module",
       dependencies: { "@aao/framework": SDK_VERSION, "@aao/control-plane": SDK_VERSION, "@aao/studio": SDK_VERSION },
     }, null, 2));
-    const env = {
-      PATH: process.env.PATH,
-      HOME: process.env.HOME,
-      TMPDIR: process.env.TMPDIR ?? "/tmp",
+    const env = isolatedEnv({
       npm_config_fund: "false",
       npm_config_update_notifier: "false",
-    };
+    });
     const install = await run("npm", ["install", "--ignore-scripts", ...tarballs], consumerDir, env);
     if (install.code !== 0) throw new Error(`Isolated Studio install failed\n${install.stderr}`);
     const audit = await run("npm", ["audit", "--omit=dev", "--json", "--registry=https://registry.npmjs.org/"], consumerDir, env);

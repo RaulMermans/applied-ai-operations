@@ -37,7 +37,7 @@ Base `createAAO()` is **not** an authentication provider. The Sprint 29 company-
 
 ## Supported versions
 
-- Node.js `>=20.20.0 <21.0.0` (see `.nvmrc`)
+- Node.js `>=22.23.4 <23.0.0` (see `.nvmrc`)
 - pnpm `10.26.0` (`packageManager` in the root `package.json`)
 
 ## Installation (source distribution)
@@ -49,7 +49,7 @@ Sprint 31 adds a separately qualified **local SDK release candidate**. See [SDK 
 ```sh
 git clone https://github.com/RaulMermans/applied-ai-operations.git
 cd applied-ai-operations
-nvm use   # Node 20
+nvm use   # Node 22
 pnpm install --frozen-lockfile
 pnpm build
 ```
@@ -149,7 +149,7 @@ See [Using Capability Packs](./use-capability-packs.md). The adoption path is: c
 
 | Symptom | Likely cause |
 | --- | --- |
-| `pnpm` refuses the Node version | Use Node 20 (`nvm use`); engines are `>=20.20.0 <21.0.0` |
+| `pnpm` refuses the Node version | Use Node 22 (`nvm use`); engines are `>=22.23.4 <23.0.0` |
 | `@aao/framework` cannot be installed from npm | Expected. Local V1 is a source checkout; packages stay `private` with `workspace:*` |
 | Control Center pack shows `NOT_VERIFIED` | Demo source has no trusted proof-registration evidence. That is not a Runtime failure |
 | Approval continuation fails after restart | Documented limitation of `createAAO()` in-memory Approvals |

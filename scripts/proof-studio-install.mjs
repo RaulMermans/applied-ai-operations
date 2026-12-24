@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { clearTimeout, setTimeout } from "node:timers";
 import { ROOT, SDK_VERSION } from "./sdk-package.mjs";
+import { isolatedEnv } from "./child-env.mjs";
 
 function run(command, args, cwd, env, expected = 0) {
   return new Promise((resolveRun, reject) => {
@@ -170,16 +171,13 @@ const tarballs = [
 
 const sdkOnly = mkdtempSync(join(tmpdir(), "aao-studio-sdkonly-"));
 const withStudio = mkdtempSync(join(tmpdir(), "aao-studio-consumer-"));
-const env = {
-  PATH: process.env.PATH,
-  HOME: process.env.HOME,
-  TMPDIR: process.env.TMPDIR ?? "/tmp",
+const env = isolatedEnv({
   npm_config_audit: "false",
   npm_config_fund: "false",
   npm_config_update_notifier: "false",
   AAO_EXECUTION_MODE: "fixture",
   AAO_MODEL_PROVIDER: "scripted",
-};
+});
 let operationalChild = null;
 
 try {

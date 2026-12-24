@@ -1,6 +1,6 @@
 # Independent SDK examples
 
-These TypeScript files import only the documented `@aao/framework` API. `pnpm sdk:consumer` copies them into a disposable directory **outside** the repository, installs packed `0.1.0-alpha.1` packages with npm through a loopback registry, compiles with TypeScript, and runs the JavaScript with Node 20. `node scripts/sdk-consumer.mjs --pnpm` repeats the proof with pnpm. The repository's `node_modules`, aliases, and source imports are not in either consumer.
+These TypeScript files import only the documented `@aao/framework` API. `pnpm sdk:consumer` copies them into a disposable directory **outside** the repository, installs the packed SDK packages with npm through a loopback registry, compiles with TypeScript, and runs the JavaScript with the Node version in `engines`. `node scripts/sdk-consumer.mjs --pnpm` repeats the proof with pnpm. The repository's `node_modules`, aliases, and source imports are not in either consumer.
 
 ## A. Read-only account lookup
 
@@ -14,7 +14,7 @@ Open [read-only.ts](read-only.ts). The steps are:
 
 ## B. Human-approved local draft
 
-Open [approved-draft.ts](approved-draft.ts). The Workflow binds the exact `proposal` value at an Approval node before the `write_draft` Tool. The requester and approver are different human principals. The example verifies that the handler has not run while waiting, self-approval is refused, an authorized approver enables continuation, and a rejected proposal never reaches the handler. The result is an **in-memory local draft**; `externalSystemUpdated` is false. Framework Approvals are in process and do not survive a restart.
+Open [approved-draft.ts](approved-draft.ts). The Workflow binds the exact `proposal` value at an Approval node before the `write_draft` Tool. The requester and approver are different human principals; the requester also holds the approver role, so the self-approval rule alone refuses them. The example verifies that the handler has not run while waiting, self-approval is refused with `APPROVAL_SELF_APPROVAL_FORBIDDEN`, a pending Approval cannot be continued, the Approval record names requester, approver and time, a decided Approval cannot be decided again, an authorized approver enables continuation, and a rejected proposal never reaches the handler. The result is an **in-memory local draft**; `externalSystemUpdated` is false. Without `durability`, Framework Approvals are in process and do not survive a restart; `pnpm proof:durable-framework` proves the persisted path from the same packed archives.
 
 ## CLI fixture
 

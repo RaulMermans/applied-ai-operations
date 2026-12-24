@@ -4,7 +4,7 @@ AAO is local-first: there is no deployment target, cloud infrastructure, or host
 
 ## Prerequisites
 
-- Node.js `20.20.0` (see `.nvmrc`; `engines.node` in [package.json](../../package.json) enforces `>=20.20.0 <21.0.0`)
+- Node.js `22.23.4` (see `.nvmrc`; `engines.node` in [package.json](../../package.json) enforces `>=22.23.4 <23.0.0`)
 - pnpm `10.26.0` (pinned via `packageManager` in `package.json`)
 
 If you use `nvm`, `nvm use` picks up `.nvmrc` automatically.
