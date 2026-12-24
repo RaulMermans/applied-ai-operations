@@ -1,3 +1,4 @@
+import { z } from "zod";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { OperatorInspectionError, executionCounterRows, formatTokenUsageText, normalizeInspectionError } from "@aao/operator-inspection";
 import { StudioOverviewSchema, StudioProjectSchema, StudioSessionSchema } from "./contracts.js";
@@ -9,6 +10,12 @@ import { describeStudioPack, studioPackRows } from "./packs.js";
 import { inspectFoundationSuite, listRegisteredSuites, runRegisteredOfflineSuite } from "./evaluations.js";
 import { publicOperationError } from "./operations.js";
 
+const UNPROCESSABLE = new Set(["STUDIO_INVALID_EDIT", "APPROVAL_EDIT_NOT_ALLOWED", "APPROVAL_EDIT_INVALID", "APPROVAL_REASON_INVALID"]);
+const EditAndApproveSchema = z.object({
+  expectedFingerprint: z.string().regex(/^[a-f0-9]{64}$/),
+  reason: z.string().max(1_000),
+  changes: z.array(z.object({ path: z.string().max(256), value: z.union([z.string().max(4_000), z.number(), z.boolean()]) }).strict()).min(1).max(32),
+}).strict();
 const MUTATION_LIMIT = 64 * 1024;
 
 function sendError(reply: FastifyReply, err: unknown): FastifyReply {
@@ -173,7 +180,7 @@ export function registerStudioRoutes(
         return reply.header("cache-control", "no-store").send(await handler(request, session));
       } catch (err) {
         const exposed = publicOperationError(err);
-        const status = exposed.code === "STUDIO_NOT_FOUND" ? 404 : exposed.code === "STUDIO_FORBIDDEN" || exposed.code.startsWith("APPROVAL_") ? 403 : exposed.code === "STUDIO_INVALID_REQUEST" || exposed.code === "STUDIO_STALE_PROPOSAL" || exposed.code === "STUDIO_SUBJECT_UNAVAILABLE" ? 409 : 400;
+        const status = exposed.code === "STUDIO_NOT_FOUND" ? 404 : UNPROCESSABLE.has(exposed.code) ? 422 : exposed.code === "STUDIO_FORBIDDEN" || exposed.code.startsWith("APPROVAL_") ? 403 : exposed.code === "STUDIO_INVALID_REQUEST" || exposed.code === "STUDIO_STALE_PROPOSAL" || exposed.code === "STUDIO_SUBJECT_UNAVAILABLE" ? 409 : 400;
         return studioError(reply, status, exposed.code, exposed.message);
       }
     };
@@ -215,7 +222,14 @@ export function registerStudioRoutes(
       ),
       operations: detail.operations ?? [],
       workflow: detail.workflow ?? null,
+      workspace: detail.workspace ?? null,
+      outbox: detail.outbox ?? [],
     };
+  }));
+  app.get("/api/v1/studio/runs/:id/workspace", read(async (request) => {
+    const detail = await host.studio.run((request.params as { id: string }).id);
+    if (!detail) throw new OperatorInspectionError("INSPECTION_NOT_FOUND", "Unknown run.");
+    return { workspace: detail.workspace ?? null, outbox: detail.outbox ?? [] };
   }));
   app.get("/api/v1/studio/approvals", read(async () => ({ approvals: await host.studio.approvals() })));
   app.get("/api/v1/studio/approvals/:id", read(async (request) => {
@@ -382,8 +396,22 @@ export function registerStudioRoutes(
     }
     return reply.header("cache-control", "no-store").send({ suite: result });
   });
+  // A corrected proposal has its own route, so an edit can never be mistaken for approval of the original.
+  app.post("/api/v1/studio/approvals/:id/edit-and-approve", mutate("review", async (request, session) => {
+    const body = EditAndApproveSchema.safeParse(request.body);
+    if (!body.success) {
+      throw Object.assign(new Error("Send expectedFingerprint, a reason, and one or more changes with a field path and value."), { code: "STUDIO_INVALID_EDIT" });
+    }
+    return host.operations!.resolveApproval(session.identity, { approvalId: (request.params as { id: string }).id, decision: "approved", ...body.data });
+  }));
   app.post("/api/v1/studio/approvals/:id/resolve", mutate("review", async (request, session) => {
-    const body = request.body as { decision?: unknown; expectedFingerprint?: unknown };
+    const body = (request.body ?? {}) as { decision?: unknown; expectedFingerprint?: unknown; reason?: unknown };
+    if ("changes" in body) {
+      throw Object.assign(new Error("This route approves the original proposal only. Send edits to edit-and-approve."), { code: "STUDIO_INVALID_EDIT" });
+    }
+    if (body.reason !== undefined && typeof body.reason !== "string") {
+      throw Object.assign(new Error("Reason must be text."), { code: "APPROVAL_REASON_INVALID" });
+    }
     if (body.decision !== "approved" && body.decision !== "rejected") {
       throw Object.assign(new Error("Decision must be approved or rejected."), { code: "STUDIO_INVALID_REQUEST" });
     }
@@ -394,6 +422,7 @@ export function registerStudioRoutes(
       approvalId: (request.params as { id: string }).id,
       decision: body.decision,
       expectedFingerprint: body.expectedFingerprint,
+      ...(body.reason === undefined ? {} : { reason: body.reason }),
     });
   }));
 }

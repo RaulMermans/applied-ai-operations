@@ -86,9 +86,11 @@ export function matchingApprovedRecord(params: {
     if (record.runId !== params.runId || record.status !== "approved") return false;
     if (!record.permissionClasses.includes("external_side_effect")) return false;
     if (params.proposal.toolRef.id !== params.toolRef.id || params.proposal.toolRef.version !== params.toolRef.version) return false;
+    // An edited approval authorizes only the edited subject. The original proposal must never match.
+    const authorizedFingerprint = record.decision?.edit?.approvedFingerprint ?? record.requestFingerprint;
     const ceiling = Math.min(params.revision, MAX_APPROVAL_REVISION_PROBE);
     for (let revision = 0; revision <= ceiling; revision += 1) {
-      if (fingerprintApprovalSubject(params.runId, record.nodeId, revision, params.proposal) === record.requestFingerprint) return true;
+      if (fingerprintApprovalSubject(params.runId, record.nodeId, revision, params.proposal) === authorizedFingerprint) return true;
     }
     return false;
   });

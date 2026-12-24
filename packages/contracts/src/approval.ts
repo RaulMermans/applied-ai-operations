@@ -1,14 +1,72 @@
 import { z } from "zod";
-import { ApprovalIdSchema, NodeIdSchema, RunIdSchema, identifierSchema, isoTimestampSchema, schemaVersionSchema } from "./common.js";
+import { ApprovalIdSchema, JsonObjectSchema, NodeIdSchema, RunIdSchema, identifierSchema, isoTimestampSchema, schemaVersionSchema } from "./common.js";
 import { PermissionClassesSchema, PrincipalSchema } from "./governance.js";
 
 /** Canonical Approval states. Machine values only — no display strings here. */
 export const ApprovalStatusSchema = z.enum(["pending", "approved", "rejected", "expired", "cancelled"]);
 export type ApprovalStatus = z.infer<typeof ApprovalStatusSchema>;
 
+const sha256Hex = z.string().regex(/^[a-f0-9]{64}$/);
+const RESERVED_SEGMENTS = new Set(["__proto__", "constructor", "prototype"]);
+
+/** Dotted path to one scalar inside the approval subject, e.g. `arguments.newType`. */
+export const ApprovalFieldPathSchema = z
+  .string()
+  .max(256)
+  .regex(/^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*$/)
+  .refine((path) => path.split(".").every((segment) => !RESERVED_SEGMENTS.has(segment)));
+export const ApprovalFieldValueSchema = z.union([z.string().max(4_000), z.number().finite(), z.boolean()]);
+export type ApprovalFieldValue = z.infer<typeof ApprovalFieldValueSchema>;
+
+/**
+ * The closed set of fields a reviewer may correct while approving (ADR-048).
+ * It is static Workflow configuration, copied into the pending record. Any
+ * field that is not listed is locked. `when` narrows a field to subjects
+ * whose own value matches.
+ */
+export const ApprovalEditPolicySchema = z
+  .object({
+    editable: z
+      .array(
+        z
+          .object({
+            path: ApprovalFieldPathSchema,
+            allowedValues: z.array(ApprovalFieldValueSchema).min(1).max(64),
+            when: z.object({ path: ApprovalFieldPathSchema, equals: ApprovalFieldValueSchema }).strict().optional(),
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(32)
+      .refine((fields) => new Set(fields.map((field) => field.path)).size === fields.length),
+  })
+  .strict();
+export type ApprovalEditPolicy = z.infer<typeof ApprovalEditPolicySchema>;
+
+/**
+ * Evidence of the human decision. `edit` exists only for an edited approval
+ * and holds both payloads, so the exact change is provable from the record.
+ */
+export const ApprovalDecisionSchema = z
+  .object({
+    reason: z.string().trim().min(1).max(1_000).optional(),
+    edit: z
+      .object({
+        /** State revision both fingerprints are bound to. */
+        revision: z.number().int().nonnegative(),
+        proposed: JsonObjectSchema,
+        approved: JsonObjectSchema,
+        approvedFingerprint: sha256Hex,
+      })
+      .strict()
+      .optional(),
+  })
+  .strict();
+export type ApprovalDecision = z.infer<typeof ApprovalDecisionSchema>;
+
 /**
  * Process-local approval evidence. The digest binds a request without copying
- * its proposed payload. Resolution evidence is never authentication input.
+ * its proposed payload, except for an edited approval (see `decision`). Resolution evidence is never authentication input.
  */
 export const ApprovalRecordSchema = z
   .object({
@@ -25,6 +83,8 @@ export const ApprovalRecordSchema = z
     resolvedAt: isoTimestampSchema.optional(),
     resolvedBy: PrincipalSchema.optional(),
     permissionClasses: PermissionClassesSchema,
+    editPolicy: ApprovalEditPolicySchema.optional(),
+    decision: ApprovalDecisionSchema.optional(),
   })
   .strict()
   .superRefine((record, ctx) => {
@@ -32,6 +92,13 @@ export const ApprovalRecordSchema = z
     if (record.status === "pending" && (record.resolvedAt !== undefined || record.resolvedBy !== undefined)) issue("status", "pending approval cannot have resolution evidence");
     if (record.status !== "pending" && record.resolvedAt === undefined) issue("resolvedAt", "terminal approval requires resolvedAt");
     if ((record.status === "approved" || record.status === "rejected") && record.resolvedBy?.type !== "user") issue("resolvedBy", "human decision requires a user resolver");
+    if (record.decision !== undefined && record.status !== "approved" && record.status !== "rejected") issue("decision", "only a human decision carries decision evidence");
+    if (record.decision?.edit !== undefined) {
+      if (record.status !== "approved") issue("decision", "only an approval can carry an edit");
+      if (record.editPolicy === undefined) issue("decision", "an edit requires an edit policy");
+      if (record.decision.reason === undefined) issue("decision", "an edit requires a reason");
+      if (record.decision.edit.approvedFingerprint === record.requestFingerprint) issue("decision", "an edit must change the subject");
+    }
     if (record.resolvedAt !== undefined && Date.parse(record.resolvedAt) < Date.parse(record.requestedAt)) issue("resolvedAt", "resolution cannot predate request");
   });
 export type ApprovalRecord = z.infer<typeof ApprovalRecordSchema>;

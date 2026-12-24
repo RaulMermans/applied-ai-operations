@@ -1,7 +1,30 @@
 import type { OperatorInspectionService } from "@aao/operator-inspection";
 import { projectIntegrations } from "./hub.js";
 import { FRAMEWORK_PIN } from "./pin.js";
+import { createHash } from "node:crypto";
+import type { StudioOutbox, StudioWorkspace, StudioWorkspaceArtifact } from "./case-workspace.js";
 import type { StudioAggregation } from "./project-source.js";
+
+/** The one demonstration Run that shows a sample Case Workspace. */
+const SAMPLE_RUN = "run.northstar.cr.001";
+const sampleArtifact = (name: string, contentType: string, content: string): StudioWorkspaceArtifact => ({
+  name, contentType, content, byteSize: Buffer.byteLength(content), sha256: createHash("sha256").update(content).digest("hex"),
+  producer: { nodeId: "demonstration.sample", step: 0, attempt: 1, revision: 0, recordedAt: "2026-01-01T00:00:00.000Z" },
+});
+const sampleProposal = (newType: string) => ({ operation: "crm.account.apply_qualification", target: { system: "demo.crm", resourceType: "account", resourceId: "demo-001" }, arguments: { accountId: "demo-001", expectedType: "Customer", newType } });
+const SAMPLE_WORKSPACE: StudioWorkspace = {
+  artifacts: [
+    sampleArtifact("brief.md", "text/markdown", "# Case brief: Demonstration account\n\nSample content. No agent produced this file and no system was contacted.\n\n- Current type: Customer\n"),
+    sampleArtifact("findings.json", "application/json", JSON.stringify({ decision: "update", proposedType: "Partner", rationale: "Sample rationale.", basedOn: ["brief.md"] }, null, 2)),
+    sampleArtifact("proposed-crm-update.json", "application/json", JSON.stringify(sampleProposal("Partner"), null, 2)),
+  ],
+  withheld: [],
+};
+const SAMPLE_OUTBOX: StudioOutbox = {
+  approvalId: "demonstration.sample", status: "approved", proposed: sampleProposal("Partner"), approved: sampleProposal("Reseller"),
+  changes: [{ path: "arguments.newType", proposed: "Partner", approved: "Reseller" }], editable: [],
+  reason: "Sample correction.", decidedBy: "demo.reviewer", decidedAt: "2026-01-01T00:05:00.000Z", evidence: "unavailable",
+};
 
 /** Studio over demonstration fixtures. Read-only: it executes nothing and exposes no Approval subject. */
 export function createDemoStudioAggregation(inspection: OperatorInspectionService): StudioAggregation {
@@ -69,6 +92,7 @@ export function createDemoStudioAggregation(inspection: OperatorInspectionServic
           summary: view.summary,
           inspection: view,
           evidenceKind: "demonstration_fixture",
+          ...(id === SAMPLE_RUN ? { workspace: SAMPLE_WORKSPACE, outbox: [SAMPLE_OUTBOX] } : {}),
           ...(advanced ? { advanced } : {}),
           ...(workflow ? { workflow } : {}),
         };

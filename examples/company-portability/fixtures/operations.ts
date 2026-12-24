@@ -43,7 +43,7 @@ export function createArborDraftRepository(): OperationalDraftRepository {
  * exposing raw approval verifiers on the public company execution facade.
  */
 export function createCompanyApprovalVerifier(
-  approvals: AAOApprovals
+  approvals: Pick<AAOApprovals, "get">
 ): OperationalApprovalVerifier {
   return createOperationalApprovalVerifier({
     getApproval: (id) => approvals.get(id),

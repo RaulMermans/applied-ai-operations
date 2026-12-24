@@ -3,7 +3,7 @@ import { fingerprintApprovalSubject } from "@aao/approval";
 import { createFileDurabilityStore } from "@aao/durability";
 import { inspectProject, projectFile } from "@aao/framework/project";
 import { compileWorkflowSource } from "@aao/workflow-dsl";
-import type { Principal } from "@aao/contracts";
+import type { JsonValue, Principal } from "@aao/contracts";
 import { FRAMEWORK_PIN } from "./pin.js";
 import { releaseLocalWriterLock } from "./lock-release.js";
 import { loadTrustedHost, readWorkflowSource, type TrustedHost } from "./trusted-host.js";
@@ -23,7 +23,7 @@ export interface StudioOperationRuntime {
   startRun(identity: StudioBoundIdentity, input: { workflowId: string; runId?: string; values: Record<string, unknown> }): Promise<unknown>;
   resumeRun(identity: StudioBoundIdentity, runId: string): Promise<unknown>;
   cancelRun(identity: StudioBoundIdentity, runId: string): Promise<unknown>;
-  resolveApproval(identity: StudioBoundIdentity, input: { approvalId: string; decision: "approved" | "rejected"; expectedFingerprint: string }): Promise<unknown>;
+  resolveApproval(identity: StudioBoundIdentity, input: { approvalId: string; decision: "approved" | "rejected"; expectedFingerprint: string; reason?: string; changes?: readonly { path: string; value: string | number | boolean }[] }): Promise<unknown>;
 }
 
 function durabilityAbsolute(projectRoot: string): string | undefined {
@@ -62,18 +62,25 @@ function executionResult(runId: string, workflowId: string, version: string, pla
  */
 let mutationTail: Promise<unknown> = Promise.resolve();
 
-export async function withWriter<T>(storeRoot: string | undefined, work: () => Promise<T>): Promise<T> {
+export async function withWriter<T>(storeRoot: string | undefined | (() => string | undefined), work: () => Promise<T>): Promise<T> {
   const run = async () => {
     try {
       return await work();
     } finally {
-      if (storeRoot) releaseLocalWriterLock(storeRoot);
+      const root = typeof storeRoot === "function" ? storeRoot() : storeRoot;
+      if (root) releaseLocalWriterLock(root);
     }
   };
   const next = mutationTail.then(run, run);
   mutationTail = next.then(() => undefined, () => undefined);
   return next;
 }
+
+const EDIT_REFUSALS: Record<string, string> = {
+  APPROVAL_EDIT_NOT_ALLOWED: "That field is locked for this proposal. The Approval is still pending.",
+  APPROVAL_EDIT_INVALID: "The edit is not valid: use an allowed value that differs from the proposal, and give a reason. The Approval is still pending.",
+  APPROVAL_REASON_INVALID: "The reason must be 1 to 1000 characters. The Approval is still pending.",
+};
 
 export function publicOperationError(err: unknown): { code: string; message: string } {
   const code = err && typeof err === "object" && "code" in err ? String((err as { code: string }).code) : "STUDIO_OPERATION_FAILED";
@@ -89,7 +96,8 @@ export async function createStudioOperationRuntime(projectRoot: string): Promise
   process.env.AAO_PROJECT_ROOT = projectRoot;
   const inspected = inspectProject(projectRoot, FRAMEWORK_PIN);
   const manifest = inspected.manifest;
-  const storeRoot = durabilityAbsolute(projectRoot);
+  // Looked up per use: the first Run creates the store, so it may not exist when Studio starts.
+  const storeRoot = () => durabilityAbsolute(projectRoot);
   if (!manifest) {
     return disabled("Project manifest is unreadable. Operational controls stay disabled.");
   }
@@ -135,7 +143,7 @@ export async function createStudioOperationRuntime(projectRoot: string): Promise
 
   return {
     capability,
-    durabilityRoot: storeRoot,
+    get durabilityRoot() { return storeRoot(); },
     describe: () => capability,
     async startRun(identity, input) {
       if (identity.authority !== "execute") throw Object.assign(new Error("Inspection sessions cannot start Workflows."), { code: "STUDIO_FORBIDDEN" });
@@ -198,8 +206,10 @@ export async function createStudioOperationRuntime(projectRoot: string): Promise
       if (current.requestFingerprint !== input.expectedFingerprint) {
         throw Object.assign(new Error("The reviewed fingerprint does not match the current Approval record."), { code: "STUDIO_STALE_PROPOSAL" });
       }
-      if (storeRoot) {
-        const store = createFileDurabilityStore({ root: storeRoot, access: "readonly" });
+      let reviewed: { revision: number; subject: JsonValue } | undefined;
+      const root = storeRoot();
+      if (root) {
+        const store = createFileDurabilityStore({ root, access: "readonly" });
         const checkpoint = await store.getLatestCheckpoint(current.runId);
         const item = manifest.workflows.find((entry) => entry.id === checkpoint?.workflowId);
         if (checkpoint && item) {
@@ -213,16 +223,23 @@ export async function createStudioOperationRuntime(projectRoot: string): Promise
           if (subject === undefined || !verifyApprovalFingerprint(current.runId, current.nodeId, checkpoint.executionSnapshot.stateSnapshot.revision, subject, current.requestFingerprint)) {
             throw Object.assign(new Error("Exact Approval subject is not available or no longer matches the fingerprint."), { code: "STUDIO_SUBJECT_UNAVAILABLE" });
           }
+          reviewed = { revision: checkpoint.executionSnapshot.stateSnapshot.revision, subject };
         }
       }
       const authoritative = host.app.approvals.get(input.approvalId);
       if (!authoritative || authoritative.requestFingerprint !== input.expectedFingerprint || authoritative.status !== "pending") {
         throw Object.assign(new Error("The Approval changed before resolution."), { code: "STUDIO_STALE_PROPOSAL" });
       }
+      if (input.changes && (input.decision !== "approved" || !reviewed)) {
+        throw Object.assign(new Error("An edit needs the exact Approval subject and an approval decision."), { code: "STUDIO_SUBJECT_UNAVAILABLE" });
+      }
+      const options = input.reason === undefined ? undefined : { reason: input.reason };
       try {
-        const record = input.decision === "approved"
-          ? host.app.approvals.approve(input.approvalId, principal)
-          : host.app.approvals.reject(input.approvalId, principal);
+        const record = input.changes
+          ? host.app.approvals.approveWithEdits(input.approvalId, principal, { revision: reviewed!.revision, proposed: reviewed!.subject, changes: input.changes, reason: input.reason ?? "" })
+          : input.decision === "approved"
+            ? host.app.approvals.approve(input.approvalId, principal, options)
+            : host.app.approvals.reject(input.approvalId, principal, options);
         return {
           approvalId: record.approvalId,
           status: record.status,
@@ -232,7 +249,7 @@ export async function createStudioOperationRuntime(projectRoot: string): Promise
         };
       } catch (error) {
         const code = error && typeof error === "object" && "code" in error ? String((error as { code: string }).code) : "APPROVAL_RESOLUTION_FAILED";
-        throw Object.assign(new Error("Approval decision was refused by canonical Governance."), { code });
+        throw Object.assign(new Error(EDIT_REFUSALS[code] ?? "Approval decision was refused by canonical Governance."), { code });
       }
       });
     },

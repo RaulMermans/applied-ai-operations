@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, type StudioRunDetail, type StudioWorkflowNode } from "../api";
+import { CaseWorkspace, OutboxRecord } from "../CaseWorkspace";
 import { CopyId } from "../copy";
 import { NodeInspector } from "../NodeInspector";
 import { RunEvidence } from "../RunEvidence";
@@ -215,6 +216,8 @@ export function RunDetailPage({
           </table>
         )}
       </div>
+      {detail.workspace ? <CaseWorkspace workspace={detail.workspace} /> : null}
+      {detail.outbox?.map((item) => <OutboxRecord key={item.approvalId} outbox={item} />)}
       <RunEvidence detail={detail} onSelectNode={setSelected} />
     </div>
   );

@@ -49,7 +49,11 @@ describe("durability dependency direction (ADR-019)", () => {
   it("the Runtime has exactly one execution loop: resume and continuation enter runLoop", () => {
     const engine = code(join(packagesDir, "runtime", "src", "engine.ts"));
     expect(engine.match(/async function runLoop\(/g)).toHaveLength(1);
-    expect(engine.match(/applyStatePatch\(/g)).toHaveLength(1);
+    // One Node commit point inside the loop. The only other state change is an edited approval replacing its own subject (ADR-048).
+    const loop = engine.slice(engine.indexOf("async function runLoop("));
+    expect(loop.match(/applyStatePatch\(/g)).toHaveLength(1);
+    expect(engine.match(/applyStatePatch\(/g)).toHaveLength(2);
+    expect(engine).toContain("applyStatePatch(execution.state, { [approvedSubject.stateKey]: approvedSubject.value })");
     expect(engine.match(/return runLoop\(/g)).toHaveLength(3);
     expect(code(join(packagesDir, "runtime", "src", "reliability.ts")).match(/executor\.execute\(/g)).toHaveLength(1);
   });

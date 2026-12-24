@@ -118,7 +118,14 @@ export { CapabilitySpecSchema, type CapabilitySpec } from "./capability.js";
 
 export {
   ApprovalStatusSchema,
+  ApprovalDecisionSchema,
+  ApprovalEditPolicySchema,
+  ApprovalFieldPathSchema,
+  ApprovalFieldValueSchema,
   ApprovalRecordSchema,
+  type ApprovalDecision,
+  type ApprovalEditPolicy,
+  type ApprovalFieldValue,
   type ApprovalStatus,
   type ApprovalRecord,
 } from "./approval.js";

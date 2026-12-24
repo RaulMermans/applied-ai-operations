@@ -42,7 +42,7 @@ Authoritative security / accountability action
 | Type | Recorded at | Actor | Safe payload |
 | --- | --- | --- | --- |
 | `approval.requested` | record creation, `occurredAt = requestedAt` | requester | approvalId, nodeId, required approver role ids, permission classes, `allowSelfApproval`, request fingerprint |
-| `approval.resolved` | after the repository's atomic `pending → approved/rejected` succeeded, `occurredAt = resolvedAt` | `resolvedBy` | approvalId, nodeId, decision, request fingerprint |
+| `approval.resolved` | after the repository's atomic `pending → approved/rejected` succeeded, `occurredAt = resolvedAt` | `resolvedBy` | approvalId, nodeId, decision, request fingerprint, and a digest of the reason and edit when the record has them |
 | `approval.resolution_denied` | refused attempt (engine clock) | attempted resolver | approvalId, nodeId, attempted decision, reason (`APPROVAL_HUMAN_REQUIRED`, `APPROVAL_RESOLVER_NOT_ELIGIBLE`, `APPROVAL_SELF_APPROVAL_FORBIDDEN`, `APPROVAL_ALREADY_RESOLVED`) |
 | `tool.access.allowed` | the Authorization decision (recorder clock) | principal | toolExecutionId, attempt, nodeId, permission classes, registered Agent ref, `agentCeilingApplied` |
 | `tool.access.denied` | the Authorization decision (recorder clock) | principal | toolExecutionId, attempt, nodeId, permission classes, Agent ref, Authorization reason code |

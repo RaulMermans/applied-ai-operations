@@ -12,3 +12,9 @@ aao resume run-001 --host dist/requester-host.js --trust-host --format json
 ```
 
 Reviewer identity `demo.manager` is a labelled test principal, not an independent human.
+
+## Case workspace and outbox (prototype)
+
+Each Run keeps `brief.md`, `findings.json` and `proposed-crm-update.json` in its own checkpointed state. They are evidence for the reviewer and carry no authority. In Studio, the reviewer can approve the proposal, correct `arguments.newType` to another allowed type and approve that, or reject it. Every other field is locked, and an abstention cannot be turned into a CRM write. See [ADR-048](../../docs/decisions/ADR-048-edited-approvals.md).
+
+Workflow `1.1.0` replaces `1.0.0`. A Run that was waiting on `1.0.0` cannot resume: cancel it and start again.

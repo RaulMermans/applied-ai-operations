@@ -172,6 +172,7 @@ prepared.continue(execution) ──► continueApprovedWorkflow ──► Tool r
 
 - **Continuing while pending is refused.** It returns the canonical `APPROVAL_STILL_PENDING`, with no polling, implicit success, or auto-approval.
 - **Approval rules are the engine's.** Eligibility (a registered human in a required role) and the self-approval rule are enforced by the Approval Engine. Its `ApprovalError` is thrown unchanged, with `code`, for example `APPROVAL_RESOLVER_NOT_ELIGIBLE`, `APPROVAL_HUMAN_REQUIRED`, or `APPROVAL_NOT_FOUND`.
+- **A reviewer can correct listed fields.** If the Approval Node declares an `editPolicy`, `app.approvals.approveWithEdits(id, approver, { revision, proposed, changes, reason })` approves the corrected subject, and only that subject can execute. See [ADR-048](../decisions/ADR-048-edited-approvals.md).
 - **Forged executions fail canonically.** A forged reference is `INVALID_APPROVAL_CONTEXT`, and a changed subject is `APPROVAL_REQUEST_MISMATCH`. In both cases the Tool never runs.
 - **Approvals are in memory.** They live in the app's memory and do not survive a restart. Restart-safe Approval waits use `@aao/durability`.
 

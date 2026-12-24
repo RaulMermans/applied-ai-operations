@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { ApprovalRecordSchema, PermissionClassesSchema, PrincipalSchema, RunIdSchema, NodeIdSchema, canonicalJsonStringify, emitAuditSafely, identifierSchema, isoTimestampSchema, type ApprovalRecord, type ApprovalResolutionDenialCode, type AuditPort, type JsonValue, type Principal } from "@aao/contracts";
+import { ApprovalDecisionSchema, ApprovalEditPolicySchema, ApprovalFieldPathSchema, ApprovalFieldValueSchema, ApprovalRecordSchema, PermissionClassesSchema, PrincipalSchema, RunIdSchema, NodeIdSchema, canonicalJsonStringify, emitAuditSafely, identifierSchema, isoTimestampSchema, type ApprovalDecision, type ApprovalEditPolicy, type ApprovalFieldValue, type ApprovalRecord, type ApprovalResolutionDenialCode, type AuditPort, type JsonObject, type JsonValue, type Principal } from "@aao/contracts";
 import { resolveAuthority, resolveRoleMembership, type GovernanceRegistry } from "@aao/governance";
 import { continueWaitingWorkflow, isJsonSafe, type ContinueWaitingWorkflowRequest, type NodeExecutor, type RuntimeClock, type RuntimeTracePort, type WorkflowExecutionResult } from "@aao/runtime";
 
@@ -9,6 +9,7 @@ const ApprovalNodeConfigSchema = z.object({
   permissionClasses: PermissionClassesSchema,
   requiredApproverRoleIds: z.array(identifierSchema).min(1).refine((ids) => new Set(ids).size === ids.length),
   allowSelfApproval: z.boolean().optional(),
+  editPolicy: ApprovalEditPolicySchema.optional(),
 }).strict();
 export type ApprovalNodeConfig = z.infer<typeof ApprovalNodeConfigSchema>;
 
@@ -16,7 +17,7 @@ const RequestSchema = z.object({
   approvalId: identifierSchema, runId: RunIdSchema, nodeId: NodeIdSchema,
   requestFingerprint: z.string().regex(/^[a-f0-9]{64}$/), requestedBy: PrincipalSchema,
   requiredApproverRoleIds: z.array(identifierSchema).min(1).refine((ids) => new Set(ids).size === ids.length),
-  permissionClasses: PermissionClassesSchema, allowSelfApproval: z.boolean(),
+  permissionClasses: PermissionClassesSchema, allowSelfApproval: z.boolean(), editPolicy: ApprovalEditPolicySchema.optional(),
 }).strict();
 export type ApprovalRequest = z.infer<typeof RequestSchema>;
 
@@ -33,8 +34,93 @@ export function approvalIdForFingerprint(runId: string, nodeId: string, fingerpr
   return `approval:${createHash("sha256").update(canonicalJsonStringify({ runId, nodeId, fingerprint })).digest("hex")}`;
 }
 
+const EditRequestSchema = z.object({
+  revision: z.number().int().nonnegative(),
+  proposed: z.unknown(),
+  changes: z.array(z.object({ path: ApprovalFieldPathSchema, value: ApprovalFieldValueSchema }).strict()).min(1).max(32).refine((changes) => new Set(changes.map((change) => change.path)).size === changes.length),
+  reason: z.string().trim().min(1).max(1_000),
+}).strict();
+export interface ApprovalEditRequest {
+  /** State revision the original request was fingerprinted at. */
+  revision: number;
+  /** The exact requested subject. It is checked against the request fingerprint, never trusted. */
+  proposed: JsonValue;
+  changes: readonly { path: string; value: ApprovalFieldValue }[];
+  reason: string;
+}
+export interface ApprovalFieldChange { path: string; proposed: JsonValue; approved: JsonValue }
+
+function readPath(subject: JsonValue, path: string): JsonValue | undefined {
+  let current: JsonValue | undefined = subject;
+  for (const segment of path.split(".")) {
+    if (current === null || typeof current !== "object" || Array.isArray(current) || !Object.hasOwn(current, segment)) return undefined;
+    current = current[segment];
+  }
+  return current;
+}
+
+/** Fields of `policy` that can be edited on this exact subject. Everything else is locked. */
+export function editableApprovalFields(policy: ApprovalEditPolicy | undefined, subject: JsonValue): { path: string; value: ApprovalFieldValue; allowedValues: ApprovalFieldValue[] }[] {
+  return (policy?.editable ?? []).flatMap((field) => {
+    if (field.when && readPath(subject, field.when.path) !== field.when.equals) return [];
+    const value = ApprovalFieldValueSchema.safeParse(readPath(subject, field.path));
+    return value.success ? [{ path: field.path, value: value.data, allowedValues: [...field.allowedValues] }] : [];
+  });
+}
+
+/** Builds the approved subject from the proposed one, so a locked field cannot differ. */
+function applyApprovalEdits(policy: ApprovalEditPolicy | undefined, proposed: JsonObject, changes: readonly { path: string; value: ApprovalFieldValue }[]): JsonObject {
+  const editable = new Map(editableApprovalFields(policy, proposed).map((field) => [field.path, field]));
+  const approved = structuredClone(proposed);
+  for (const change of changes) {
+    const field = editable.get(change.path);
+    if (!field) throw new ApprovalError("APPROVAL_EDIT_NOT_ALLOWED");
+    if (!field.allowedValues.includes(change.value) || change.value === field.value) throw new ApprovalError("APPROVAL_EDIT_INVALID");
+    const segments = change.path.split(".");
+    const leaf = segments.pop()!;
+    let parent: JsonObject = approved;
+    for (const segment of segments) parent = parent[segment] as JsonObject;
+    parent[leaf] = change.value;
+  }
+  return approved;
+}
+
+/** The exact field-level difference of an edited approval, derived from its record. Empty when nothing was edited. */
+export function approvalFieldChanges(record: ApprovalRecord): ApprovalFieldChange[] {
+  const edit = record.decision?.edit;
+  if (!edit) return [];
+  return (record.editPolicy?.editable ?? []).flatMap(({ path }) => {
+    const proposed = readPath(edit.proposed, path);
+    const approved = readPath(edit.approved, path);
+    return proposed === undefined || approved === undefined || proposed === approved ? [] : [{ path, proposed, approved }];
+  });
+}
+
+/** True only if both payloads match their fingerprints and the difference is exactly what the policy permits. */
+export function verifyApprovalEdit(record: ApprovalRecord): boolean {
+  const edit = record.decision?.edit;
+  if (!edit) return false;
+  try {
+    if (fingerprintApprovalSubject(record.runId, record.nodeId, edit.revision, edit.proposed) !== record.requestFingerprint) return false;
+    if (fingerprintApprovalSubject(record.runId, record.nodeId, edit.revision, edit.approved) !== edit.approvedFingerprint) return false;
+    const changes = approvalFieldChanges(record).map(({ path, approved }) => ({ path, value: approved as ApprovalFieldValue }));
+    return changes.length > 0 && canonicalJsonStringify(applyApprovalEdits(record.editPolicy, edit.proposed, changes)) === canonicalJsonStringify(edit.approved);
+  } catch { return false; }
+}
+
+/** Commits Audit to the reason and edit without copying either. `undefined` for a decision that carries no evidence. */
+export function approvalDecisionDigest(record: ApprovalRecord): string | undefined {
+  if (!record.decision) return undefined;
+  return createHash("sha256").update(canonicalJsonStringify({ domain: "aao.approval-decision.v1", approvalId: record.approvalId, status: record.status, decision: record.decision as unknown as JsonValue })).digest("hex");
+}
+
+function deepFreeze<T>(value: T): T {
+  if (value !== null && typeof value === "object" && !Object.isFrozen(value)) { Object.values(value).forEach(deepFreeze); Object.freeze(value); }
+  return value;
+}
+
 function immutableRecord(record: ApprovalRecord): ApprovalRecord {
-  return Object.freeze({ ...record, requestedBy: Object.freeze({ ...record.requestedBy }), ...(record.resolvedBy ? { resolvedBy: Object.freeze({ ...record.resolvedBy }) } : {}), requiredApproverRoleIds: Object.freeze([...record.requiredApproverRoleIds]) as unknown as string[], permissionClasses: Object.freeze([...record.permissionClasses]) as unknown as ApprovalRecord["permissionClasses"] });
+  return Object.freeze({ ...record, requestedBy: Object.freeze({ ...record.requestedBy }), ...(record.resolvedBy ? { resolvedBy: Object.freeze({ ...record.resolvedBy }) } : {}), requiredApproverRoleIds: Object.freeze([...record.requiredApproverRoleIds]) as unknown as string[], permissionClasses: Object.freeze([...record.permissionClasses]) as unknown as ApprovalRecord["permissionClasses"], ...(record.editPolicy ? { editPolicy: deepFreeze(structuredClone(record.editPolicy)) } : {}), ...(record.decision ? { decision: deepFreeze(structuredClone(record.decision)) } : {}) });
 }
 
 /**
@@ -103,7 +189,8 @@ export function createApprovalEngine(dependencies: { governance: GovernanceRegis
   const auditRequested = (record: ApprovalRecord) => emitAuditSafely(audit, { type: "approval.requested", runId: record.runId, actor: { id: record.requestedBy.id, type: record.requestedBy.type }, target: { kind: "approval", approvalId: record.approvalId }, occurredAt: record.requestedAt, key: { approvalId: record.approvalId }, payload: { approvalId: record.approvalId, nodeId: record.nodeId, requiredApproverRoleIds: [...record.requiredApproverRoleIds], permissionClasses: [...record.permissionClasses], allowSelfApproval: record.allowSelfApproval, requestFingerprint: record.requestFingerprint } });
   const auditResolved = (record: ApprovalRecord) => {
     if ((record.status !== "approved" && record.status !== "rejected") || !record.resolvedBy || !record.resolvedAt) return;
-    emitAuditSafely(audit, { type: "approval.resolved", runId: record.runId, actor: { id: record.resolvedBy.id, type: record.resolvedBy.type }, target: { kind: "approval", approvalId: record.approvalId }, occurredAt: record.resolvedAt, key: { approvalId: record.approvalId }, payload: { approvalId: record.approvalId, nodeId: record.nodeId, decision: record.status, requestFingerprint: record.requestFingerprint } });
+    const decisionDigest = approvalDecisionDigest(record);
+    emitAuditSafely(audit, { type: "approval.resolved", runId: record.runId, actor: { id: record.resolvedBy.id, type: record.resolvedBy.type }, target: { kind: "approval", approvalId: record.approvalId }, occurredAt: record.resolvedAt, key: { approvalId: record.approvalId }, payload: { approvalId: record.approvalId, nodeId: record.nodeId, decision: record.status, requestFingerprint: record.requestFingerprint, ...(decisionDigest ? { decisionDigest } : {}) } });
   };
   /** Only an attributable attempt (a well-formed principal) is auditable; the actor is the attempted resolver, never fabricated. */
   const auditDenied = (record: ApprovalRecord, decision: "approved" | "rejected", principal: unknown, reasonCode: ApprovalResolutionDenialCode) => {
@@ -116,7 +203,7 @@ export function createApprovalEngine(dependencies: { governance: GovernanceRegis
   const getApproval = (id: string) => repository.get(id);
   const sameRequest = (existing: ApprovalRecord, input: ApprovalRequest) =>
     existing.requestFingerprint === input.requestFingerprint && existing.runId === input.runId && existing.nodeId === input.nodeId &&
-    canonicalJsonStringify({ requestedBy: existing.requestedBy, permissionClasses: existing.permissionClasses, requiredApproverRoleIds: existing.requiredApproverRoleIds, allowSelfApproval: existing.allowSelfApproval }) === canonicalJsonStringify({ requestedBy: input.requestedBy, permissionClasses: input.permissionClasses, requiredApproverRoleIds: input.requiredApproverRoleIds, allowSelfApproval: input.allowSelfApproval });
+    canonicalJsonStringify({ requestedBy: existing.requestedBy, permissionClasses: existing.permissionClasses, requiredApproverRoleIds: existing.requiredApproverRoleIds, allowSelfApproval: existing.allowSelfApproval, editPolicy: existing.editPolicy ?? null }) === canonicalJsonStringify({ requestedBy: input.requestedBy, permissionClasses: input.permissionClasses, requiredApproverRoleIds: input.requiredApproverRoleIds, allowSelfApproval: input.allowSelfApproval, editPolicy: input.editPolicy ?? null });
   /**
    * Exact-request idempotent: the same approval id with the same run, node,
    * fingerprint, and request metadata returns the stored record — including
@@ -150,7 +237,7 @@ export function createApprovalEngine(dependencies: { governance: GovernanceRegis
     if (!record.allowSelfApproval && record.requestedBy.id === parsed.data.id) return "APPROVAL_SELF_APPROVAL_FORBIDDEN";
     return undefined;
   };
-  const resolve = (id: string, status: "approved" | "rejected" | "expired" | "cancelled", principal?: Principal): ApprovalRecord => {
+  const resolve = (id: string, status: "approved" | "rejected" | "expired" | "cancelled", principal?: Principal, evidence?: (prior: ApprovalRecord) => ApprovalDecision | undefined): ApprovalRecord => {
     const prior = repository.get(id);
     if (!prior) throw new ApprovalError("APPROVAL_NOT_FOUND");
     const human = status === "approved" || status === "rejected";
@@ -165,9 +252,11 @@ export function createApprovalEngine(dependencies: { governance: GovernanceRegis
         throw new ApprovalError(ineligible);
       }
     }
+    // Eligibility is settled first: an ineligible principal learns nothing about whether an edit would be valid.
+    const decision = evidence?.(prior);
     const resolvedAt = dependencies.clock.now();
     if (!isoTimestampSchema.safeParse(resolvedAt).success) throw new ApprovalError("INVALID_APPROVAL_CONTEXT");
-    const parsed = ApprovalRecordSchema.safeParse({ ...prior, status, resolvedAt, ...(principal ? { resolvedBy: principal } : {}) });
+    const parsed = ApprovalRecordSchema.safeParse({ ...prior, status, resolvedAt, ...(principal ? { resolvedBy: principal } : {}), ...(decision ? { decision } : {}) });
     if (!parsed.success) throw new ApprovalError("INVALID_APPROVAL_CONTEXT");
     // Atomic pending → terminal: a concurrent resolution that won first makes this one fail, never overwrite.
     if (!repository.compareAndSetResolution(id, parsed.data)) {
@@ -179,6 +268,27 @@ export function createApprovalEngine(dependencies: { governance: GovernanceRegis
     auditResolved(stored);
     return stored;
   };
+  const withReason = (options?: { reason?: string }) => (): ApprovalDecision | undefined => {
+    if (options?.reason === undefined) return undefined;
+    const parsed = ApprovalDecisionSchema.safeParse({ reason: options.reason });
+    if (!parsed.success) throw new ApprovalError("APPROVAL_REASON_INVALID");
+    return parsed.data;
+  };
+  /**
+   * Approves a corrected subject (ADR-048). The decision and the exact
+   * approved payload commit in one compare-and-set, so there is never an
+   * approved record whose payload is missing. Any refusal leaves it pending.
+   */
+  const approveWithEdits = (id: string, principal: Principal, edit: ApprovalEditRequest): ApprovalRecord => resolve(id, "approved", principal, (prior) => {
+    const parsed = EditRequestSchema.safeParse(edit);
+    if (!parsed.success) throw new ApprovalError("APPROVAL_EDIT_INVALID");
+    const { revision, changes, reason } = parsed.data;
+    const proposed = parsed.data.proposed;
+    if (proposed === null || typeof proposed !== "object" || Array.isArray(proposed) || !isJsonSafe(proposed)) throw new ApprovalError("APPROVAL_REQUEST_MISMATCH");
+    if (fingerprintApprovalSubject(prior.runId, prior.nodeId, revision, proposed) !== prior.requestFingerprint) throw new ApprovalError("APPROVAL_REQUEST_MISMATCH");
+    const approved = applyApprovalEdits(prior.editPolicy, proposed as JsonObject, changes);
+    return { reason, edit: { revision, proposed: structuredClone(proposed) as JsonObject, approved, approvedFingerprint: fingerprintApprovalSubject(prior.runId, prior.nodeId, revision, approved) } };
+  });
   /**
    * A stored approval is evidence, never permanent authority. Before an
    * approved record is consumed, current Governance must still allow the
@@ -192,7 +302,7 @@ export function createApprovalEngine(dependencies: { governance: GovernanceRegis
   };
   const claimContinuation = (id: string): boolean => { if (continued.has(id)) return false; continued.add(id); return true; };
   const releaseContinuation = (id: string): void => { continued.delete(id); };
-  return Object.freeze({ requestApproval, getApproval, claimContinuation, releaseContinuation, revalidateApproved, governanceFingerprint: fingerprintGovernance(dependencies.governance), approve: (id: string, principal: Principal) => resolve(id, "approved", principal), reject: (id: string, principal: Principal) => resolve(id, "rejected", principal), expire: (id: string) => resolve(id, "expired"), cancel: (id: string, principal?: Principal) => resolve(id, "cancelled", principal) });
+  return Object.freeze({ requestApproval, getApproval, claimContinuation, releaseContinuation, revalidateApproved, governanceFingerprint: fingerprintGovernance(dependencies.governance), approve: (id: string, principal: Principal, options?: { reason?: string }) => resolve(id, "approved", principal, withReason(options)), approveWithEdits, reject: (id: string, principal: Principal, options?: { reason?: string }) => resolve(id, "rejected", principal, withReason(options)), expire: (id: string) => resolve(id, "expired"), cancel: (id: string, principal?: Principal) => resolve(id, "cancelled", principal) });
 }
 export type ApprovalEngine = ReturnType<typeof createApprovalEngine>;
 
@@ -210,7 +320,7 @@ export function createApprovalNodeExecutor(engine: ApprovalEngine, requesterForR
       const requestedBy = PrincipalSchema.parse(requesterForRun(runId));
       const requestFingerprint = fingerprintApprovalSubject(runId, node.id, state.revision, subject);
       const approvalId = approvalIdForFingerprint(runId, node.id, requestFingerprint);
-      const record = engine.requestApproval({ approvalId, runId, nodeId: node.id, requestFingerprint, requestedBy, requiredApproverRoleIds: config.requiredApproverRoleIds, permissionClasses: config.permissionClasses, allowSelfApproval: config.allowSelfApproval ?? false });
+      const record = engine.requestApproval({ approvalId, runId, nodeId: node.id, requestFingerprint, requestedBy, requiredApproverRoleIds: config.requiredApproverRoleIds, permissionClasses: config.permissionClasses, allowSelfApproval: config.allowSelfApproval ?? false, ...(config.editPolicy ? { editPolicy: config.editPolicy } : {}) });
       // Request metadata only (ADR-020): the subject and its payload are never traced; the fingerprint binds them.
       await trace?.emit({ type: "approval.requested", span: trace.span, parentSpan: { kind: "run" }, key: { approvalId }, payload: { approvalId, step, requestedBy: { id: record.requestedBy.id, type: record.requestedBy.type }, requiredApproverRoleIds: [...record.requiredApproverRoleIds], permissionClasses: [...record.permissionClasses], allowSelfApproval: record.allowSelfApproval, requestFingerprint: record.requestFingerprint } });
       return { ok: true, wait: { kind: "approval", referenceId: approvalId, requestFingerprint } };
@@ -232,7 +342,7 @@ export function currentApprovalFingerprint(execution: { run: { runId: string }; 
  * requester authority and resolver eligibility before continuation. A
  * revoked approval leaves the Run waiting; it never continues.
  */
-export async function continueApprovedWorkflow(engine: ApprovalEngine, request: Omit<ContinueWaitingWorkflowRequest, "approval" | "currentRequestFingerprint">): Promise<WorkflowExecutionResult> {
+export async function continueApprovedWorkflow(engine: ApprovalEngine, request: Omit<ContinueWaitingWorkflowRequest, "approval" | "currentRequestFingerprint" | "approvedSubject">): Promise<WorkflowExecutionResult> {
   const wait = request.execution.wait;
   const record = wait ? engine.getApproval(wait.referenceId) : undefined;
   if (!record) return { ok: false, failure: { code: "INVALID_APPROVAL_CONTEXT", message: "INVALID_APPROVAL_CONTEXT" }, execution: request.execution };
@@ -246,6 +356,8 @@ export async function continueApprovedWorkflow(engine: ApprovalEngine, request: 
     const revoked = engine.revalidateApproved(record);
     if (revoked) return { ok: false, failure: { code: revoked, message: revoked, category: "AUTHORIZATION", retryable: false }, execution: request.execution };
   }
+  const edit = record.status === "approved" ? record.decision?.edit : undefined;
+  if (edit && !verifyApprovalEdit(record)) return { ok: false, failure: { code: "APPROVAL_REQUEST_MISMATCH", message: "APPROVAL_REQUEST_MISMATCH" }, execution: request.execution };
   if (record.status !== "pending" && currentRequestFingerprint === record.requestFingerprint) {
     if (!engine.claimContinuation(record.approvalId)) return { ok: false, failure: { code: "INVALID_APPROVAL_CONTEXT", message: "INVALID_APPROVAL_CONTEXT" }, execution: request.execution };
   }
@@ -253,7 +365,7 @@ export async function continueApprovedWorkflow(engine: ApprovalEngine, request: 
     await traceApprovalResolved(request.options?.trace, { runId: record.runId, workflowId: request.plan.workflow.id, workflowVersion: request.plan.workflow.version }, record);
   }
   try {
-    const result = await continueWaitingWorkflow({ ...request, approval: record, currentRequestFingerprint });
+    const result = await continueWaitingWorkflow({ ...request, approval: record, currentRequestFingerprint, ...(edit ? { approvedSubject: { stateKey: config.data.subjectStateKey, value: edit.approved } } : {}) });
     if (!result.ok && ["INVALID_APPROVAL_CONTEXT", "APPROVAL_REQUEST_MISMATCH", "APPROVAL_STILL_PENDING", "INVALID_RUNTIME_INPUT"].includes(result.failure.code)) engine.releaseContinuation(record.approvalId);
     return result;
   } catch (error) { engine.releaseContinuation(record.approvalId); throw error; }
