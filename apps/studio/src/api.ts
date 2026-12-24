@@ -80,10 +80,15 @@ export const api = {
     request<StudioMutationResult>(`/api/v1/studio/runs/${encodeURIComponent(runId)}/resume`, { method: "POST", body: JSON.stringify({}) }),
   cancelRun: (runId: string) =>
     request<{ runId: string; cancelled: boolean }>(`/api/v1/studio/runs/${encodeURIComponent(runId)}/cancel`, { method: "POST", body: JSON.stringify({}) }),
-  resolveApproval: (approvalId: string, decision: "approved" | "rejected", expectedFingerprint: string) =>
+  editAndApprove: (approvalId: string, expectedFingerprint: string, changes: { path: string; value: StudioFieldValue }[], reason: string) =>
+    request<{ approvalId: string; status: string; requestFingerprint: string; resolvedBy?: { id: string } }>(
+      `/api/v1/studio/approvals/${encodeURIComponent(approvalId)}/edit-and-approve`,
+      { method: "POST", body: JSON.stringify({ expectedFingerprint, changes, reason }) },
+    ),
+  resolveApproval: (approvalId: string, decision: "approved" | "rejected", expectedFingerprint: string, reason?: string) =>
     request<{ approvalId: string; status: string; requestFingerprint: string; resolvedBy?: { id: string } }>(
       `/api/v1/studio/approvals/${encodeURIComponent(approvalId)}/resolve`,
-      { method: "POST", body: JSON.stringify({ decision, expectedFingerprint }) },
+      { method: "POST", body: JSON.stringify({ decision, expectedFingerprint, ...(reason ? { reason } : {}) }) },
     ),
 };
 
@@ -171,7 +176,34 @@ export interface StudioRun {
   traceHealth?: string;
 }
 
+export type StudioFieldValue = string | number | boolean;
+export interface StudioWorkspace {
+  artifacts: {
+    name: string;
+    contentType: string;
+    content: string;
+    byteSize: number;
+    sha256: string;
+    producer: { nodeId: string; step: number; attempt: number; revision: number; recordedAt: string };
+  }[];
+  withheld: { code: string; count: number }[];
+}
+export interface StudioOutbox {
+  approvalId: string;
+  status: string;
+  proposed: unknown;
+  approved?: unknown;
+  changes: { path: string; proposed: unknown; approved: unknown }[];
+  editable: { path: string; value: StudioFieldValue; allowedValues: StudioFieldValue[] }[];
+  reason?: string;
+  decidedBy?: string;
+  decidedAt?: string;
+  evidence: "pending" | "verified" | "mismatch" | "unavailable";
+}
+
 export interface StudioRunDetail {
+  workspace?: StudioWorkspace | null;
+  outbox?: StudioOutbox[];
   evidenceKind: string;
   summary: StudioRun;
   durable: {
@@ -281,6 +313,8 @@ export interface StudioApprovalDetail extends StudioApproval {
     providerPreconditions?: Record<string, unknown>;
   };
   diff?: { before: unknown; after: unknown };
+  outbox?: StudioOutbox;
+  workspace?: StudioWorkspace;
   resolutionEnabled: boolean;
   resolutionBlockReason?: string;
 }

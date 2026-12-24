@@ -387,6 +387,11 @@ table.data tr.clickable { cursor: pointer; }
 .codeblock { margin: 0 14px 12px; padding: 10px; background: var(--bg-input); border: 1px solid var(--border); overflow: auto; font-family: var(--mono); font-size: 12px; }
 .diff { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .diff h3, .panel h3 { margin: 12px 14px 0; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-muted); }
+.decision { display: grid; gap: 10px; padding: 12px 14px 0; }
+.decision label { display: grid; gap: 4px; color: var(--text-muted); }
+.decision .data { border: 1px solid var(--border); }
+textarea.input { font: inherit; color: inherit; width: 100%; box-sizing: border-box; resize: vertical; }
+.technical .codeblock { margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 320px; }
 .warn-row td { background: var(--wait-bg); }
 .banner.warn { border-color: #3a3320; color: var(--wait); }
 .notes { color: var(--text-muted); padding-right: 16px; }

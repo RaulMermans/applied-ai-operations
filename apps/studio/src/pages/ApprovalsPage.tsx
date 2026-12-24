@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { api, type StudioApproval, type StudioApprovalDetail } from "../api";
+import { api, type StudioApproval, type StudioApprovalDetail, type StudioFieldValue } from "../api";
+import { CaseWorkspace, FieldDiff, OutboxRecord } from "../CaseWorkspace";
 import { CopyId } from "../copy";
 import { StatusBadge } from "../status";
 
@@ -22,6 +23,10 @@ export function ApprovalsPage({
   const [result, setResult] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [showJson, setShowJson] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState<Record<string, StudioFieldValue>>({});
+  const [reason, setReason] = useState("");
+  const resetDraft = () => { setEditing(false); setDraft({}); setReason(""); };
 
   useEffect(() => {
     api.approvals().then((body) => setRows(body.approvals)).catch((err: Error) => setError(err.message));
@@ -31,6 +36,7 @@ export function ApprovalsPage({
     setDetail(null);
     setError(null);
     setResult(null);
+    resetDraft();
     if (!selectedId) return;
     let current = true;
     api.approval(selectedId)
@@ -39,14 +45,22 @@ export function ApprovalsPage({
     return () => { current = false; };
   }, [selectedId]);
 
-  const resolve = async (decision: "approved" | "rejected") => {
+  const editable = detail?.outbox?.editable ?? [];
+  const changes = editable
+    .filter((field) => field.path in draft && draft[field.path] !== field.value)
+    .map((field) => ({ path: field.path, proposed: field.value, approved: draft[field.path]! }));
+
+  const resolve = async (decision: "approved" | "rejected" | "edited") => {
     if (!detail) return;
     setBusy(true);
     setError(null);
     setResult(null);
     try {
-      const confirmed = await api.resolveApproval(detail.approvalId, decision, detail.requestFingerprint);
-      setResult(`${confirmed.status} by ${confirmed.resolvedBy?.id ?? "reviewer"}`);
+      const confirmed = decision === "edited"
+        ? await api.editAndApprove(detail.approvalId, detail.requestFingerprint, changes.map(({ path, approved }) => ({ path, value: approved })), reason.trim())
+        : await api.resolveApproval(detail.approvalId, decision, detail.requestFingerprint, detail.outbox ? reason.trim() : undefined);
+      setResult(`${confirmed.status}${decision === "edited" ? " with edits" : ""} by ${confirmed.resolvedBy?.id ?? "reviewer"}`);
+      resetDraft();
       setDetail((await api.approval(detail.approvalId)).approval);
       setRows((await api.approvals()).approvals);
     } catch (err) {
@@ -68,6 +82,11 @@ export function ApprovalsPage({
         : !canReview
           ? "Reviewer role required. Sign in with the host-attested reviewer identity to decide."
           : undefined;
+  // An Outbox decision that departs from the proposal must say why. Other Approvals keep their one-click decision.
+  const needsReason = Boolean(detail?.outbox) && !reason.trim();
+  const editReason = disabledReason
+    ?? (changes.length === 0 ? "Change at least one field to approve with edits." : needsReason ? "Give a reason for the change." : undefined);
+  const rejectReason = disabledReason ?? (needsReason ? "Give a reason to reject." : undefined);
   return (
     <div className="split">
       <div className="panel">
@@ -129,11 +148,46 @@ export function ApprovalsPage({
                 <pre className="codeblock">{pretty(detail.subject)}</pre>
               </details>
             ) : null}
+            {detail.workspace ? <CaseWorkspace workspace={detail.workspace} /> : null}
+            {detail.outbox && detail.status !== "pending" ? <OutboxRecord outbox={detail.outbox} /> : null}
+            {detail.outbox && detail.status === "pending" ? (
+              <div className="decision">
+                {editing ? (
+                  <>
+                    {editable.map((field) => (
+                      <label key={field.path}>
+                        <span className="mono">{field.path}</span>
+                        <select className="select" value={JSON.stringify(draft[field.path] ?? field.value)} disabled={busy} onChange={(event) => setDraft({ ...draft, [field.path]: JSON.parse(event.target.value) as StudioFieldValue })}>
+                          {field.allowedValues.map((value) => <option key={String(value)} value={JSON.stringify(value)}>{String(value)}</option>)}
+                        </select>
+                      </label>
+                    ))}
+                    {changes.length > 0 ? <FieldDiff changes={changes} label="Changes to approve" /> : null}
+                  </>
+                ) : null}
+                {!disabledReason ? (
+                  <label>
+                    <span>Reason (required to edit or reject)</span>
+                    <textarea className="input" rows={2} maxLength={1000} value={reason} disabled={busy} onChange={(event) => setReason(event.target.value)} />
+                  </label>
+                ) : null}
+              </div>
+            ) : null}
             <div className="row-actions">
-              <button className="btn btn-primary" type="button" disabled={Boolean(disabledReason) || busy} aria-describedby={disabledReason ? "approval-disabled-reason" : undefined} onClick={() => void resolve("approved")}>Approve</button>
-              <button className="btn" type="button" disabled={Boolean(disabledReason) || busy} aria-describedby={disabledReason ? "approval-disabled-reason" : undefined} onClick={() => void resolve("rejected")}>Reject</button>
+              {editing ? (
+                <>
+                  <button className="btn btn-primary" type="button" disabled={Boolean(editReason) || busy} aria-describedby={editReason ? "approval-disabled-reason" : undefined} onClick={() => void resolve("edited")}>Approve with edits</button>
+                  <button className="btn" type="button" disabled={busy} onClick={() => { setEditing(false); setDraft({}); }}>Discard edits</button>
+                </>
+              ) : (
+                <>
+                  <button className="btn btn-primary" type="button" disabled={Boolean(disabledReason) || busy} aria-describedby={disabledReason ? "approval-disabled-reason" : undefined} onClick={() => void resolve("approved")}>Approve</button>
+                  {editable.length > 0 ? <button className="btn" type="button" disabled={Boolean(disabledReason) || busy} aria-describedby={disabledReason ? "approval-disabled-reason" : undefined} onClick={() => setEditing(true)}>Edit proposal</button> : null}
+                  <button className="btn" type="button" disabled={Boolean(rejectReason) || busy} aria-describedby={rejectReason ? "approval-disabled-reason" : undefined} onClick={() => void resolve("rejected")}>Reject</button>
+                </>
+              )}
             </div>
-            {disabledReason ? <div className="empty" id="approval-disabled-reason">{disabledReason}</div> : null}
+            {(editing ? editReason : rejectReason) ? <div className="empty" id="approval-disabled-reason">{editing ? editReason : rejectReason}</div> : null}
             {result ? <div className="banner">{result}. An approved proposal is not yet an executed external effect.</div> : null}
             {error ? <div className="error">{error}</div> : null}
           </>
