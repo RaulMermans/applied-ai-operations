@@ -136,11 +136,17 @@ export async function continueWaitingWorkflow(request: ContinueWaitingWorkflowRe
   // The waiting boundary is the last durable truth until the resolution boundary below is persisted.
   const waitingBoundary = { execution: cloneExecution(execution), snapshot };
   const terminal = approval.status === "cancelled" ? "CANCELLED" : "FAILED";
+  const revisionBefore = execution.state.revision;
+  const approvedSubject = approval.status === "approved" ? request.approvedSubject : undefined;
+  if (approvedSubject) {
+    if (!Object.hasOwn(execution.state.values, approvedSubject.stateKey)) return invalid("INVALID_APPROVAL_CONTEXT");
+    execution.state = applyStatePatch(execution.state, { [approvedSubject.stateKey]: approvedSubject.value });
+  }
   execution.nodeStatusesById = transitionNodeStatus(execution.nodeStatusesById, wait.nodeId, approval.status === "approved" ? "SUCCEEDED" : terminal);
   execution.run = transitionRunRecord(execution.run, approval.status === "approved" ? "RUNNING" : terminal, clock.now());
   delete execution.wait;
   // attemptCount 1: the single attempt that requested the wait. Approval nodes cannot carry a retry policy, and continuation invokes no executor.
-  execution.history = [...execution.history, { nodeId: node.id, kind: node.kind, step: execution.step, status: approval.status === "approved" ? "SUCCEEDED" : "FAILED", stateRevisionBefore: execution.state.revision, stateRevisionAfter: execution.state.revision, attemptCount: 1 }];
+  execution.history = [...execution.history, { nodeId: node.id, kind: node.kind, step: execution.step, status: approval.status === "approved" ? "SUCCEEDED" : "FAILED", stateRevisionBefore: revisionBefore, stateRevisionAfter: execution.state.revision, attemptCount: 1 }];
   if (approval.status !== "approved") {
     execution.run = setCurrentNodeId(execution.run, undefined);
     const code = approval.status === "rejected" ? "APPROVAL_REJECTED" : approval.status === "expired" ? "APPROVAL_EXPIRED" : "APPROVAL_CANCELLED";
@@ -155,7 +161,8 @@ export async function continueWaitingWorkflow(request: ContinueWaitingWorkflowRe
   execution.run = setCurrentNodeId(execution.run, next);
   const boundary = await persistBoundary(hooks, clock, execution, waitingBoundary);
   if (!boundary.ok) return traceAbort(tracer, boundary.result);
-  await tracer.emit({ type: "node.completed", nodeId: node.id, span: nodeSpan(node.id, execution.step, 1), parentSpan: runSpan(), key: { step: execution.step }, payload: { kind: node.kind, step: execution.step, attemptCount: 1, stateRevisionBefore: execution.state.revision, stateRevisionAfter: execution.state.revision, outcomeSource: "approval_resolution" } });
+  if (approvedSubject) await tracer.emit({ type: "state.updated", nodeId: node.id, span: nodeSpan(node.id, execution.step, 1), key: { step: execution.step }, payload: { step: execution.step, revisionBefore, revisionAfter: execution.state.revision, changedKeys: [approvedSubject.stateKey] } });
+  await tracer.emit({ type: "node.completed", nodeId: node.id, span: nodeSpan(node.id, execution.step, 1), parentSpan: runSpan(), key: { step: execution.step }, payload: { kind: node.kind, step: execution.step, attemptCount: 1, stateRevisionBefore: revisionBefore, stateRevisionAfter: execution.state.revision, outcomeSource: "approval_resolution" } });
   await tracer.emit({ type: "route.selected", span: runSpan(), key: { step: execution.step }, payload: { sourceNodeId: node.id, targetNodeId: next!, routeType: "unconditional" } });
   return runLoop({ runId: execution.run.runId, plan, registry, clock, maxSteps: request.options?.maxSteps ?? Object.keys(plan.nodesById).length + DEFAULT_MAX_STEPS_ALLOWANCE, reliability: resolved.reliability, hooks, tracer, execution, latestSnapshot: boundary.snapshot, currentNodeId: next! });
 }

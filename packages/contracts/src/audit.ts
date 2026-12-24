@@ -58,7 +58,8 @@ export const AUDIT_EVENT_PAYLOAD_SCHEMAS = {
   /** The Approval subject is never recorded; `requestFingerprint` binds it. `occurredAt` is the record's `requestedAt`. */
   "approval.requested": z.object({ approvalId: ApprovalIdSchema, nodeId: NodeIdSchema, requiredApproverRoleIds: z.array(identifierSchema).min(1).max(64), permissionClasses: PermissionClassesSchema, allowSelfApproval: z.boolean(), requestFingerprint: hex64 }).strict(),
   /** The authoritative `pending → approved | rejected` transition. `occurredAt` is the record's `resolvedAt`; the actor is `resolvedBy`. */
-  "approval.resolved": z.object({ approvalId: ApprovalIdSchema, nodeId: NodeIdSchema, decision: z.enum(["approved", "rejected"]), requestFingerprint: hex64 }).strict(),
+  /** `decisionDigest` commits to the reason and any edit held in the Approval record. Their content is never recorded here. */
+  "approval.resolved": z.object({ approvalId: ApprovalIdSchema, nodeId: NodeIdSchema, decision: z.enum(["approved", "rejected"]), requestFingerprint: hex64, decisionDigest: hex64.optional() }).strict(),
   /** A refused resolution attempt. The Approval stays as it was; the actor is the attempted resolver. */
   "approval.resolution_denied": z.object({ approvalId: ApprovalIdSchema, nodeId: NodeIdSchema, attemptedDecision: z.enum(["approved", "rejected"]), reasonCode: ApprovalResolutionDenialCodeSchema }).strict(),
   /** Authorization allowed the Tool invocation path to continue. It does not mean the Tool succeeded. */

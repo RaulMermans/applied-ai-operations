@@ -45,3 +45,9 @@ No subject, reason text, or profile data is recorded. The engine never reads Aud
 ## Evaluation (Sprint 17)
 
 The `aao.approval-compliance` grader in `@aao/evaluation` judges recorded Approval evidence: whether an Approval was requested and how often, its resolution, no Tool before approval (bypass detection), and no Tool after rejection, optionally cross-checked against Audit. It never resolves, approves, or re-checks eligibility. A passing EvalResult, or a model judge that "recommends approval", leaves a pending Approval pending; continuation still requires an eligible human resolution. See [evaluation runtime](evaluation-runtime.md).
+
+## Edited approvals (Sprint 41)
+
+An Approval Node may declare an `editPolicy`: a closed list of fields, the values each may take, and an optional condition. `approveWithEdits` lets an eligible reviewer change only those fields. The engine checks the resolver first, then checks the supplied proposal against the request fingerprint, then builds the approved subject itself. The decision and both payloads commit in the same compare-and-set as the status, and any refusal leaves the record `pending`.
+
+On continuation the approved subject replaces the proposed one in the same boundary that leaves the wait. The external gate accepts only the approved fingerprint, so the original draft can no longer execute. A record holds a payload only for an edited approval. Audit holds a digest of the decision, never its content. See [ADR-048](../decisions/ADR-048-edited-approvals.md).

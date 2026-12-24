@@ -306,6 +306,12 @@ export interface ContinueWaitingWorkflowRequest {
   approval: { approvalId: string; runId: string; nodeId: string; requestFingerprint: string; status: "pending" | "approved" | "rejected" | "expired" | "cancelled" };
   /** Independently recomputed by the trusted approval host from the current subject. */
   currentRequestFingerprint: string;
+  /**
+   * The exact subject a reviewer approved in place of the proposed one
+   * (ADR-048). Replaces that one state key in the same boundary that leaves
+   * the wait. Ignored unless the approval is `approved`.
+   */
+  approvedSubject?: { stateKey: string; value: JsonValue };
   options?: RuntimeOptions;
 }
 

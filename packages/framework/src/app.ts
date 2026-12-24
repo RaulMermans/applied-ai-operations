@@ -1,5 +1,5 @@
 import { createAgentNodeExecutor } from "@aao/agent-runtime";
-import { createApprovalEngine, createApprovalNodeExecutor, continueApprovedWorkflow } from "@aao/approval";
+import { createApprovalEngine, createApprovalNodeExecutor, continueApprovedWorkflow, type ApprovalEditRequest } from "@aao/approval";
 import { authorizationContextFromAuthority, type AuthorizationContext } from "@aao/authorization";
 import { emitAuditSafely, type ApprovalRecord, type AuditPort, type ExternalActionRecord, type GovernanceConfiguration, type JsonValue, type ModelPolicySpec, type NodeKind, type Principal, type ReliabilityPolicy, type RunState, type Workflow } from "@aao/contracts";
 import { DurabilityError, createDurableRuntimeHost, inspectDurableRun, listDurableApprovals, listDurableRuns, type DurabilityStore, type DurableApprovalInspection, type DurableRunInspection, type DurableRunResult } from "@aao/durability";
@@ -102,8 +102,18 @@ export interface PreparedWorkflow {
 export interface AAOApprovals {
   get(approvalId: string): ApprovalRecord | undefined;
   /** `approver` is a host-attested human principal. Eligibility and self-approval rules are the Approval Engine's; its canonical `ApprovalError` (with `code`) is thrown unchanged. */
-  approve(approvalId: string, approver: Principal): ApprovalRecord;
-  reject(approvalId: string, approver: Principal): ApprovalRecord;
+  approve(approvalId: string, approver: Principal, options?: { reason?: string }): ApprovalRecord;
+  reject(approvalId: string, approver: Principal, options?: { reason?: string }): ApprovalRecord;
+  /**
+   * Approves a corrected subject (ADR-048). Only fields in the Approval
+   * Node's `editPolicy` can change. `proposed` must be the exact subject that
+   * was requested at `revision`. Only the edited subject can execute.
+   */
+  approveWithEdits(
+    approvalId: string,
+    approver: Principal,
+    edit: { revision: number; proposed: JsonValue; changes: readonly { path: string; value: string | number | boolean }[]; reason: string },
+  ): ApprovalRecord;
   /** Bounded local listing of persisted Approvals. Empty without durability. */
   list(): readonly DurableApprovalInspection[];
 }
@@ -415,8 +425,9 @@ export function createAAO(options: AAOOptions): AAOApp {
 
   const approvals: AAOApprovals = Object.freeze({
     get: (approvalId: string) => approvalEngine.getApproval(approvalId),
-    approve: (approvalId: string, approver: Principal) => approvalEngine.approve(approvalId, approver),
-    reject: (approvalId: string, approver: Principal) => approvalEngine.reject(approvalId, approver),
+    approve: (approvalId: string, approver: Principal, options?: { reason?: string }) => approvalEngine.approve(approvalId, approver, options),
+    reject: (approvalId: string, approver: Principal, options?: { reason?: string }) => approvalEngine.reject(approvalId, approver, options),
+    approveWithEdits: (approvalId: string, approver: Principal, edit: ApprovalEditRequest) => approvalEngine.approveWithEdits(approvalId, approver, edit),
     list: () => (durableStore !== undefined ? listDurableApprovals(durableStore) : []),
   });
 
