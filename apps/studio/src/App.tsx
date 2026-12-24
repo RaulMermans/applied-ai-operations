@@ -25,15 +25,25 @@ type Route =
   | { name: "audit" }
   | { name: "settings" };
 
+/** Identifiers arrive percent-encoded, also from redirected Control Center links. A malformed one is kept as typed. */
+function segment(value: string | undefined): string | undefined {
+  if (!value) return undefined;
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
 function parseRoute(hash: string): Route {
-  const path = hash.replace(/^#\/?/, "");
-  const [head, id, extra] = path.split("/");
-  if (head === "workflows") return { name: "workflows", id: id || undefined };
-  if (head === "runs") return { name: "runs", id: id || undefined };
-  if (head === "approvals") return { name: "approvals", id: id || undefined };
-  if (head === "integrations") return { name: "integrations", id: id || undefined };
-  if (head === "packs") return { name: "packs", id: id ? decodeURIComponent(id) : undefined, companyId: extra ? decodeURIComponent(extra) : undefined };
-  if (head === "evaluations") return { name: "evaluations", id: id || undefined, caseId: extra ? decodeURIComponent(extra) : undefined };
+  const [head, ...rest] = hash.replace(/^#\/?/, "").split("/");
+  const [id, extra] = rest.map(segment);
+  if (head === "workflows") return { name: "workflows", id };
+  if (head === "runs") return { name: "runs", id };
+  if (head === "approvals") return { name: "approvals", id };
+  if (head === "integrations") return { name: "integrations", id };
+  if (head === "packs") return { name: "packs", id, companyId: extra };
+  if (head === "evaluations") return { name: "evaluations", id, caseId: extra };
   if (head === "audit") return { name: "audit" };
   if (head === "settings") return { name: "settings" };
   return { name: "overview" };

@@ -84,4 +84,12 @@ describe("App", () => {
     expect(screen.getByText("Register the Tool.")).toBeTruthy();
     expect(screen.getByText("MISSING")).toBeTruthy();
   });
+
+  it.each([["#/runs/run%3A7", "GET /runs/run%3A7"], ["#/runs/run%ZZ", "GET /runs/run%25ZZ"]])("decodes %s once and survives malformed escapes", async (hash, key) => {
+    window.location.hash = hash;
+    const calls = stubFetch({ "GET /session": session(), "GET /project": project, [key]: runDetail() });
+    render(<App />);
+    expect(await screen.findByRole("region", { name: "Execution summary" })).toBeTruthy();
+    expect(calls.map((call) => call.key)).toContain(key);
+  });
 });

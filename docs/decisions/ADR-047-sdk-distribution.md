@@ -1,6 +1,8 @@
-# ADR-036: SDK release candidate distribution
+# ADR-047: SDK release candidate distribution
 
 Status: accepted for Sprint 31 implementation, pending final qualification.
+
+Renumbered from ADR-036 in Sprint 40. Two records shared that number; ADR-036 remains the [RE:VERSE application boundary](ADR-036-reverse-application-boundary.md), which other documents cite.
 
 This extends [ADR-035](ADR-035-local-v1-source-distribution.md): its source-distribution decision remains historical Local V1 evidence; this ADR decides the later independent SDK candidate.
 
