@@ -6,16 +6,18 @@ import {
   listDurableApprovals,
   listDurableRuns,
   type DurableApprovalInspection,
+  type DurableCheckpoint,
   type DurableRunInspection,
   type ExternalActionInspection,
 } from "@aao/durability";
-import { parseGovernedExternalActionProposal, type Workflow } from "@aao/contracts";
+import { parseGovernedExternalActionProposal, type ApprovalRecord, type GovernedExternalActionProposal, type Workflow } from "@aao/contracts";
 import {
   projectAdvancedRunInspection,
   projectRunInspection,
   type AdvancedRunInspection,
 } from "@aao/operator-inspection";
 import { beforeAfter, loadAuditEvents, loadTraceEvents, proposalFromCheckpoint, redactRecord } from "./evidence.js";
+import { projectOutbox, projectWorkspace, type StudioOutbox, type StudioWorkspace } from "./case-workspace.js";
 import { inspectProject, projectFile } from "@aao/framework/project";
 import {
   createOperatorInspectionService,
@@ -71,6 +73,8 @@ export interface StudioRunDetail {
   readonly operations?: { operationId: string; nodeId: string; kind: string; step: number; attempt: number; status: string; startedAt: string; completedAt?: string; outcome?: string }[];
   readonly evidenceKind: StudioEvidenceKind;
   readonly workflow?: WorkflowSummary;
+  readonly workspace?: StudioWorkspace;
+  readonly outbox?: StudioOutbox[];
 }
 
 export interface StudioApprovalRow extends ApprovalSummary {
@@ -82,6 +86,8 @@ export interface StudioApprovalDetail extends StudioApprovalRow {
   readonly subjectAvailable: boolean;
   readonly subject?: unknown;
   readonly diff?: { before: unknown; after: unknown };
+  readonly outbox?: StudioOutbox;
+  readonly workspace?: StudioWorkspace;
   readonly resolutionEnabled: boolean;
   readonly resolutionBlockReason?: string;
 }
@@ -125,6 +131,22 @@ function source(id: SourceStatusSummary["sourceId"], available: boolean, diagnos
   return available
     ? { sourceId: id, status: "available" }
     : { sourceId: id, status: "unavailable", reasonCode: "SOURCE_NOT_CONFIGURED", diagnostic };
+}
+
+/** The exact subject the Approval was requested for. An edited record keeps it, because Run state then holds the approved subject. */
+function subjectOf(
+  record: ApprovalRecord,
+  checkpoint: DurableCheckpoint | undefined,
+  workflow: Workflow | undefined,
+  actions: readonly { approvalId?: string; proposal?: unknown }[] | undefined,
+): GovernedExternalActionProposal | undefined {
+  if (record.decision?.edit) return parseGovernedExternalActionProposal(record.decision.edit.proposed);
+  const node = workflow?.nodes.find((item) => item.id === record.nodeId);
+  const key = node && node.kind === "approval" && node.config && typeof node.config === "object" && "subjectStateKey" in node.config
+    ? String((node.config as { subjectStateKey: string }).subjectStateKey)
+    : "proposal";
+  return proposalFromCheckpoint(checkpoint, key)
+    ?? parseGovernedExternalActionProposal(actions?.find((item) => item.approvalId === record.approvalId)?.proposal);
 }
 
 function approvalSummary(record: DurableApprovalInspection): ApprovalSummary {
@@ -329,7 +351,8 @@ export function createProjectStudioAggregation(projectRoot: string, storeRootOve
       if (!durable) return undefined;
       const compiled = loadCompiled(durable.workflowId);
       const checkpoint = await opened.store.getLatestCheckpoint(id);
-      const operations = (await opened.store.getOperationsForRun(id)).map((item) => ({
+      const ledger = await opened.store.getOperationsForRun(id);
+      const operations = ledger.map((item) => ({
         operationId: item.operationId,
         nodeId: item.nodeId,
         kind: item.kind,
@@ -346,11 +369,19 @@ export function createProjectStudioAggregation(projectRoot: string, storeRootOve
         traceAvailable: trace.health === "healthy",
         traceHealth: trace.health === "healthy" ? "healthy" : trace.health === "corrupt" ? "corrupt" : "unavailable",
       };
+      const records = (opened.store.approvals.list?.() ?? []).filter((item) => item.runId === id);
+      const audit = await loadAuditEvents(opened.durabilityAbsolute, [id]);
+      const actions = await opened.store.listExternalActions?.(id);
+      const outbox = records.flatMap((record) => {
+        const subject = subjectOf(record, checkpoint, compiled, actions);
+        return subject ? [projectOutbox(record, subject, audit)] : [];
+      });
+      const workspace = projectWorkspace(checkpoint, ledger);
       const evidence = {
         runId: id,
         authoritativeRun: checkpoint?.executionSnapshot.run,
         ...(trace.events ? { traceEvents: trace.events } : {}),
-        approvalRecords: (opened.store.approvals.list?.() ?? []).filter((item) => item.runId === id),
+        approvalRecords: records,
         ...(compiled ? { workflow: compiled } : {}),
       };
       let advanced: AdvancedRunInspection | undefined;
@@ -368,6 +399,8 @@ export function createProjectStudioAggregation(projectRoot: string, storeRootOve
         advanced,
         operations,
         evidenceKind: "persisted_local_record",
+        ...(workspace ? { workspace } : {}),
+        ...(outbox.length > 0 ? { outbox } : {}),
         ...(compiled && loadWorkflows().find((item) => item.workflowId === durable.workflowId)
           ? { workflow: loadWorkflows().find((item) => item.workflowId === durable.workflowId) }
           : {}),
@@ -396,17 +429,17 @@ export function createProjectStudioAggregation(projectRoot: string, storeRootOve
       const record = opened.store.approvals.get(id);
       const checkpoint = await opened.store.getLatestCheckpoint(row.runId);
       const compiled = loadCompiled(row.associatedWorkflowId ?? "");
-      const node = compiled?.nodes.find((item) => item.id === row.nodeId);
-      const key = node && node.kind === "approval" && node.config && typeof node.config === "object" && "subjectStateKey" in node.config
-        ? String((node.config as { subjectStateKey: string }).subjectStateKey)
-        : "proposal";
-      const proposal = proposalFromCheckpoint(checkpoint, key)
-        ?? parseGovernedExternalActionProposal((await opened.store.listExternalActions?.(row.runId))?.find((item) => item.approvalId === id)?.proposal);
+      const actions = await opened.store.listExternalActions?.(row.runId);
+      const proposal = record ? subjectOf(record, checkpoint, compiled, actions) : undefined;
+      const outbox = record && proposal ? projectOutbox(record, proposal, await loadAuditEvents(opened.durabilityAbsolute, [row.runId])) : undefined;
+      const workspace = projectWorkspace(checkpoint, await opened.store.getOperationsForRun(row.runId));
       const subjectAvailable = proposal !== undefined;
       return {
         ...row,
         subjectAvailable,
-        ...(proposal ? { subject: redactRecord(proposal), diff: beforeAfter(proposal) } : {}),
+        ...(proposal ? { subject: redactRecord(proposal), diff: beforeAfter(parseGovernedExternalActionProposal(record?.decision?.edit?.approved) ?? proposal) } : {}),
+        ...(outbox ? { outbox } : {}),
+        ...(workspace ? { workspace } : {}),
         resolutionEnabled: subjectAvailable && row.status === "pending" && record !== undefined,
         ...(subjectAvailable ? {} : { resolutionBlockReason: "Exact Approval subject cannot be retrieved from durable state." }),
       };

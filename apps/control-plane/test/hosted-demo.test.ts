@@ -48,11 +48,19 @@ describe("hosted read-only fixture boundary", () => {
     expect((await app.inject("/api/v1/studio/companies/northstar-commerce/packs/aao.company-research@1.0.0/readiness")).statusCode).toBe(200);
   });
 
+  it("shows a labelled sample workspace and an outbox nobody can edit", async () => {
+    const sample = await app.inject("/api/v1/studio/runs/run.northstar.cr.001/workspace");
+    expect(sample.statusCode).toBe(200);
+    expect(sample.json().workspace.artifacts.map((item: { name: string }) => item.name)).toEqual(["brief.md", "findings.json", "proposed-crm-update.json"]);
+    expect(sample.json().workspace.artifacts[0].content).toMatch(/Sample content\. No agent produced this file/);
+    expect(sample.json().outbox[0]).toMatchObject({ evidence: "unavailable", editable: [], changes: [{ proposed: "Partner", approved: "Reseller" }] });
+  });
+
   it("registers no mutations, regardless of spoofed cookie or CSRF header", async () => {
     for (const url of [
       "/api/v1/studio/session", "/api/v1/studio/session/revoke",
       "/api/v1/studio/workflows/test/runs", "/api/v1/studio/runs/test/resume",
-      "/api/v1/studio/runs/test/cancel", "/api/v1/studio/approvals/test/resolve",
+      "/api/v1/studio/runs/test/cancel", "/api/v1/studio/approvals/test/resolve", "/api/v1/studio/approvals/test/edit-and-approve",
       "/api/v1/studio/evaluations/runtime-foundation/run",
     ]) {
       expect(app.hasRoute({ method: "POST", url })).toBe(false);
@@ -61,6 +69,7 @@ describe("hosted read-only fixture boundary", () => {
     }
     expect(app.hasRoute({ method: "POST", url: "/api/v1/studio/workflows/:id/runs" })).toBe(false);
     expect(app.hasRoute({ method: "POST", url: "/api/v1/studio/approvals/:id/resolve" })).toBe(false);
+    expect(app.hasRoute({ method: "POST", url: "/api/v1/studio/approvals/:id/edit-and-approve" })).toBe(false);
     expect((await app.inject("/api/v1/inspection/overview")).statusCode).toBe(404);
   });
 
