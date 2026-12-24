@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { approvalDecisionDigest, approvalFieldChanges, editableApprovalFields, verifyApprovalEdit, type ApprovalFieldChange } from "@aao/approval";
-import type { ApprovalFieldValue, ApprovalRecord, AuditEvent, GovernedExternalActionProposal } from "@aao/contracts";
+import { canonicalJsonStringify, type ApprovalFieldValue, type ApprovalRecord, type AuditEvent, type GovernedExternalActionProposal, type JsonValue } from "@aao/contracts";
 import type { DurableCheckpoint, DurableOperation } from "@aao/durability";
 import { redactRecord } from "./evidence.js";
 
@@ -132,4 +132,41 @@ export function projectOutbox(record: ApprovalRecord, subject: GovernedExternalA
     ...(decided && record.resolvedAt ? { decidedAt: record.resolvedAt } : {}),
     evidence,
   };
+}
+
+/** One human correction as a deterministic evaluation case. It never grants or replays anything. */
+export interface CorrectionCase {
+  readonly schemaVersion: 1;
+  readonly caseId: string;
+  readonly workflowId: string;
+  readonly workflowVersion: string;
+  readonly decision: "edited" | "rejected";
+  readonly proposed: unknown;
+  readonly expected: unknown;
+  readonly changes: ApprovalFieldChange[];
+  readonly reason: string | null;
+  readonly artifacts: { name: string; sha256: string }[];
+}
+
+/**
+ * Exports what a reviewer changed or refused, for a later evaluation dataset.
+ * Only decisions that match the audit chain qualify. Reviewer identity and
+ * artifact content are left out; the payload and reason may be business data.
+ */
+export function exportCorrection(run: { workflowId: string; workflowVersion: string }, outbox: StudioOutbox, workspace?: StudioWorkspace): CorrectionCase | undefined {
+  if (outbox.evidence !== "verified") return undefined;
+  const edited = outbox.status === "approved" && outbox.changes.length > 0;
+  if (!edited && outbox.status !== "rejected") return undefined;
+  const material = {
+    schemaVersion: 1 as const,
+    workflowId: run.workflowId,
+    workflowVersion: run.workflowVersion,
+    decision: edited ? "edited" as const : "rejected" as const,
+    proposed: outbox.proposed,
+    expected: edited ? outbox.approved : null,
+    changes: outbox.changes,
+    reason: outbox.reason ?? null,
+    artifacts: (workspace?.artifacts ?? []).map(({ name, sha256 }) => ({ name, sha256 })).sort((left, right) => left.name.localeCompare(right.name)),
+  };
+  return { ...material, caseId: `correction.${sha256(canonicalJsonStringify(material as unknown as JsonValue)).slice(0, 24)}` };
 }

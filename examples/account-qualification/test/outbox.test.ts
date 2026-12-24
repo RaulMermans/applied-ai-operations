@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { buildApp } from "../../../apps/control-plane/src/app.js";
-import { projectWorkspace } from "../../../apps/control-plane/src/studio/case-workspace.js";
+import { exportCorrection, projectWorkspace } from "../../../apps/control-plane/src/studio/case-workspace.js";
 import { createProjectInspectionSource, createStudioHost } from "../../../apps/control-plane/src/studio/project-source.js";
 import { createStudioOperationRuntime } from "../../../apps/control-plane/src/studio/operations.js";
 import { createStudioSessionStore } from "../../../apps/control-plane/src/studio/session.js";
@@ -105,6 +105,11 @@ describe("case workspace and outbox through the control plane", () => {
     expect(detail.durable.externalActions[0].outcome.status).toBe("confirmed");
     // The draft in the workspace is evidence. It still shows what the workflow proposed.
     expect(JSON.parse(detail.workspace.artifacts.find((item: { name: string }) => item.name === "proposed-crm-update.json").content).arguments.newType).toBe("Partner");
+    const correction = exportCorrection(detail.summary, outbox, detail.workspace);
+    expect(correction).toMatchObject({ decision: "edited", workflowVersion: "1.1.0", expected: outbox.approved, changes: outbox.changes, reason: edit.reason });
+    expect(correction).toEqual(exportCorrection(detail.summary, outbox, detail.workspace));
+    expect(correction!.artifacts.map((item) => item.name)).toEqual(["brief.md", "findings.json", "proposed-crm-update.json"]);
+    expect(JSON.stringify(correction)).not.toMatch(/demo\.manager|# Case brief/);
     // One decision only, by either route.
     expect((await post(`/approvals/${approvalId}/edit-and-approve`, reviewer, edit)).statusCode).toBe(409);
     expect((await post(`/runs/${runId}/resume`, requester)).json().status).toBe("COMPLETED");
@@ -183,6 +188,7 @@ describe("case workspace and outbox through the control plane", () => {
     const original = readFileSync(file, "utf8");
     writeFileSync(file, original.replace(edit.reason, "Nothing to see here."));
     expect((await get(`/approvals/${approvalId}`)).approval.outbox.evidence).toBe("mismatch");
+    expect(exportCorrection({ workflowId: "w", workflowVersion: "1.0.0" }, (await get(`/approvals/${approvalId}`)).approval.outbox)).toBeUndefined();
     writeFileSync(file, original.replaceAll('"Reseller"', '"Investor"'));
     expect((await get(`/approvals/${approvalId}`)).approval.outbox.evidence).toBe("mismatch");
     expect((await post(`/runs/${runId}/resume`, requester)).json().status).not.toBe("COMPLETED");
