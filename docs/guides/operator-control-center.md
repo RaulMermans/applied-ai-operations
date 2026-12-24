@@ -53,29 +53,25 @@ GET /api/v1/inspection/runs/:runId/analysis                              # Advan
 
 ```bash
 pnpm dev:control-plane   # loopback host (default 127.0.0.1:4000)
-# open http://127.0.0.1:4000/ for the HTML Control Center
-# AAO Studio (optional):
+# http://127.0.0.1:4000/ and /control-center redirect to /studio
+# AAO Studio:
 #   pnpm --filter @aao/studio build && pnpm aao studio --demo
 #   AAO_EXECUTION_MODE=fixture pnpm aao studio --project examples/account-qualification
 # open http://127.0.0.1:4000/studio and paste a process-issued viewer, requester, or reviewer token
-# --project inspection routes require a Studio session; --demo remains the unauthenticated fallback
+# --project inspection routes require a Studio session; --demo leaves the JSON API unauthenticated on loopback
 ```
 
-Views:
-- **View 1: Overview & source health** — High-level counts, provenance banner, and source connectivity.
-- **View 2: Companies, Packs & verified compatibility** — Company configurations, pack requirements, and verified snapshot compatibility. Clicking a pack leads to its **Guided Integration Diagnostics** page.
-- **View 3: Workflows, known Runs, Approvals & Evaluations** — Pinned workflow plan fingerprints, known execution runs with clickable links, human approval records, and evaluation test reports.
-- **Pack Integration Diagnostics**: Navigate to `/control-center/companies/:companyId/packs/:packRef` to inspect overall readiness, category requirement breakdowns, satisfied/missing/incompatible elements, and actionable remediation steps.
-- **Advanced Run Inspector**: Navigate to `/control-center/runs/:runId` (or click any Run ID in the table) to inspect:
-  - Authoritative lifecycle state, execution duration, and token usage summary.
-  - Node execution map with planned vs executed status, attempt counts, and error highlights.
-  - Interactive node detail drawer (`/control-center/runs/:runId?nodeId=<nodeId>`) displaying node lifecycle, attempts, model calls, tool calls, and error diagnostics.
-  - Attempts timeline with retry and recovery replay markers.
-  - Associated human approval events and evaluation test reports.
+Views (Studio is the only browser UI, [ADR-046](../decisions/ADR-046-studio-is-the-only-operator-ui.md)):
+- **Overview** and **Project**: counts, provenance, source health and diagnostics.
+- **Capability Packs**: requirements per pack, and **Company readiness**: per-company status, requirement checklist, diagnostics and next steps.
+- **Runs**: open a Run for the execution graph, node inspector, counters, node execution map, attempts with recovery replays, diagnostics with suggested checks, Trace timeline, Approvals and evaluations.
+- **Workflows**, **Approvals**, **Evaluations**, **Audit**, **Integrations**.
+
+Old `/control-center/runs/:runId` and `/control-center/companies/:companyId/packs/:packRef` links redirect to the matching Studio view.
 
 ### Demonstration Data Provenance
 
-The bundled default source is **offline demonstration fixture evidence**, not live operations. Every fixture-backed page displays the persistent banner:
+The bundled default source is **offline demonstration fixture evidence**, not live operations. Studio displays the persistent provenance label:
 
 ```text
 DEMO DATA — NOT LIVE OPERATIONS

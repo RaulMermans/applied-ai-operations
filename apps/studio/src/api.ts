@@ -26,7 +26,12 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   });
   if (response.status === 204) return undefined as T;
   const text = await response.text();
-  const body = text ? JSON.parse(text) as { error?: { code?: string; message?: string }; csrfToken?: string } : {};
+  let body: { error?: { code?: string; message?: string }; csrfToken?: string } = {};
+  try {
+    if (text) body = JSON.parse(text) as typeof body;
+  } catch {
+    throw new StudioApiError(response.status, `The control plane returned an unreadable response (${response.status})`);
+  }
   if (typeof body.csrfToken === "string") csrfToken = body.csrfToken;
   if (!response.ok) {
     throw new StudioApiError(response.status, body.error?.message ?? `Request failed (${response.status})`, body.error?.code);
@@ -58,6 +63,9 @@ export const api = {
   integration: (id: string) => request<{ integration: StudioIntegrationDetail }>(`/api/v1/studio/integrations/${encodeURIComponent(id)}`),
   packs: (query = "") => request<{ packs: StudioPackRow[] }>(`/api/v1/studio/packs${query}`),
   pack: (id: string) => request<{ pack: StudioPackDetail }>(`/api/v1/studio/packs/${encodeURIComponent(id)}`),
+  companies: () => request<StudioCompanies>("/api/v1/studio/companies"),
+  packReadiness: (companyId: string, packRef: string) =>
+    request<{ report: StudioReadinessReport }>(`/api/v1/studio/companies/${encodeURIComponent(companyId)}/packs/${encodeURIComponent(packRef)}/readiness`),
   evaluations: () => request<{ suites: StudioEvalSuiteRow[]; diagnostic?: string }>("/api/v1/studio/evaluations"),
   evaluation: (id: string) => request<{ suite: StudioEvalSuite }>(`/api/v1/studio/evaluations/${encodeURIComponent(id)}`),
   runEvaluation: (id: string) => request<{ suite: StudioEvalSuite }>(`/api/v1/studio/evaluations/${encodeURIComponent(id)}/run`, { method: "POST", body: JSON.stringify({}) }),
@@ -154,6 +162,8 @@ export interface StudioRun {
   status: string;
   statusSource: string;
   statusReason?: string;
+  companyId?: string;
+  packIdentity?: string;
   startedAt?: string;
   finishedAt?: string;
   currentNodeId?: string;
@@ -190,14 +200,57 @@ export interface StudioRunDetail {
       status: string;
       planned: boolean;
       executed: boolean;
+      executionCount: number;
       attemptCount: number;
       recoveryReplayCount: number;
+      scheduledRetries: number;
+      toolRef?: string;
+      modelPolicyRef?: string;
+      approvalStatus?: string;
       durationMs?: number;
-      tokenUsage?: { input?: number | null; output?: number | null };
       diagnostics: string[];
     }[];
-    attempts?: { nodeId: string; attempt: number; status: string; startedAt?: string; durationMs?: number | null }[];
-    diagnostics?: { code: string; observed: string }[];
+    attempts?: {
+      nodeId: string;
+      spanId: string;
+      step: number;
+      attempt: number;
+      status: string;
+      startedAt?: string;
+      durationMs?: number | null;
+      toolPhysicalInvocations: number;
+      modelInvocations: number;
+      reasonCode?: string;
+      recoveryReplay: boolean;
+    }[];
+    attemptsTruncated?: boolean;
+    unattributedEvents?: { sequence: number; type: string; nodeId?: string }[];
+    diagnostics?: { code: string; severity: string; observed: string; explanation: string; suggestedCheck: string }[];
+  } | null;
+  counters: { label: string; value: string }[];
+  nodeTokenUsage: Record<string, string>;
+  inspection: {
+    trace: {
+      health: string;
+      eventCount: number;
+      returnedEventCount: number;
+      truncated: boolean;
+      diagnostics: { code: string; message: string }[];
+      events: {
+        sequence: number;
+        occurredAt: string;
+        type: string;
+        nodeId?: string;
+        status?: string;
+        reasonCode?: string;
+        toolRef?: string;
+        modelPolicyRef?: string;
+        approvalId?: string;
+      }[];
+    };
+    approvals: (StudioApproval & { resolvedAt?: string })[];
+    evaluations: { evalProfileRef: string; status: string; executed: boolean; totalCases?: number; passedCases?: number; baselineComparisonStatus?: string }[];
+    diagnostics: string[];
   } | null;
   operations: { operationId: string; nodeId: string; kind: string; step: number; attempt: number; status: string; startedAt: string; completedAt?: string; outcome?: string }[];
   workflow: StudioWorkflow | null;
@@ -310,6 +363,25 @@ export interface StudioPackDetail {
     diagnostic: string;
     requirements: { category: string; name: string; requiredRef: string; status: string; diagnostic?: string; remediation?: string }[];
   };
+}
+
+export interface StudioCompanies {
+  companies: { companyId: string; displayName: string; configurationFingerprint: string; enabledProofs: string[]; modelBindingRefs: string[] }[];
+  compatibility: { companyId: string; packIdentity: string; status: string; verified: boolean; reasonCode?: string; diagnostic?: string }[];
+  unavailableReason?: string;
+}
+
+export interface StudioReadinessReport {
+  companyId: string;
+  companyDisplayName?: string;
+  packIdentity: string;
+  workflowId: string;
+  workflowVersion: string;
+  status: string;
+  reasonCode?: string;
+  requirements: { category: string; name: string; requiredRef: string; status: string; reasonCode?: string; diagnostic?: string; remediation?: string }[];
+  diagnostics: { code: string; message: string; remediation?: string }[];
+  nextSteps: string[];
 }
 
 export interface StudioEvalSuiteRow {

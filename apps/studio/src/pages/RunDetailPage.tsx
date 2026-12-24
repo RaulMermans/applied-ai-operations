@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api, type StudioRunDetail, type StudioWorkflowNode } from "../api";
 import { CopyId } from "../copy";
 import { NodeInspector } from "../NodeInspector";
+import { RunEvidence } from "../RunEvidence";
 import { StatusBadge } from "../status";
 import { WorkflowCanvas, type GraphMode } from "../WorkflowCanvas";
 
@@ -180,7 +181,7 @@ export function RunDetailPage({
                 durationMs: observed?.durationMs ?? null,
                 diagnostics: [
                   ...(observed?.diagnostics ?? []),
-                  observed?.tokenUsage ? `tokens ${observed.tokenUsage.input ?? "unknown"} / ${observed.tokenUsage.output ?? "unknown"}` : "",
+                  observed && detail.nodeTokenUsage[observed.nodeId] ? `tokens ${detail.nodeTokenUsage[observed.nodeId]}` : "",
                   ...(durable?.wait && node && durable.wait.nodeId === node.id ? [`approval ${durable.wait.approvalId}`] : []),
                 ].filter(Boolean),
               }}
@@ -210,6 +211,7 @@ export function RunDetailPage({
           </table>
         )}
       </div>
+      <RunEvidence detail={detail} onSelectNode={setSelected} />
     </div>
   );
 }

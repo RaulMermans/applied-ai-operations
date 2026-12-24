@@ -107,8 +107,8 @@ The cases were checked against reintroduced defects. Each mutation below makes i
 | `mcp.failed-connection-cleanup` | mcp | A failed connection never becomes READY and closes cleanly |
 | `control-center.non-loopback-refused` | control_center | Non-loopback Host (incl. DNS rebinding) is refused on API and HTML routes |
 | `control-center.cross-site-refused` | control_center | Foreign Origin, null Origin and Sec-Fetch-Site: cross-site are refused; no CORS headers |
-| `control-center.read-only` | control_center | Mutating methods are refused; the UI has no forms or scripts |
-| `control-center.html-hardening-and-demo-provenance` | control_center | HTML has a no-script, no-framing CSP and an explicit DEMO DATA banner |
+| `control-center.read-only` | control_center | Mutating methods are refused; legacy UI routes only redirect to the attested Studio origin |
+| `control-center.html-hardening-and-demo-provenance` | control_center | Studio HTML runs same-origin script files only (no inline, no eval), is never framed, and demo data is labelled |
 | `control-center.bounded-inputs-no-stack` | control_center | Oversized/hostile query and path inputs are refused without stack traces or source paths |
 | `control-center.disabled-without-source` | control_center | Without a trusted inspection source (the non-loopback server path) no inspection route exists |
 | `observability.trace-has-no-payloads` | observability | A full governed Run's Trace carries no request text, proposed values or Approval subject |

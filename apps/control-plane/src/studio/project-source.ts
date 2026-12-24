@@ -12,6 +12,7 @@ import {
 import { parseGovernedExternalActionProposal, type Workflow } from "@aao/contracts";
 import {
   projectAdvancedRunInspection,
+  projectRunInspection,
   type AdvancedRunInspection,
 } from "@aao/operator-inspection";
 import { beforeAfter, loadAuditEvents, loadTraceEvents, proposalFromCheckpoint, redactRecord } from "./evidence.js";
@@ -344,21 +345,25 @@ export function createProjectStudioAggregation(projectRoot: string, storeRootOve
         traceAvailable: trace.health === "healthy",
         traceHealth: trace.health === "healthy" ? "healthy" : trace.health === "corrupt" ? "corrupt" : "unavailable",
       };
+      const evidence = {
+        runId: id,
+        authoritativeRun: checkpoint?.executionSnapshot.run,
+        ...(trace.events ? { traceEvents: trace.events } : {}),
+        approvalRecords: (opened.store.approvals.list?.() ?? []).filter((item) => item.runId === id),
+        ...(compiled ? { workflow: compiled } : {}),
+      };
       let advanced: AdvancedRunInspection | undefined;
+      let inspection: RunInspection | undefined;
       try {
-        advanced = projectAdvancedRunInspection({
-          runId: id,
-          authoritativeRun: checkpoint?.executionSnapshot.run,
-          ...(trace.events ? { traceEvents: trace.events } : {}),
-          approvalRecords: (opened.store.approvals.list?.() ?? []).filter((item) => item.runId === id),
-          ...(compiled ? { workflow: compiled } : {}),
-        }, provenanceFor("project"));
+        inspection = projectRunInspection(evidence, provenanceFor("project"));
+        advanced = projectAdvancedRunInspection(evidence, provenanceFor("project"));
       } catch {
-        advanced = undefined;
+        // Missing or invalid evidence stays absent; it is never reconstructed.
       }
       return {
         summary,
         durable,
+        inspection,
         advanced,
         operations,
         evidenceKind: "persisted_local_record",
@@ -561,7 +566,15 @@ export function createStudioHost(options: {
     run: async (id) => {
       try {
         const view = await inspection.getRunInspection(id);
-        return { summary: view.summary, inspection: view, evidenceKind: "demonstration_fixture" };
+        const advanced = await inspection.getAdvancedRunInspection(id).catch(() => undefined);
+        const workflow = (await inspection.listWorkflows()).find((item) => item.workflowId === view.summary.workflowId);
+        return {
+          summary: view.summary,
+          inspection: view,
+          evidenceKind: "demonstration_fixture",
+          ...(advanced ? { advanced } : {}),
+          ...(workflow ? { workflow } : {}),
+        };
       } catch {
         return undefined;
       }

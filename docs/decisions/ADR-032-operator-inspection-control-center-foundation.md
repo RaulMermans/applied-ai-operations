@@ -3,6 +3,8 @@
 - Status: Accepted (Sprint 27, amended Sprint 27C)
 - Supersedes: none. Builds on ADR-020 (Trace), ADR-021 (Metrics/Audit), ADR-024 (CLI), ADR-029–031 (Company config, Capability Packs, verified compatibility).
 
+> Browser pages superseded by [ADR-046](ADR-046-studio-is-the-only-operator-ui.md) (Sprint 40).
+
 ## Context
 
 Operating AAO required reading TypeScript packages, proof apps, scripts, and test output. Operators need one place to see companies, Capability Packs, verified compatibility, Workflows, Runs, Approvals, and Evaluations — without the inspection layer becoming a second source of truth.

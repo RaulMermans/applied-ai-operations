@@ -10,7 +10,7 @@ import {
   findForbiddenInspectionKeys,
   projectPackCompatibilitySummary,
 } from "@aao/operator-inspection";
-import { buildApp } from "../../../apps/control-plane/dist/app.js";
+import { buildApp, createStudioHost, createStudioSessionStore } from "../../../apps/control-plane/dist/app.js";
 
 const assert = (condition, message) => {
   if (!condition) {
@@ -107,39 +107,33 @@ try {
 assert(limited, "over-limit request refused");
 
 // 5. Browser HTTP Surface Tests via Fastify app
-const app = buildApp({ inspectionSource: source });
+const sessions = createStudioSessionStore();
+const app = buildApp({ inspectionSource: source, studio: createStudioHost({ mode: "demo", inspectionSource: source }), studioSessions: sessions });
 const loopbackHeaders = { host: "127.0.0.1:4000" };
+const login = await app.inject({ method: "POST", url: "/api/v1/studio/session", headers: { ...loopbackHeaders, "content-type": "application/json" }, payload: { token: sessions.bootstrapToken } });
+const studioHeaders = { ...loopbackHeaders, cookie: String(login.headers["set-cookie"]).split(";")[0] };
 
-// 5a. Known Run link → valid read-only Run detail route
+// 5a. Legacy overview redirects to Studio; Studio lists the known Run and labels demo data
 const ccRes = await app.inject({ method: "GET", url: "/control-center", headers: loopbackHeaders });
-assert(ccRes.statusCode === 200, "GET /control-center must return 200");
-assert(ccRes.body.includes("/control-center/runs/run.northstar.cr.001"), "Known Run link rendered in runs table");
-assert(ccRes.body.includes("DEMO DATA — NOT LIVE OPERATIONS"), "Demo indicator visible on Control Center overview");
+assert(ccRes.statusCode === 302 && ccRes.headers.location === "http://127.0.0.1:4000/studio", "GET /control-center redirects to Studio");
+const studioRuns = (await app.inject({ method: "GET", url: "/api/v1/studio/runs", headers: studioHeaders })).json().runs;
+assert(studioRuns.some((run) => run.runId === "run.northstar.cr.001"), "Known Run listed in Studio");
+const studioProject = (await app.inject({ method: "GET", url: "/api/v1/studio/project", headers: studioHeaders })).json();
+assert(studioProject.provenance.label.includes("DEMO DATA"), "Demo provenance labelled in Studio");
 
 // 6. Known Run detail → authoritative metadata + timeline
-const runDetailRes = await app.inject({
-  method: "GET",
-  url: "/control-center/runs/run.northstar.cr.001",
-  headers: loopbackHeaders,
-});
-assert(runDetailRes.statusCode === 200, "GET /control-center/runs/:runId must return 200");
-assert(runDetailRes.body.includes("COMPLETED"), "authoritative completed status in detail HTML");
-assert(runDetailRes.body.includes("authoritative_runtime"), "statusSource authoritative_runtime in detail HTML");
-assert(runDetailRes.body.includes("data-section=\"trace-timeline\""), "trace timeline section rendered");
-assert(runDetailRes.body.includes("data-event-seq=\"0\""), "trace timeline events rendered");
-assert(runDetailRes.body.includes("DEMO DATA — NOT LIVE OPERATIONS"), "demo indicator visible on run detail page");
-assert(runDetailRes.body.includes("/control-center"), "link back to overview exists");
+const runLink = await app.inject({ method: "GET", url: "/control-center/runs/run.northstar.cr.001", headers: loopbackHeaders });
+assert(runLink.statusCode === 302 && runLink.headers.location === "http://127.0.0.1:4000/studio#/runs/run.northstar.cr.001", "legacy Run link redirects to the same Run");
+const runDetail = (await app.inject({ method: "GET", url: "/api/v1/studio/runs/run.northstar.cr.001", headers: studioHeaders })).json();
+assert(runDetail.summary.status === "COMPLETED", "authoritative completed status in Studio detail");
+assert(runDetail.summary.statusSource === "authoritative_runtime", "statusSource authoritative_runtime in Studio detail");
+assert(runDetail.inspection.trace.events[0].sequence === 0, "trace timeline events projected");
+assert(runDetail.evidenceKind === "demonstration_fixture", "demo evidence kind on Run detail");
 
 // 7. Incomplete Run → UNKNOWN, not RUNNING
-const incompleteRes = await app.inject({
-  method: "GET",
-  url: "/control-center/runs/run.arbor.cr.incomplete",
-  headers: loopbackHeaders,
-});
-assert(incompleteRes.statusCode === 200, "incomplete run detail returns 200");
-assert(incompleteRes.body.includes("UNKNOWN"), "incomplete run status is UNKNOWN");
-assert(incompleteRes.body.includes("unavailable"), "status source is unavailable");
-assert(!incompleteRes.body.includes("run-running"), "incomplete run is not inferred as RUNNING");
+const incomplete = (await app.inject({ method: "GET", url: "/api/v1/studio/runs/run.arbor.cr.incomplete", headers: studioHeaders })).json();
+assert(incomplete.summary.status === "UNKNOWN", "incomplete run status is UNKNOWN, never inferred as RUNNING");
+assert(incomplete.summary.statusSource === "unavailable", "status source is unavailable");
 
 // 8. Missing Run → safe 404
 const missingRes = await app.inject({
@@ -148,7 +142,7 @@ const missingRes = await app.inject({
   headers: loopbackHeaders,
 });
 assert(missingRes.statusCode === 404, "missing run returns 404");
-assert(missingRes.body.includes("INSPECTION_RUN_NOT_FOUND"), "missing run displays INSPECTION_RUN_NOT_FOUND");
+assert(missingRes.json().error.code === "INSPECTION_NOT_FOUND", "missing run returns INSPECTION_NOT_FOUND");
 assert(!missingRes.body.includes("at "), "no stack trace in missing run response");
 
 // 9. Foreign Host/Origin → refused

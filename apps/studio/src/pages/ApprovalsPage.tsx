@@ -10,9 +10,11 @@ function pretty(value: unknown): string {
 export function ApprovalsPage({
   selectedId,
   canReview,
+  sessionId,
 }: {
   selectedId?: string;
   canReview: boolean;
+  sessionId?: string;
 }) {
   const [rows, setRows] = useState<StudioApproval[] | null>(null);
   const [detail, setDetail] = useState<StudioApprovalDetail | null>(null);
@@ -52,10 +54,12 @@ export function ApprovalsPage({
   const disabledReason = !detail
     ? undefined
     : !detail.resolutionEnabled
-      ? (detail.resolutionBlockReason ?? "Resolution is disabled for this record.")
-      : !canReview
-        ? "This session is not a host-attested reviewer. The server still refuses self-approval."
-        : undefined;
+      ? (detail.resolutionBlockReason ?? (detail.status === "pending" ? "Resolution is disabled for this record." : `This Approval is already ${detail.status}.`))
+      : sessionId === detail.requestedBy.id && !detail.allowSelfApproval
+        ? "Self-approval is not permitted. You requested this change; a different reviewer must decide."
+        : !canReview
+          ? "Reviewer role required. Sign in with the host-attested reviewer identity to decide."
+          : undefined;
   return (
     <div className="split">
       <div className="panel">
@@ -75,6 +79,7 @@ export function ApprovalsPage({
       </div>
       <div className="panel">
         <h2>Review</h2>
+        {!detail && error ? <div className="error">{error}</div> : null}
         {!detail ? <div className="empty">Select a pending Approval. The browser never supplies reviewer authority.</div> : (
           <>
             <h3>Business change</h3>
@@ -117,10 +122,10 @@ export function ApprovalsPage({
               </details>
             ) : null}
             <div className="row-actions">
-              <button className="btn btn-primary" type="button" disabled={!detail.resolutionEnabled || busy} onClick={() => void resolve("approved")}>Approve</button>
-              <button className="btn" type="button" disabled={!detail.resolutionEnabled || busy} onClick={() => void resolve("rejected")}>Reject</button>
+              <button className="btn btn-primary" type="button" disabled={Boolean(disabledReason) || busy} aria-describedby={disabledReason ? "approval-disabled-reason" : undefined} onClick={() => void resolve("approved")}>Approve</button>
+              <button className="btn" type="button" disabled={Boolean(disabledReason) || busy} aria-describedby={disabledReason ? "approval-disabled-reason" : undefined} onClick={() => void resolve("rejected")}>Reject</button>
             </div>
-            {disabledReason ? <div className="empty">{disabledReason}</div> : null}
+            {disabledReason ? <div className="empty" id="approval-disabled-reason">{disabledReason}</div> : null}
             {result ? <div className="banner">{result}. An approved proposal is not yet an executed external effect.</div> : null}
             {error ? <div className="error">{error}</div> : null}
           </>

@@ -34,6 +34,20 @@ describe("hosted read-only fixture boundary", () => {
     expect((await app.inject("/api/v1/studio/overview")).statusCode).toBe(200);
   });
 
+  it("serves the Studio page and the Run evidence it renders without any token", async () => {
+    const page = await app.inject({ url: "/studio", headers: { host: "demo.example" } });
+    // 503 only when the frontend has not been built; access is never refused.
+    expect([200, 503]).toContain(page.statusCode);
+    const runs = await app.inject("/api/v1/studio/runs");
+    const runId = runs.json().runs[0].runId as string;
+    const detail = await app.inject(`/api/v1/studio/runs/${runId}`);
+    expect(detail.statusCode).toBe(200);
+    expect(detail.json()).toMatchObject({ evidenceKind: "demonstration_fixture", summary: { runId } });
+    expect((await app.inject("/api/v1/studio/runs/run.northstar.cr.001")).json().advanced.nodes.length).toBeGreaterThan(0);
+    expect((await app.inject("/api/v1/studio/companies")).json().companies).toHaveLength(2);
+    expect((await app.inject("/api/v1/studio/companies/northstar-commerce/packs/aao.company-research@1.0.0/readiness")).statusCode).toBe(200);
+  });
+
   it("registers no mutations, regardless of spoofed cookie or CSRF header", async () => {
     for (const url of [
       "/api/v1/studio/session", "/api/v1/studio/session/revoke",

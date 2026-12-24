@@ -1,9 +1,7 @@
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
 import {
-  OperatorInspectionError,
   createOperatorInspectionService,
   normalizeInspectionError,
-  type AdvancedRunInspection,
   type OperatorInspectionService,
   type OperatorInspectionSource,
 } from "@aao/operator-inspection";
@@ -12,12 +10,9 @@ import { registerStudioStatic } from "./studio/static.js";
 import { createStudioSessionStore, parseCookie, type StudioSessionStore } from "./studio/session.js";
 import type { StudioHostContext } from "./studio/project-source.js";
 import { isExactStudioOrigin } from "./studio/origin.js";
-import {
-  renderControlCenterHtml,
-  renderIntegrationDiagnosticsHtml,
-  renderNotFoundHtml,
-  renderRunDetailHtml,
-} from "./ui.js";
+
+export { createStudioHost, type StudioHostContext } from "./studio/project-source.js";
+export { createStudioSessionStore, type StudioSessionStore } from "./studio/session.js";
 
 /** A small, deterministic health payload. No decorative timestamps. */
 function healthPayload(): { service: string; status: "ok" } {
@@ -37,8 +32,8 @@ export interface BuildAppOptions {
 }
 
 const LOOPBACK_NAMES = new Set(["127.0.0.1", "localhost", "::1", "[::1]"]);
-// No scripts, no external loads, and never framed by another page (clickjacking).
-const HTML_CSP = "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+// Legacy Control Center URLs answer with a redirect only; nothing in that response may load or be framed.
+const REDIRECT_CSP = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
 
 function hostnameOf(hostHeader: string): string {
   const trimmed = hostHeader.trim().toLowerCase();
@@ -148,93 +143,43 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   app.get(`${base}/approvals/:approvalId`, guarded(async (r) => ({ approval: await service.getApprovalSummary((r.params as { approvalId: string }).approvalId) })));
   app.get(`${base}/evaluations`, guarded(async (r) => ({ evaluations: await service.listKnownEvaluationResults(r.query) })));
 
-  const page = async (_request: FastifyRequest, reply: FastifyReply) => {
-    try {
-      const overview = await service.getOverview();
-      return reply
-        .header("content-type", "text/html; charset=utf-8")
-        .header("content-security-policy", HTML_CSP)
+  // Legacy Control Center URLs (ADR-046). They stay behind the guard above, resolve the record first so
+  // unknown or malformed identifiers are still 404/400, and then point at the process-attested Studio origin.
+  if (options.studio) {
+    const studioUrl = `${options.studio.allowedOrigin}/studio`;
+    const toStudio = (reply: FastifyReply, hash = "") =>
+      reply
+        .header("content-security-policy", REDIRECT_CSP)
         .header("x-content-type-options", "nosniff")
-        .send(renderControlCenterHtml(overview));
-    } catch (err) {
-      if (err instanceof OperatorInspectionError) return sendError(reply, err);
-      return sendError(reply, err);
-    }
-  };
-  app.get("/", page);
-  app.get("/control-center", page);
-
-  app.get(
-    "/control-center/companies/:companyId/packs/:packRef",
-    async (request: FastifyRequest, reply: FastifyReply) => {
+        .header("cache-control", "no-store")
+        .redirect(`${studioUrl}${hash}`, 302);
+    // Browser-facing: a malformed identifier is refused without echoing it back.
+    const refuse = (reply: FastifyReply, err: unknown) => {
+      const normalized = normalizeInspectionError(err);
+      return normalized.code === "INSPECTION_INVALID_REQUEST"
+        ? reply.code(400).send({ error: { code: normalized.code, message: "Invalid identifier." } })
+        : sendError(reply, normalized);
+    };
+    app.get("/", async (_request, reply) => toStudio(reply));
+    app.get("/control-center", async (_request, reply) => toStudio(reply));
+    app.get("/control-center/runs/:runId", async (request, reply) => {
+      try {
+        const { summary } = await service.getRunInspection((request.params as { runId: string }).runId);
+        return toStudio(reply, `#/runs/${encodeURIComponent(summary.runId)}`);
+      } catch (err) {
+        return refuse(reply, err);
+      }
+    });
+    app.get("/control-center/companies/:companyId/packs/:packRef", async (request, reply) => {
       const { companyId, packRef } = request.params as { companyId: string; packRef: string };
       try {
         const report = await service.getIntegrationDiagnostics(companyId, packRef);
-        const provenance = await service.getProvenance();
-        return reply
-          .header("content-type", "text/html; charset=utf-8")
-          .header("content-security-policy", HTML_CSP)
-          .header("x-content-type-options", "nosniff")
-          .send(renderIntegrationDiagnosticsHtml(report, provenance));
+        return toStudio(reply, `#/packs/${encodeURIComponent(report.packIdentity)}/${encodeURIComponent(report.companyId)}`);
       } catch (err) {
-        const normalized = normalizeInspectionError(err);
-        if (normalized.code === "INSPECTION_NOT_FOUND" || normalized.code === "INSPECTION_INVALID_REQUEST") {
-          const provenance = await service.getProvenance();
-          return reply
-            .code(normalized.code === "INSPECTION_NOT_FOUND" ? 404 : 400)
-            .header("content-type", "text/html; charset=utf-8")
-            .header("content-security-policy", HTML_CSP)
-            .header("x-content-type-options", "nosniff")
-            .send(
-              renderNotFoundHtml(
-                `INSPECTION_NOT_FOUND: Company '${companyId}' or Pack '${packRef}' was not found in known inspection sources.`,
-                provenance
-              )
-            );
-        }
-        return sendError(reply, err);
+        return refuse(reply, err);
       }
-    }
-  );
-
-  app.get("/control-center/runs/:runId", async (request: FastifyRequest, reply: FastifyReply) => {
-    const { runId } = request.params as { runId: string };
-    const { nodeId } = (request.query as { nodeId?: string }) ?? {};
-    try {
-      const runInspection = await service.getRunInspection(runId);
-      let advanced: AdvancedRunInspection | undefined;
-      let advancedUnavailable: string | undefined;
-      try {
-        advanced = await service.getAdvancedRunInspection(runId);
-      } catch (err) {
-        // Basic summary inspection still renders; the missing analysis is stated, never faked.
-        advancedUnavailable = normalizeInspectionError(err).code;
-      }
-      const provenance = await service.getProvenance();
-      return reply
-        .header("content-type", "text/html; charset=utf-8")
-        .header("content-security-policy", HTML_CSP)
-        .header("x-content-type-options", "nosniff")
-        .send(renderRunDetailHtml(runInspection, provenance, advanced, nodeId, advancedUnavailable));
-    } catch (err) {
-      const normalized = normalizeInspectionError(err);
-      if (normalized.code === "INSPECTION_NOT_FOUND" || normalized.code === "INSPECTION_INVALID_REQUEST") {
-        const provenance = await service.getProvenance();
-        return reply
-          .code(normalized.code === "INSPECTION_NOT_FOUND" ? 404 : 400)
-          .header("content-type", "text/html; charset=utf-8")
-          .header("content-security-policy", HTML_CSP)
-          .header("x-content-type-options", "nosniff")
-          .send(
-            renderNotFoundHtml(
-              `INSPECTION_RUN_NOT_FOUND: Run '${runId}' was not found in known inspection sources.`,
-              provenance
-            )
-          );
-      }
-      return sendError(reply, err);
-    }
-  });
+    });
+  }
 
   // Any other non-GET method on the inspection prefix is refused by the guard; unknown GETs are 404.
   app.setNotFoundHandler((request, reply) => {

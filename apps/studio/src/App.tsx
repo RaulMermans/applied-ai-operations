@@ -20,7 +20,7 @@ type Route =
   | { name: "runs"; id?: string }
   | { name: "approvals"; id?: string }
   | { name: "integrations"; id?: string }
-  | { name: "packs"; id?: string }
+  | { name: "packs"; id?: string; companyId?: string }
   | { name: "evaluations"; id?: string; caseId?: string }
   | { name: "audit" }
   | { name: "settings" };
@@ -32,7 +32,7 @@ function parseRoute(hash: string): Route {
   if (head === "runs") return { name: "runs", id: id || undefined };
   if (head === "approvals") return { name: "approvals", id: id || undefined };
   if (head === "integrations") return { name: "integrations", id: id || undefined };
-  if (head === "packs") return { name: "packs", id: id ? decodeURIComponent(id) : undefined };
+  if (head === "packs") return { name: "packs", id: id ? decodeURIComponent(id) : undefined, companyId: extra ? decodeURIComponent(extra) : undefined };
   if (head === "evaluations") return { name: "evaluations", id: id || undefined, caseId: extra ? decodeURIComponent(extra) : undefined };
   if (head === "audit") return { name: "audit" };
   if (head === "settings") return { name: "settings" };
@@ -217,9 +217,9 @@ export function App() {
           {route.name === "workflows" ? <WorkflowsPage key={refreshKey} selectedId={route.id} project={project} canExecute={session?.capabilities.execute === true} /> : null}
           {route.name === "runs" && !route.id ? <RunsPage key={refreshKey} /> : null}
           {route.name === "runs" && route.id ? <RunDetailPage key={refreshKey} runId={route.id} canExecute={session?.capabilities.execute === true} refreshKey={refreshKey} /> : null}
-          {route.name === "approvals" ? <ApprovalsPage key={refreshKey} selectedId={route.id} canReview={session?.capabilities.resolveApprovals === true} /> : null}
+          {route.name === "approvals" ? <ApprovalsPage key={refreshKey} selectedId={route.id} canReview={session?.capabilities.resolveApprovals === true} sessionId={session?.identity.id} /> : null}
           {route.name === "integrations" ? <IntegrationsPage key={refreshKey} selectedId={route.id} /> : null}
-          {route.name === "packs" ? <PacksPage key={refreshKey} selectedId={route.id} /> : null}
+          {route.name === "packs" ? <PacksPage key={refreshKey} selectedId={route.id} companyId={route.companyId} /> : null}
           {route.name === "evaluations" ? <EvaluationsPage key={refreshKey} selectedId={route.id} caseId={route.caseId} canExecute={session?.capabilities.execute === true} /> : null}
           {route.name === "audit" ? <AuditPage key={refreshKey} /> : null}
           {route.name === "settings" ? <SettingsPage key={refreshKey} session={session} /> : null}

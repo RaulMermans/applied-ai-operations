@@ -4,7 +4,7 @@
 
 ```text
 Canonical components → OperatorInspectionSource (trusted host) → projections/service
-   → CLI (aao inspect) | HTTP API (/api/v1/inspection) | local UI (/ and /control-center) | AAO Studio (/studio)
+   → CLI (aao inspect) | HTTP API (/api/v1/inspection) | AAO Studio (/studio)
 When Studio is bound to `--project`, the Control Center HTML and `/api/v1/inspection/*` require a Studio session. `--demo` remains the unauthenticated fallback.
 ```
 
@@ -70,8 +70,4 @@ The node-oriented run inspector (`AdvancedRunInspection`) correlates workflow pl
 ## Endpoints (GET only, loopback only)
 
 - API: `/api/v1/inspection/` + `overview`, `companies`, `packs[?companyId]`, `companies/:companyId/packs/:packRef/diagnostics`, `workflows`, `runs[?companyId&status&limit]`, `runs/:runId`, `runs/:runId/trace[?limit]`, `runs/:runId/analysis`, `approvals`, `approvals/:approvalId`, `evaluations[?companyId&packIdentity&runId]`.
-- Browser UI:
-  - `/`, `/control-center`: Main Control Center overview and source health.
-  - `/control-center/companies/:companyId/packs/:packRef`: Guided integration diagnostics page with requirements checklist and next steps.
-  - `/control-center/runs/:runId`: Enhanced run detail inspection with execution summary cards, node execution map, interactive node selection (`?nodeId=...`), attempts timeline, and run diagnostics table.
-  - Missing runs or packs yield safe 404 HTML without stack traces. Mutating methods (POST/PUT/PATCH/DELETE) and non-loopback hosts/origins are strictly refused.
+- Browser UI: AAO Studio (`/studio`). `/`, `/control-center`, `/control-center/runs/:runId` and `/control-center/companies/:companyId/packs/:packRef` redirect to it ([ADR-046](../decisions/ADR-046-studio-is-the-only-operator-ui.md)). Unknown records are JSON 404 without stack traces. Mutating methods (POST/PUT/PATCH/DELETE) and non-loopback hosts/origins are strictly refused.

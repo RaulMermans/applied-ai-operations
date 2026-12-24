@@ -88,6 +88,26 @@ describe("studio operational governance", () => {
     });
     expect(selfApprove.statusCode).toBe(403);
 
+    // Bypass the browser and the authority gate: the requester holding a review-authority session, bound to
+    // either host, is still refused, and the Approval stays pending.
+    for (const hostEntry of ["dist/requester-host.js", "dist/reviewer-host.js"]) {
+      const token = randomBytes(16).toString("hex");
+      sessions.addCredential({ token, oneTime: false, identity: { principal: { id: "demo.analyst", type: "user" }, authority: "review", hostEntry } });
+      const forged = await app.inject({ method: "POST", url: "/api/v1/studio/session", headers, payload: { token } });
+      expect(forged.json().capabilities.resolveApprovals).toBe(true);
+      for (const decision of ["approved", "rejected"]) {
+        const bypass = await app.inject({
+          method: "POST",
+          url: `/api/v1/studio/approvals/${approvalId}/resolve`,
+          headers: { ...headers, cookie: String(forged.headers["set-cookie"]).split(";")[0]!, "x-aao-studio-csrf": forged.json().csrfToken },
+          payload: { decision, expectedFingerprint: fingerprint },
+        });
+        expect(bypass.statusCode).toBe(403);
+        expect(bypass.json().error.code).toBe("STUDIO_FORBIDDEN");
+      }
+    }
+    expect((await app.inject({ method: "GET", url: `/api/v1/studio/approvals/${approvalId}`, headers: requester })).json().approval.status).toBe("pending");
+
     const asReviewer = await app.inject({ method: "POST", url: "/api/v1/studio/session", headers, payload: { token: reviewerToken } });
     const reviewer = {
       ...headers,

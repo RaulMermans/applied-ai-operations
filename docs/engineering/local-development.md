@@ -181,7 +181,7 @@ The Core Toolbox catalog (`docs/generated/toolbox-core.json`, `docs/toolbox/core
 
 ## Operator Control Center (Sprint 27)
 
-`pnpm dev:control-plane` serves the read-only Control Center at `http://127.0.0.1:4000/` (loopback only; inspection routes are disabled on other hosts). `pnpm proof:operator-inspection` prints the offline demo; `node examples/operator-inspection/smoke/sprint27.mjs` runs the compiled smoke.
+`pnpm dev:control-plane` serves Studio at `http://127.0.0.1:4000/studio` (build it first with `pnpm --filter @aao/studio build`) and the read-only inspection API (loopback only; inspection routes are disabled on other hosts). `pnpm proof:operator-inspection` prints the offline demo; `node examples/operator-inspection/smoke/sprint27.mjs` runs the compiled smoke.
 
 ## Local V1 release qualification (Sprint 30)
 

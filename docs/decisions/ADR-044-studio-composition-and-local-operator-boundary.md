@@ -16,7 +16,7 @@ Studio must remain optional. The Framework SDK cannot take React, Vite, or Fasti
 - **Read-only Studio API** under `/api/v1/studio/*` projects existing operator-inspection DTOs plus durable Run inspection. Lifecycle status comes from durability, never from Trace reconstruction. This sprint adds no operational mutation endpoints.
 - **Local operator session.** The process prints a one-time operator token to stdout (not JSON logs). `POST /api/v1/studio/session` with that token sets an HttpOnly `SameSite=Strict` cookie. The token is never placed in URLs, `localStorage`, or committed files. Loopback Host/Origin/`Sec-Fetch-Site` checks remain. CSP is `default-src 'none'` plus self scripts/styles.
 - **Evidence classes.** Demonstration fixtures, persisted local records, and live provider verification are distinct labels. A completed fixture-backed Run is never `live_provider_verified`.
-- **Control Center retained.** `/` and `/control-center` remain the unauthenticated HTML fallback.
+- **Control Center retained.** `/` and `/control-center` remain the unauthenticated HTML fallback. *Superseded by [ADR-046](ADR-046-studio-is-the-only-operator-ui.md).*
 
 ## What this boundary protects
 

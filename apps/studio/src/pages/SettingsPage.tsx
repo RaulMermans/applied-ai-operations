@@ -48,10 +48,10 @@ export function SettingsPage({ session }: { session: StudioSession | null }) {
         {data.operations.reviewer ? <p className="hint">Reviewer {data.operations.reviewer.id} · {data.operations.reviewer.hostEntry}</p> : null}
         <h3>Evidence sources</h3>
         <table className="data">
-          <thead><tr><th>Source</th><th>Status</th></tr></thead>
+          <thead><tr><th>Source</th><th>Status</th><th>Note</th></tr></thead>
           <tbody>
             {data.evidenceSources.map((item) => (
-              <tr key={item.sourceId}><td>{item.sourceId}</td><td><StatusBadge value={item.status} /></td></tr>
+              <tr key={item.sourceId}><td>{item.sourceId}</td><td><StatusBadge value={item.status} /></td><td className="notes">{item.diagnostic ?? "—"}</td></tr>
             ))}
           </tbody>
         </table>

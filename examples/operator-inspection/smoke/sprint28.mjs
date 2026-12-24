@@ -16,7 +16,7 @@ import {
   getRemediationForCode,
   projectIntegrationDiagnostics,
 } from "@aao/operator-inspection";
-import { buildApp } from "../../../apps/control-plane/dist/app.js";
+import { buildApp, createStudioHost, createStudioSessionStore } from "../../../apps/control-plane/dist/app.js";
 import { runInspectCommand } from "../../../packages/framework/dist/cli/inspect.js";
 
 const assert = (condition, message) => {
@@ -187,8 +187,15 @@ assert(multiMissing.requirements.filter((r) => r.category === "tool").every((r) 
 assert(multiMissing.requirements.find((r) => r.category === "evaluation").status === "MISSING", "Missing Eval profile reported MISSING alongside the Tool");
 
 // 9. Fastify Control Plane API & UI routes
-const app = buildApp({ inspectionSource: source });
 const loopbackHeaders = { host: "127.0.0.1:4000" };
+async function studioApp(inspectionSource) {
+  const sessions = createStudioSessionStore();
+  const instance = buildApp({ inspectionSource, studio: createStudioHost({ mode: "demo", inspectionSource }), studioSessions: sessions });
+  const login = await instance.inject({ method: "POST", url: "/api/v1/studio/session", headers: { ...loopbackHeaders, "content-type": "application/json" }, payload: { token: sessions.bootstrapToken } });
+  const headers = { ...loopbackHeaders, cookie: String(login.headers["set-cookie"]).split(";")[0] };
+  return { instance, studio: async (url) => (await instance.inject({ method: "GET", url: `/api/v1/studio${url}`, headers })).json() };
+}
+const { instance: app, studio } = await studioApp(source);
 
 // 9a. Integration Diagnostics HTTP API
 const apiDiagRes = await app.inject({
@@ -212,34 +219,18 @@ const apiAnalysisJson = apiAnalysisRes.json();
 assert(apiAnalysisJson.runId === "run.northstar.cr.retry", "Run ID in analysis response");
 assert(apiAnalysisJson.nodes.length > 0, "Nodes in analysis response");
 
-// 9c. Control Center UI: Integration Diagnostics page
-const uiDiagRes = await app.inject({
-  method: "GET",
-  url: "/control-center/companies/northstar-commerce/packs/aao.company-research@1.0.0",
-  headers: loopbackHeaders,
-});
-assert(uiDiagRes.statusCode === 200, "UI diagnostics route returns 200");
-assert(uiDiagRes.headers["content-type"].includes("text/html"), "Content type HTML");
-assert(uiDiagRes.body.includes("Integration Readiness Overview"), "Readiness overview in HTML");
-assert(uiDiagRes.body.includes("Requirements Checklist"), "Checklist in HTML");
-assert(uiDiagRes.body.includes("Actionable Next Steps"), "Next steps in HTML");
-assert(uiDiagRes.body.includes("READ-ONLY SURFACE"), "Read-only banner in HTML");
-assert(!uiDiagRes.body.match(/<form|<button|<input|method="post"/i), "No mutating HTML controls");
+// 9c. Studio: company readiness, reached from the legacy URL
+const legacyDiag = await app.inject({ method: "GET", url: "/control-center/companies/northstar-commerce/packs/aao.company-research@1.0.0", headers: loopbackHeaders });
+assert(legacyDiag.statusCode === 302 && legacyDiag.headers.location === "http://127.0.0.1:4000/studio#/packs/aao.company-research%401.0.0/northstar-commerce", "legacy diagnostics link redirects to Studio readiness");
+const readiness = (await studio("/companies/northstar-commerce/packs/aao.company-research@1.0.0/readiness")).report;
+assert(JSON.stringify(readiness) === JSON.stringify(apiDiagJson), "Studio readiness = HTTP diagnostics (status, checklist, next steps)");
+assert(readiness.nextSteps.length > 0, "Next steps in Studio readiness");
 
-// 9d. Control Center UI: Enhanced Run Detail page with node selection
-const uiRunRes = await app.inject({
-  method: "GET",
-  url: "/control-center/runs/run.northstar.cr.retry?nodeId=search",
-  headers: loopbackHeaders,
-});
-assert(uiRunRes.statusCode === 200, "UI run detail route returns 200");
-assert(uiRunRes.body.includes("Execution Summary (Correlated Runtime &amp; Trace Evidence)"), "Execution summary in HTML");
-assert(uiRunRes.body.includes("Workflow Node Execution Map"), "Node map in HTML");
-assert(uiRunRes.body.includes("Selected Node Detail"), "Selected node detail in HTML");
-assert(uiRunRes.body.includes("search"), "Selected node id rendered");
-assert(uiRunRes.body.includes("Node Attempts (2)"), "Node attempts in HTML");
-assert(!uiRunRes.body.includes("Total Attempts"), "No ambiguous Total Attempts metric");
-assert(!uiRunRes.body.match(/<form|<button|<input|method="post"/i), "No mutating HTML controls on run detail");
+// 9d. Studio: Run detail with node evidence
+const studioRun = await studio("/runs/run.northstar.cr.retry");
+assert(JSON.stringify(studioRun.advanced) === JSON.stringify(apiAnalysisJson), "Studio analysis = HTTP analysis");
+assert(studioRun.advanced.nodes.find((node) => node.nodeId === "search").attempts.length === 2, "Selected node shows both attempts");
+assert(!studioRun.counters.some((row) => row.label === "Total Attempts"), "No ambiguous Total Attempts metric");
 
 // 9e. Mutation guard
 for (const method of ["POST", "PUT", "PATCH", "DELETE"]) {
@@ -261,18 +252,18 @@ assert(foreignRes.statusCode === 403, "Foreign host must return 403");
 
 await app.close();
 
-// 10. CLI = HTTP = UI over one shared source
+// 10. CLI = HTTP = Studio over one shared source
 const blockedEvidence = { "northstar-commerce": { company_research: { ...nsEvidence.company_research, registeredTools: [], registeredEvalProfiles: [] } } };
 const sharedSource = await createCanonicalDemoInspectionSource({ includeExtendedRuns: true, registrationEvidenceByCompany: blockedEvidence });
-const sharedApp = buildApp({ inspectionSource: sharedSource });
+const { instance: sharedApp, studio: sharedStudio } = await studioApp(sharedSource);
 for (const runId of ["run.northstar.cr.retry", "run.northstar.cr.repeat"]) {
   const cli = JSON.parse((await runInspectCommand(["run", runId, "--view", "nodes", "--format", "json"], sharedSource)).output);
   const http = (await sharedApp.inject({ method: "GET", url: `/api/v1/inspection/runs/${runId}/analysis`, headers: loopbackHeaders })).json();
-  const html = (await sharedApp.inject({ method: "GET", url: `/control-center/runs/${runId}`, headers: loopbackHeaders })).body;
+  const ui = await sharedStudio(`/runs/${runId}`);
   assert(JSON.stringify(cli.counters) === JSON.stringify(http.counters), `${runId}: CLI counters = HTTP counters`);
   assert(JSON.stringify(cli.attempts) === JSON.stringify(http.attempts), `${runId}: CLI attempts = HTTP attempts`);
   assert(JSON.stringify(cli.tokenUsage) === JSON.stringify(http.tokenUsage), `${runId}: CLI token accounting = HTTP token accounting`);
-  const uiCounter = (label) => html.match(new RegExp(`data-counter="${label}">\\s*<div class="label">[^<]*</div>\\s*<div class="value-id">([^<]*)</div>`))?.[1];
+  const uiCounter = (label) => ui.counters.find((row) => row.label === label)?.value;
   assert(uiCounter("Node Attempts") === String(http.counters.nodeAttempts), `${runId}: UI Node Attempts = HTTP`);
   assert(uiCounter("Scheduled Retries") === String(http.counters.scheduledRetries), `${runId}: UI Scheduled Retries = HTTP`);
   assert(uiCounter("Tool Physical Invocations") === String(http.counters.toolPhysicalInvocations), `${runId}: UI Tool Physical Invocations = HTTP`);
@@ -282,11 +273,10 @@ for (const runId of ["run.northstar.cr.retry", "run.northstar.cr.repeat"]) {
 }
 const cliReadiness = JSON.parse((await runInspectCommand(["readiness", "--company", "northstar-commerce", "--pack", "aao.company-research@1.0.0", "--format", "json"], sharedSource)).output);
 const httpReadiness = (await sharedApp.inject({ method: "GET", url: "/api/v1/inspection/companies/northstar-commerce/packs/aao.company-research@1.0.0/diagnostics", headers: loopbackHeaders })).json();
-const uiReadiness = (await sharedApp.inject({ method: "GET", url: "/control-center/companies/northstar-commerce/packs/aao.company-research@1.0.0", headers: loopbackHeaders })).body;
+const uiReadiness = (await sharedStudio("/companies/northstar-commerce/packs/aao.company-research@1.0.0/readiness")).report;
 const statuses = (report) => report.requirements.map((r) => `${r.requiredRef}=${r.status}`).join("|");
 assert(statuses(cliReadiness) === statuses(httpReadiness), "CLI requirement statuses = HTTP");
-const uiStatuses = [...uiReadiness.matchAll(/data-requirement-ref="([^"]*)" data-requirement-status="([^"]*)"/g)].map((m) => `${m[1].replace(/&gt;/g, ">")}=${m[2]}`).join("|");
-assert(uiStatuses === statuses(httpReadiness), "UI requirement statuses = HTTP");
+assert(statuses(uiReadiness) === statuses(httpReadiness), "UI requirement statuses = HTTP");
 assert(httpReadiness.requirements.filter((r) => r.status === "MISSING").length >= 2, "Shared source reports both missing requirements");
 await sharedApp.close();
 

@@ -1,8 +1,8 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildApp } from "@aao/control-plane/app";
+import { buildApp, createStudioHost, createStudioSessionStore } from "@aao/control-plane/app";
 import { auditStreamIdForRun, type AuditPort, type Principal } from "@aao/contracts";
 import {
   ARBOR_ACTORS,
@@ -271,11 +271,36 @@ async function hostileModelRun(invoke: Parameters<typeof hostileModel>[0], relia
 
 // --- Control Center ---
 
-async function controlCenter() {
-  const app = buildApp({ inspectionSource: await createCanonicalDemoInspectionSource() });
+const STUDIO_ORIGIN = "http://127.0.0.1:3000";
+const STUDIO_SOURCE = fileURLToPath(new URL(import.meta.url.includes("/dist/") ? "../../../../apps/studio" : "../../../apps/studio", import.meta.url));
+
+/** A demo Studio host over one inspection source, serving the real Studio page (built when available). */
+async function controlCenter(inspectionSource?: Parameters<typeof createStudioHost>[0]["inspectionSource"]) {
+  const source = inspectionSource ?? await createCanonicalDemoInspectionSource();
+  const sessions = createStudioSessionStore();
+  const built = join(STUDIO_SOURCE, "dist");
+  const app = buildApp({
+    inspectionSource: source,
+    studio: createStudioHost({ mode: "demo", inspectionSource: source, allowedOrigin: STUDIO_ORIGIN }),
+    studioSessions: sessions,
+    studioDistRoot: existsSync(join(built, "index.html")) ? built : STUDIO_SOURCE,
+  });
   const request = (url: string, headers: Record<string, string> = {}, method: "GET" | "POST" | "DELETE" = "GET") =>
     app.inject({ method, url, headers: { host: "127.0.0.1:3000", ...headers } });
-  return { app, request };
+  const signIn = async () => {
+    const login = await app.inject({ method: "POST", url: "/api/v1/studio/session", headers: { host: "127.0.0.1:3000", "content-type": "application/json" }, payload: { token: sessions.bootstrapToken } });
+    check(login.statusCode === 200, `Studio sign-in ${login.statusCode}`);
+    return String(login.headers["set-cookie"]).split(";")[0]!;
+  };
+  return { app, request, signIn };
+}
+
+/** CSP header → directive map, so assertions compare exact source lists rather than substrings. */
+function cspDirectives(header: unknown): Map<string, string> {
+  return new Map(String(header).split(";").map((part) => part.trim()).filter(Boolean).map((part) => {
+    const [name = "", ...sources] = part.split(/\s+/);
+    return [name, sources.join(" ")] as const;
+  }));
 }
 
 // --- MCP ---
@@ -1210,7 +1235,7 @@ export const SECURITY_CASES: readonly SecurityCase[] = Object.freeze([
       const cc = await controlCenter();
       try {
         const statuses = [];
-        for (const url of ["/api/v1/inspection/overview", "/control-center", "/"]) {
+        for (const url of ["/api/v1/inspection/overview", "/control-center", "/", "/studio", "/api/v1/studio/companies"]) {
           for (const host of ["evil.example", "192.168.1.20:3000", "127.0.0.1.evil.example"]) statuses.push((await cc.request(url, { host })).statusCode);
         }
         check(statuses.every((s) => s === 403), statuses.join(","));
@@ -1244,16 +1269,18 @@ export const SECURITY_CASES: readonly SecurityCase[] = Object.freeze([
   {
     id: "control-center.read-only",
     area: "control_center",
-    invariant: "Mutating methods are refused; the UI has no forms or scripts",
+    invariant: "Mutating methods are refused; legacy UI routes only redirect to the attested Studio origin",
     async run() {
       const cc = await controlCenter();
       try {
         const post = await cc.request("/api/v1/inspection/runs", {}, "POST");
         const del = await cc.request("/api/v1/inspection/runs/run.any", {}, "DELETE");
         check(post.statusCode === 405 && del.statusCode === 405, `${post.statusCode},${del.statusCode}`);
-        const html = await cc.request("/control-center");
-        check(!/<form|<script|<button/i.test(html.body), "UI contains mutating affordances");
-        return "405; no forms/scripts";
+        const legacyPost = await cc.request("/control-center", {}, "POST");
+        check(legacyPost.statusCode === 405, `legacy POST ${legacyPost.statusCode}`);
+        const legacy = await cc.request("/control-center");
+        check(legacy.statusCode === 302 && legacy.headers.location === `${STUDIO_ORIGIN}/studio` && legacy.body === "", `${legacy.statusCode} ${String(legacy.headers.location)}`);
+        return "405; legacy UI is an empty redirect";
       } finally {
         await cc.app.close();
       }
@@ -1262,16 +1289,25 @@ export const SECURITY_CASES: readonly SecurityCase[] = Object.freeze([
   {
     id: "control-center.html-hardening-and-demo-provenance",
     area: "control_center",
-    invariant: "HTML has a no-script, no-framing CSP and an explicit DEMO DATA banner",
+    invariant: "Studio HTML runs same-origin script files only (no inline, no eval), is never framed, and demo data is labelled",
     async run() {
       const cc = await controlCenter();
       try {
-        const html = await cc.request("/control-center");
-        const csp = String(html.headers["content-security-policy"]);
-        check(html.statusCode === 200 && csp.includes("default-src 'none'") && csp.includes("frame-ancestors 'none'"), csp);
+        const html = await cc.request("/studio");
+        const header = String(html.headers["content-security-policy"]);
+        const csp = cspDirectives(header);
+        check(html.statusCode === 200, `status ${html.statusCode}`);
+        check(csp.get("default-src") === "'none'" && csp.get("frame-ancestors") === "'none'" && csp.get("base-uri") === "'none'", header);
+        check(csp.get("script-src") === "'self'" && csp.get("style-src") === "'self'" && csp.get("connect-src") === "'self'", header);
+        check(!/unsafe-inline|unsafe-eval/.test(header), header);
         check(html.headers["x-content-type-options"] === "nosniff", "nosniff missing");
-        check(html.body.includes("DEMO DATA — NOT LIVE OPERATIONS"), "demo banner missing");
-        return "CSP + demo banner";
+        check(html.body === readFileSync(join(existsSync(join(STUDIO_SOURCE, "dist/index.html")) ? join(STUDIO_SOURCE, "dist") : STUDIO_SOURCE, "index.html"), "utf8"), "not the Studio page");
+        const scripts = [...html.body.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
+        check(scripts.length > 0 && scripts.every(([, attributes = "", body = ""]) => /\bsrc="\/(?!\/)/.test(attributes) && body.trim() === ""), "inline or external script in Studio HTML");
+        check(!/\son[a-z]+\s*=/i.test(html.body), "inline event handler in Studio HTML");
+        const project = await cc.request("/api/v1/studio/project", { cookie: await cc.signIn() });
+        check(project.json().dataClass === "demonstration" && String(project.json().provenance.label).includes("DEMO DATA"), "demo provenance missing");
+        return "script-src 'self' only + demo provenance";
       } finally {
         await cc.app.close();
       }
@@ -1487,19 +1523,20 @@ export const SECURITY_CASES: readonly SecurityCase[] = Object.freeze([
         workflows: [proof.workflow],
         knownRuns: [{ runId: "run.sec.leak", companyId: "northstar-commerce", authoritativeRun: result.execution.run, traceEvents, approvalRecords: [approval], workflow: proof.workflow }],
       });
-      const app = buildApp({ inspectionSource: source });
+      const cc = await controlCenter(source);
       try {
-        for (const url of ["/api/v1/inspection/runs/run.sec.leak", "/api/v1/inspection/runs/run.sec.leak/trace", "/api/v1/inspection/runs/run.sec.leak/analysis", "/control-center/runs/run.sec.leak"]) {
-          const r = await app.inject({ method: "GET", url, headers: { host: "127.0.0.1" } });
+        const cookie = await cc.signIn();
+        for (const url of ["/api/v1/inspection/runs/run.sec.leak", "/api/v1/inspection/runs/run.sec.leak/trace", "/api/v1/inspection/runs/run.sec.leak/analysis", "/api/v1/studio/runs/run.sec.leak"]) {
+          const r = await cc.request(url, { cookie });
           check(r.statusCode === 200, `${url} → ${r.statusCode}`);
           check(!r.body.includes(FIXTURE_SECRET), `${url} exposes the secret`);
         }
       } finally {
-        await app.close();
+        await cc.app.close();
       }
       const cli = formatRunInspectionText(await createOperatorInspectionService(source).getRunInspection("run.sec.leak"));
       check(!cli.includes(FIXTURE_SECRET), "CLI output exposes the secret");
-      return "absent from Trace, 4 API/HTML routes and CLI text";
+      return "absent from Trace, 4 API and Studio routes and CLI text";
     },
   },
 ]);

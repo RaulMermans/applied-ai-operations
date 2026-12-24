@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
-import { OperatorInspectionError, normalizeInspectionError } from "@aao/operator-inspection";
+import { OperatorInspectionError, executionCounterRows, formatTokenUsageText, normalizeInspectionError } from "@aao/operator-inspection";
 import { StudioOverviewSchema, StudioProjectSchema, StudioSessionSchema } from "./contracts.js";
 import { parseCookie, type StudioSessionRecord, type StudioSessionStore } from "./session.js";
 import type { StudioHostContext } from "./project-source.js";
@@ -208,6 +208,11 @@ export function registerStudioRoutes(
       durable: detail.durable ?? null,
       inspection: detail.inspection ?? null,
       advanced: detail.advanced ?? null,
+      // Rendered by the formatters the CLI uses, so Studio cannot word or count evidence differently.
+      counters: detail.advanced ? executionCounterRows(detail.advanced).map(([label, value]) => ({ label, value })) : [],
+      nodeTokenUsage: Object.fromEntries(
+        (detail.advanced?.nodes ?? []).flatMap((node) => node.tokenUsage ? [[node.nodeId, formatTokenUsageText(node.tokenUsage)]] : []),
+      ),
       operations: detail.operations ?? [],
       workflow: detail.workflow ?? null,
     };
@@ -282,6 +287,21 @@ export function registerStudioRoutes(
     const pack = describeStudioPack(id);
     if (!pack) throw new OperatorInspectionError("INSPECTION_NOT_FOUND", `Unknown capability pack '${id}'.`);
     return { pack };
+  }));
+  app.get("/api/v1/studio/companies", read(async () => {
+    try {
+      const companies = await host.inspection.listCompanies();
+      const { compatibility } = await host.inspection.listCapabilityPacks();
+      return { companies, compatibility };
+    } catch (err) {
+      const normalized = normalizeInspectionError(err);
+      if (normalized.code !== "INSPECTION_SOURCE_UNAVAILABLE") throw normalized;
+      return { companies: [], compatibility: [], unavailableReason: normalized.message };
+    }
+  }));
+  app.get("/api/v1/studio/companies/:companyId/packs/:packRef/readiness", read(async (request) => {
+    const { companyId, packRef } = request.params as { companyId: string; packRef: string };
+    return { report: await host.inspection.getIntegrationDiagnostics(companyId, packRef) };
   }));
   app.get("/api/v1/studio/evaluations", read(async () => listRegisteredSuites(host.evalRoot)));
   app.get("/api/v1/studio/evaluations/:id", read(async (request) => {

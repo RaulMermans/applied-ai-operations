@@ -148,6 +148,6 @@ All three surfaces render the same `AdvancedRunInspection` DTO. Counter rows and
 
 - **CLI**: `aao inspect run <runId> --view nodes` shows counters and the node map. `--view timeline` shows counters and one line per node attempt.
 - **HTTP**: `GET /api/v1/inspection/runs/:runId/analysis`.
-- **UI**: `/control-center/runs/:runId[?nodeId=…]` shows counter cards, the node map, node detail and node attempts. When advanced inspection is unavailable it says so with the error code instead of showing figures.
+- **UI**: Studio `#/runs/:runId` shows counters, the node map, node detail and node attempts. When advanced inspection is unavailable it says so instead of showing figures.
 
-The Sprint 28 compiled smoke asserts that the CLI, HTTP and UI counters, attempts, token accounting and requirement statuses are identical over one shared source.
+The Sprint 28 compiled smoke asserts that the CLI, HTTP and Studio API counters, attempts, token accounting and requirement statuses are identical over one shared source.

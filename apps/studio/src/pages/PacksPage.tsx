@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { api, type StudioPackDetail, type StudioPackRow } from "../api";
 import { CopyId } from "../copy";
+import { PackReadiness } from "../PackReadiness";
 import { StatusBadge } from "../status";
 
-export function PacksPage({ selectedId }: { selectedId?: string }) {
+export function PacksPage({ selectedId, companyId }: { selectedId?: string; companyId?: string }) {
   const [query, setQuery] = useState("");
   const [rows, setRows] = useState<StudioPackRow[] | null>(null);
   const [detail, setDetail] = useState<StudioPackDetail | null>(null);
@@ -21,6 +22,7 @@ export function PacksPage({ selectedId }: { selectedId?: string }) {
   if (error && !rows) return <div className="error">{error}</div>;
   if (!rows) return <div className="loading">Loading capability catalog…</div>;
   return (
+    <>
     <div className="split">
       <div className="panel">
         <h2>Catalog</h2>
@@ -43,6 +45,7 @@ export function PacksPage({ selectedId }: { selectedId?: string }) {
       </div>
       <div className="panel">
         <h2>Adoption requirements</h2>
+        {error ? <div className="error">{error}</div> : null}
         {!detail ? <div className="empty">Select a versioned pack. READY requires trusted registration evidence, not this catalog listing.</div> : (
           <>
             <p className="hint">{detail.businessPurpose}</p>
@@ -78,5 +81,7 @@ export function PacksPage({ selectedId }: { selectedId?: string }) {
         )}
       </div>
     </div>
+    {detail ? <PackReadiness packIdentity={detail.summary.identity} companyId={companyId} /> : null}
+    </>
   );
 }

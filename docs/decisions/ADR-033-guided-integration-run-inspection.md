@@ -3,6 +3,8 @@
 - Status: Accepted (Sprint 28)
 - Supersedes: none. Builds on ADR-030 (Company Configuration Portability), ADR-031 (Capability Packs & Reusable Templates), and ADR-032 (Operator Inspection & Control Center Foundation).
 
+> Browser pages superseded by [ADR-046](ADR-046-studio-is-the-only-operator-ui.md) (Sprint 40).
+
 ## Context
 
 Sprints 22–27 established:
