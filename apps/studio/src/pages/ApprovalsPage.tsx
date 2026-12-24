@@ -27,8 +27,16 @@ export function ApprovalsPage({
     api.approvals().then((body) => setRows(body.approvals)).catch((err: Error) => setError(err.message));
   }, []);
   useEffect(() => {
-    if (!selectedId) { setDetail(null); return; }
-    api.approval(selectedId).then((body) => setDetail(body.approval)).catch((err: Error) => setError(err.message));
+    // Never leave another Approval's decision buttons on screen while this one loads or fails.
+    setDetail(null);
+    setError(null);
+    setResult(null);
+    if (!selectedId) return;
+    let current = true;
+    api.approval(selectedId)
+      .then((body) => { if (current) setDetail(body.approval); })
+      .catch((err: Error) => { if (current) setError(err.message); });
+    return () => { current = false; };
   }, [selectedId]);
 
   const resolve = async (decision: "approved" | "rejected") => {

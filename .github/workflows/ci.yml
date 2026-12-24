@@ -55,6 +55,9 @@ jobs:
       - name: Lint
         run: pnpm lint
 
+      - name: Studio component and flow tests
+        run: pnpm --filter @aao/studio test
+
       - name: Test
         run: pnpm test
 

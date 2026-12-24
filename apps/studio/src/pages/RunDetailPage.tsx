@@ -34,10 +34,14 @@ export function RunDetailPage({
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
+    let current = true;
+    setError(null);
     api.run(runId).then((body) => {
+      if (!current) return;
       setDetail(body);
       setSelected(body.summary.currentNodeId ?? body.workflow?.nodes[0]?.id);
-    }).catch((err: Error) => setError(err.message));
+    }).catch((err: Error) => { if (current) setError(err.message); });
+    return () => { current = false; };
   }, [runId, refreshKey]);
 
   const overlay = useMemo(() => {
