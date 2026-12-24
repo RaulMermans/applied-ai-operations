@@ -16,7 +16,7 @@ import { createScriptedQualificationAdapter } from "./scripted-model.js";
 export const ANALYST: Principal = { id: "demo.analyst", type: "user" };
 export const MANAGER: Principal = { id: "demo.manager", type: "user" };
 
-export const registrations = [{ id: "account-qualification", version: "1.0.0", source: "workflows/account-qualification.yaml" }];
+export const registrations = [{ id: "account-qualification", version: "1.1.0", source: "workflows/account-qualification.yaml" }];
 
 const governance = defineGovernance({
   actors: [ANALYST, MANAGER],

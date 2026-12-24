@@ -4,7 +4,7 @@ import { ASSESS_POLICY_REF } from "./model-request.js";
 export const accountQualificationWorkflow = defineWorkflow({
   schemaVersion: 1,
   id: "account-qualification",
-  version: "1.0.0",
+  version: "1.1.0",
   name: "CRM account qualification",
   entryNodeId: "intake",
   nodes: [
@@ -14,7 +14,7 @@ export const accountQualificationWorkflow = defineWorkflow({
     { id: "build_model_request", kind: "deterministic", config: { executorRef: { id: "qualification.build_model_request", version: "1.0.0" } } },
     { id: "assess", kind: "model", config: { modelPolicyRef: ASSESS_POLICY_REF, requestStateKey: "modelRequest", resultStateKey: "modelResult" } },
     { id: "validate", kind: "deterministic", config: { executorRef: { id: "qualification.validate", version: "1.0.0" } } },
-    { id: "approve", kind: "approval", config: { subjectStateKey: "proposal", permissionClasses: ["external_side_effect"], requiredApproverRoleIds: ["manager"], allowSelfApproval: false } },
+    { id: "approve", kind: "approval", config: { subjectStateKey: "proposal", permissionClasses: ["external_side_effect"], requiredApproverRoleIds: ["manager"], allowSelfApproval: false, editPolicy: { editable: [{ path: "arguments.newType", allowedValues: ["Customer", "Partner", "Investor", "Reseller"], when: { path: "arguments.mode", equals: "update" } }] } } },
     { id: "apply", kind: "tool", config: { toolRef: { id: "espocrm.account.apply_qualification", version: "1.0.0" }, inputStateKey: "proposal", resultStateKey: "applyResult" } },
     { id: "done", kind: "final_output", config: {} },
   ],

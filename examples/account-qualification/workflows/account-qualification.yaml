@@ -1,6 +1,6 @@
 schemaVersion: 1
 id: account-qualification
-version: "1.0.0"
+version: "1.1.0"
 name: CRM account qualification
 description: Retrieve a synthetic EspoCRM account, bound a model assessment, wait for eligible human approval, then apply the exact approved qualification change.
 entryNodeId: intake
@@ -48,6 +48,11 @@ nodes:
       permissionClasses: [external_side_effect]
       requiredApproverRoleIds: [manager]
       allowSelfApproval: false
+      editPolicy:
+        editable:
+          - path: arguments.newType
+            allowedValues: [Customer, Partner, Investor, Reseller]
+            when: { path: arguments.mode, equals: update }
   - id: apply
     kind: tool
     config:
