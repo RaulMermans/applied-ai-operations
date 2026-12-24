@@ -92,4 +92,35 @@ describe("App", () => {
     expect(await screen.findByRole("region", { name: "Execution summary" })).toBeTruthy();
     expect(calls.map((call) => call.key)).toContain(key);
   });
+
+  it("renders hostile evidence as text, and gives an inspection session no usable mutation control", async () => {
+    const hostile = '<img src=x onerror="alert(1)"><script>alert(2)</script>';
+    const base = runDetail();
+    stubFetch({
+      "GET /session": session(), "GET /project": project,
+      "GET /runs/run.1": runDetail({
+        summary: { ...base.summary, status: "WAITING_FOR_APPROVAL", companyId: hostile },
+        advanced: { ...base.advanced!, diagnostics: [{ code: "X", severity: "info", observed: hostile, explanation: "", suggestedCheck: hostile }] },
+      }),
+    });
+    render(<App />);
+    const main = await screen.findByRole("main");
+    await screen.findByRole("region", { name: "Run diagnostics" });
+    expect(main.textContent).toContain(hostile);
+    expect(main.querySelector("script, img")).toBeNull();
+    expect(main.querySelector("form")).toBeNull();
+    const mutations = [...main.querySelectorAll("button")].filter((item) => /^\s*(resume|approve|reject|cancel|run|start)\b/i.test(item.textContent ?? ""));
+    expect(mutations.map((item) => item.textContent)).toEqual(["Resume"]);
+    expect(mutations.every((item) => item.disabled)).toBe(true);
+  });
+
+  it("links every listed Run to its inspector", async () => {
+    window.location.hash = "#/runs";
+    stubFetch({ "GET /session": session(), "GET /project": project, "GET /runs": { runs: [{ ...runDetail().summary, status: "UNKNOWN", statusSource: "unavailable" }] }, "GET /runs/run.1": runDetail() });
+    render(<App />);
+    const cell = await screen.findByText("run.1");
+    expect(cell.closest("tr")!.textContent).toContain("UNKNOWN");
+    fireEvent.click(cell);
+    expect(await screen.findByRole("region", { name: "Execution summary" })).toBeTruthy();
+  });
 });
