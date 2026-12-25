@@ -8,7 +8,7 @@ Since Sprint 11, `@aao/governance` resolves a host-attested actor through roles,
 
 | Question | Owner | Status |
 | --- | --- | --- |
-| **Identity**: who is this actor? | The trusted host (authentication) | Not implemented in AAO |
+| **Identity**: who is this actor? | The trusted host (authentication) | Outside this package. Hosted Studio signs people in with OpenID Connect ([ADR-052](../decisions/ADR-052-hosted-auth-and-multi-tenancy.md)) |
 | **Runtime support**: can this runtime version safely execute this permission class at all? | Tool Runtime support gate | `read_only`, `write_draft` only |
 | **Authorization**: may this attested actor perform this action in this context? | `@aao/authorization` | Implemented (Sprint 9) |
 | **Approval**: does a human have to confirm this particular execution? | Future approval engine | Not implemented |

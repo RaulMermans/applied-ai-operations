@@ -85,6 +85,9 @@ describe("project contract and inert inspection", () => {
     const data = manifest(project); data.requirements.environment = ["SECRET_TEST_VALUE"]; saveManifest(project, data);
     const result = await cli(project, "doctor", "--format", "json");
     expect(result.stdout).toContain("PROJECT_ENV_MISSING");
+    // Hosted mode asks about one tenant's environment, not the process's (ADR-052).
+    const missing = (environment: Record<string, string>) => inspectProject(project, "0.1.0-alpha.9", environment).diagnostics.some((item) => item.code === "PROJECT_ENV_MISSING");
+    expect([missing({ SECRET_TEST_VALUE: "set" }), missing({ ...process.env as Record<string, string> })]).toEqual([false, true]);
     expect(result.stdout).not.toContain("sk-live");
   });
   it("compiles a workflow statically but does not claim host readiness", async () => {

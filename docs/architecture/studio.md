@@ -77,6 +77,10 @@ When `AAO_REMOTE_APPROVAL_PUBLIC_URL` is set, `aao studio --project` starts a se
 | `AAO_REMOTE_APPROVAL_PORT` | Local port, 4100 by default |
 | `AAO_REMOTE_APPROVAL_TTL_MINUTES` | 60 by default, 1440 at most |
 
+## Hosted sign-in
+
+With `AAO_AUTH_MODE=hosted-oidc`, a separate server serves Studio to several people. Studio then shows a sign-in link instead of the token field, and the person, tenant, and roles in the header. Admins manage members and API keys under Settings. When the server no longer accepts the session, Studio removes everything it had loaded. The server checks tenant and role on every request; what Studio hides is only a convenience. See [ADR-052](../decisions/ADR-052-hosted-auth-and-multi-tenancy.md) and the [guide](../guides/hosted-installation.md).
+
 ## Several workers
 
 When the project host returns a shared backend, Studio queues start, resume, and retry instead of running them. Overview counts queued, running, and parked work. A Run shows its worker, its attempt, and the time of the next retry. In this mode the in-process write queue and the filesystem writer lock are not used. See [ADR-051](../decisions/ADR-051-durable-multi-worker-runtime.md).

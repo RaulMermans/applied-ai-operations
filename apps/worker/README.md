@@ -4,6 +4,8 @@ The AAO worker process. It claims durable jobs from a project's shared backend a
 
 It loads the requester host of one project, which is project code that you must trust. The host must return a `durability` backend, for example from `@aao/durability-postgres`. A worker never approves anything.
 
+It acts for the requester stored with each Run and signs its own steps as `worker:<id>`. With `AAO_AUTH_MODE=hosted-oidc` and `AAO_HOSTED_CONFIG`, one worker serves every tenant of the installation in turn ([guide](https://github.com/raulmermans/applied-ai-operations/blob/main/docs/guides/hosted-installation.md)).
+
 ```bash
 AAO_PROJECT_ROOT=/path/to/project AAO_DATABASE_URL=postgres://… aao-worker
 ```

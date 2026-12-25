@@ -147,7 +147,7 @@ export async function runStudioSecurity() {
     if (![0, 1].includes(audit.code)) throw new Error(`npm audit did not complete\n${audit.stderr}`);
     const auditReport = JSON.parse(audit.stdout);
     // The audit says nothing about a package that did not get installed.
-    for (const name of ["pg", "@aao/durability-postgres", "@aao/worker"]) if (!existsSync(join(consumerDir, "node_modules", name, "package.json"))) throw new Error(`${name} is missing from the audited install`);
+    for (const name of ["pg", "jose", "openid-client", "@aao/durability-postgres", "@aao/worker"]) if (!existsSync(join(consumerDir, "node_modules", name, "package.json"))) throw new Error(`${name} is missing from the audited install`);
     const auditBytes = `${JSON.stringify(auditReport, null, 2)}\n`;
     writeFileSync(join(evidenceDirectory, "npm.json"), auditBytes);
     const lock = existsSync(join(consumerDir, "package-lock.json")) ? JSON.parse(readFileSync(join(consumerDir, "package-lock.json"), "utf8")) : { packages: {} };
@@ -169,8 +169,8 @@ export async function runStudioSecurity() {
       reactInstalledAsPackage,
     };
     report.controlPlane = {
-      productionPackages: installed.filter((item) => item.name === "fastify" || item.name.startsWith("@fastify/") || item.name === "zod" || item.name === "pg" || item.name.startsWith("pg-") || item.name.startsWith("@aao/")),
-      notices: ["fastify", "zod", "pg"].map((name) => ({ name, license: "MIT", notice: licenseFor(name) })),
+      productionPackages: installed.filter((item) => item.name === "fastify" || item.name.startsWith("@fastify/") || item.name === "zod" || ["pg", "jose", "openid-client", "oauth4webapi"].includes(item.name) || item.name.startsWith("pg-") || item.name.startsWith("@aao/")),
+      notices: ["fastify", "zod", "pg", "jose", "openid-client"].map((name) => ({ name, license: "MIT", notice: licenseFor(name) })),
     };
     report.frontend = {
       declaredBuildDependencies: ["react", "react-dom", "lucide-react"],

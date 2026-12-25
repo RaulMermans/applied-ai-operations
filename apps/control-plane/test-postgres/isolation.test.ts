@@ -50,6 +50,12 @@ describe("1. another tenant's identifiers", () => {
     expect(JSON.stringify(audit.events)).not.toContain(mallory.id);
   });
 
+  it("a tenant's own settings decide what Studio shows, and no value is shown", async () => {
+    const [settings, integrations] = [await alice.studio("/settings"), await alice.studio("/integrations")];
+    expect(settings.body.project).toMatchObject({ executionMode: "live", durabilityBackend: "postgres" });
+    expect(`${settings.text}${integrations.text}`).not.toMatch(/key-of-|hook-secret|SECRETPATH|A declared environment key is missing/);
+  });
+
   it("a session cookie cannot be moved to another tenant", async () => {
     const [name, value] = [...mallory.cookies][0]!;
     const [, id, signature] = value.split(".");

@@ -104,9 +104,14 @@ export function buildStudioArtifacts(options = {}) {
       verifyImports(stage, release, selected);
       return packOne({ name, stage, extraAllowed: extraFiles.flatMap((file) => walk(join(stage, file)).map((path) => `package/${relative(stage, path)}`)), output });
     };
+    // Only hosted sign-in uses the Postgres backend (ADR-052), so a local install is not asked to have it.
+    const hostedOnly = "@aao/durability-postgres";
+    const controlDependencies = releaseDependencies(JSON.parse(readFileSync(join(root, "apps/control-plane/package.json"), "utf8")).dependencies, selected);
+    delete controlDependencies[hostedOnly];
     const controlArtifact = packNode({
       name: "@aao/control-plane", directory: "apps/control-plane", entry: "studio/start.js",
-      overrides: { main: "./dist/studio/start.js", types: "./dist/studio/start.d.ts", optionalDependencies: { "@aao/studio": STUDIO_PACK_VERSION } },
+      overrides: { main: "./dist/studio/start.js", types: "./dist/studio/start.d.ts", optionalDependencies: { "@aao/studio": STUDIO_PACK_VERSION },
+        dependencies: controlDependencies, peerDependencies: { [hostedOnly]: STUDIO_PACK_VERSION }, peerDependenciesMeta: { [hostedOnly]: { optional: true } } },
     });
     const postgresArtifact = packNode({
       name: "@aao/durability-postgres", directory: "packages/durability-postgres", entry: "index.js", extraFiles: ["migrations"],
@@ -124,7 +129,7 @@ export function buildStudioArtifacts(options = {}) {
       limitations: [
         PACK_SCAN_LIMITATION,
         "Studio is optional. React is bundled into compiled assets and is not a Framework SDK dependency.",
-        "The Postgres backend and the worker are optional. Local use needs neither.",
+        "The Postgres backend and the worker are optional. Local use needs neither. Hosted sign-in needs both.",
         "npm scope ownership and public publication are unverified.",
       ],
     };

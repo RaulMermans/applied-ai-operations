@@ -29,7 +29,9 @@ on:
 # shortcut is deprecated and cannot skip core qualification. Benchmarks are
 # skipped when CI=true. The `postgres` job is separate (Sprint 43, ADR-051):
 # it runs the multi-worker suite against a real Postgres, with real processes,
-# and fails if there is no database. Nothing in `verify` needs one.
+# and fails if there is no database. It also runs hosted sign-in and tenant
+# isolation (Sprint 44, ADR-052) against a local OIDC provider double.
+# Nothing in `verify` needs a database.
 jobs:
   verify:
     runs-on: ubuntu-latest
@@ -120,7 +122,7 @@ jobs:
       - name: Build
         run: pnpm build
 
-      - name: Multi-worker runtime on Postgres (crash, takeover, contention, restart, provider errors)
+      - name: Multi-worker runtime, tenant isolation, and hosted OIDC sign-in on Postgres
         run: pnpm test:postgres
         env:
           AAO_TEST_DATABASE_URL: postgres://postgres:ci-only@127.0.0.1:5432/postgres

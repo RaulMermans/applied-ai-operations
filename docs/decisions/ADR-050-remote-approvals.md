@@ -34,7 +34,7 @@ The Approval record and Audit hold the channel (`studio`, `remote-link`, or `rem
 
 ## Consequences
 
-- A link proves possession, not identity. Anyone who holds a valid link can decide as the named reviewer until it is used or expires. The channel that carries it must be private to that reviewer. OIDC sign-in at the page is the way to close this (Sprint 43 or later).
+- A link proves possession, not identity. Anyone who holds a valid link can decide as the named reviewer until it is used or expires. The channel that carries it must be private to that reviewer. Hosted mode closes this with sign-in at the page ([ADR-052](ADR-052-hosted-auth-and-multi-tenancy.md)). In local mode it still applies.
 - One reviewer per project, as today.
 - Refused tokens are not written to Audit. Anyone can produce them, and they would let a stranger grow the chain. A refusal by Governance is written.
 - There is no rate limit in the listener. A token cannot be guessed, and requests are bounded in size. A public proxy should still limit requests.

@@ -65,7 +65,7 @@ export async function createTenantRuntime(options: {
   const publicOrigin = installation.config.publicOrigin;
   const remoteConfig = tenantRemoteConfig(config, options.env, { tokenSecret: deriveKey(options.secret, "remote-approval"), publicOrigin });
   const remote = remoteConfig ? createRemoteApprovals({
-    config: remoteConfig, operations, studio: createProjectStudioAggregation(root, undefined, backend), studioUrl: `${publicOrigin}/studio`,
+    config: remoteConfig, operations, studio: createProjectStudioAggregation(root, undefined, backend, environment), studioUrl: `${publicOrigin}/studio`,
     tenant: {
       id: config.id, name: config.name,
       async reviewersFor(requesterId) {
@@ -75,8 +75,8 @@ export async function createTenantRuntime(options: {
     },
   }) : undefined;
   const host = createStudioHost({
-    mode: "project", projectRoot: root, inspectionSource: createProjectInspectionSource(root, undefined, backend), operations,
-    ...(remote ? { remote } : {}), allowedOrigin: publicOrigin, executionMode: environment.AAO_EXECUTION_MODE ?? "fixture",
+    mode: "project", projectRoot: root, inspectionSource: createProjectInspectionSource(root, undefined, backend, environment), operations,
+    ...(remote ? { remote } : {}), allowedOrigin: publicOrigin, environment,
   });
   return { config, scope, host, ...(remote ? { remote } : {}) };
 }

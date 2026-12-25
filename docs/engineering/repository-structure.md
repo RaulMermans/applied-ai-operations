@@ -79,6 +79,8 @@ A Fastify HTTP process. `src/app.ts` owns Fastify construction and route registr
 
 Routes: `GET /health/live` (is the process alive) and `GET /health/ready` (have the dependencies that currently exist — none yet — initialized). There is no database, queue, workflow runtime, model provider, or configured MCP server to check readiness against yet, so readiness is not faked for systems that do not exist.
 
+`src/hosted-oidc-server.ts` is the entry of hosted mode, and `src/auth/` holds all of it: OpenID Connect, sessions, roles, API keys, and the runtime of each tenant. Its attack suites are in `test-postgres/` and use a local provider double. See [ADR-052](../decisions/ADR-052-hosted-auth-and-multi-tenancy.md).
+
 ## `apps/worker` — `@aao/worker`
 
 A separate process that runs durable jobs. `src/worker.ts` owns a small `CREATED → RUNNING → STOPPED` process-lifecycle abstraction (distinct from the canonical AAO Workflow/Run lifecycle in [runtime-lifecycle.md](../architecture/runtime-lifecycle.md), which this is not). `src/main.ts` owns process wiring: configuration loading, starting the worker, and stopping it on `SIGINT`/`SIGTERM`.
@@ -135,7 +137,7 @@ Production dependencies: `@aao/contracts`, `@aao/runtime`, `@aao/approval`, `@aa
 
 ## `packages/durability-postgres` — `@aao/durability-postgres`
 
-The optional Postgres implementation of `DurableBackend`, and the only package that depends on a Postgres driver. It holds the SQL migrations, the stores, the job queue with leases, and the `aao-postgres migrate` command. Its tests are in `test-postgres/` and run with `pnpm test:postgres`. See [ADR-051](../decisions/ADR-051-durable-multi-worker-runtime.md).
+The optional Postgres implementation of `DurableBackend`, and the only package that depends on a Postgres driver. It holds the SQL migrations, the stores, the job queue with leases, and the `aao-postgres migrate` command. Its tests are in `test-postgres/` and run with `pnpm test:postgres`. It also holds the tenant-scoped stores for hosted mode: members, sessions, API keys, and sign-in attempts. See [ADR-051](../decisions/ADR-051-durable-multi-worker-runtime.md) and [ADR-052](../decisions/ADR-052-hosted-auth-and-multi-tenancy.md).
 
 ## `packages/mcp-connector` — `@aao/mcp-connector`
 

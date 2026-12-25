@@ -23,4 +23,10 @@ export function createProjectHost() {
 
 With this backend, Studio queues work and only `@aao/worker` processes execute it. `aao run` and `aao resume` need the file store and refuse to write here.
 
-Tested with Postgres 16. Every table has `project_id` and `tenant_id` columns, but there is no isolation between tenants yet.
+`createPostgresBackend` uses the tenant `default`, for one operator. A hosted installation uses `createPostgresTenancy`, which gives every tenant its own scope. Row-level security then separates tenants, and it binds only a role that neither owns the tables nor is a superuser. Give that role its rights after every migration:
+
+```bash
+AAO_DATABASE_URL=postgres://… aao-postgres grant aao_runtime
+```
+
+See the [hosted installation guide](https://github.com/raulmermans/applied-ai-operations/blob/main/docs/guides/hosted-installation.md) and [ADR-052](https://github.com/raulmermans/applied-ai-operations/blob/main/docs/decisions/ADR-052-hosted-auth-and-multi-tenancy.md). Tested with Postgres 16.

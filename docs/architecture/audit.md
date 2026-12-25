@@ -48,7 +48,7 @@ Authoritative security / accountability action
 | `tool.access.denied` | the Authorization decision (recorder clock) | principal | toolExecutionId, attempt, nodeId, permission classes, Agent ref, Authorization reason code |
 | `run.cancellation.requested` | durable request, `occurredAt = requestedAt` | requester | optional bounded reason code |
 | `run.cancellation.applied` | the Run became CANCELLED, `occurredAt = RunRecord.updatedAt` | the accountable requester | step, nodeId, `requestedAt` |
-| `run.resumed` | an approved Run continued | the resumer (`aao.auto-resume` when automatic) | trigger, approvalId, approver, approval channel |
+| `run.resumed` | an approved Run continued | the resumer (`aao.auto-resume` when automatic, `worker:<id>` on Postgres) | trigger, approvalId, requester, approver, approval channel |
 | `run.external_retry.requested` | a retry was admitted | the person who asked | retry number, approvalId, basis of the admission |
 
 - **Only real capabilities.** Policy changes, operator overrides, kill switches, side-effect execution, deployments, and secret rotation are absent because those capabilities do not exist.

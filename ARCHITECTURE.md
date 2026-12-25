@@ -229,6 +229,8 @@ The reference store is local, single-host, and single-writer. No exactly-once cl
 
 Since Sprint 43, a project can select a shared Postgres backend instead. Studio then queues work, and `apps/worker` processes run it under a fenced lease. Any worker can continue a Run after a crash. The file store stays the default. See [ADR-051](docs/decisions/ADR-051-durable-multi-worker-runtime.md).
 
+Since Sprint 44, the control plane can also serve several people and tenants on that backend. People sign in with OpenID Connect, verified claims decide tenant and roles, every Run stores its requester, and row-level security separates tenants. Local mode needs none of it. See [ADR-052](docs/decisions/ADR-052-hosted-auth-and-multi-tenancy.md).
+
 ## Trace Runtime
 
 Sprint 15 adds `@aao/observability`, the canonical Trace Runtime. Trace is an observational projection of authoritative execution, never a second source of truth:

@@ -57,8 +57,8 @@ export interface StudioHostContext {
   readonly remote?: RemoteApprovals;
   readonly allowedOrigin: string;
   readonly protectInspection: boolean;
-  /** How the tenant's host runs. Without it, the process environment says so. */
-  readonly executionMode?: string;
+  /** What the tenant's host sees as its environment. Without it, the process environment counts. Never send it anywhere. */
+  readonly environment?: Readonly<Record<string, string | undefined>>;
 }
 
 export interface StudioAggregation {
@@ -255,10 +255,10 @@ interface OpenedStore {
   jobs(runIds?: readonly string[]): Promise<ReadonlyMap<string, DurableJob>>;
 }
 
-export function createProjectStudioAggregation(projectRoot: string, storeRootOverride?: string, backend?: DurableBackend): StudioAggregation {
+export function createProjectStudioAggregation(projectRoot: string, storeRootOverride?: string, backend?: DurableBackend, environment: Readonly<Record<string, string | undefined>> = process.env): StudioAggregation {
   const sdkVersion = FRAMEWORK_PIN;
   const loadCompiled = (workflowId: string): Workflow | undefined => {
-    const inspected = inspectProject(projectRoot, sdkVersion);
+    const inspected = inspectProject(projectRoot, sdkVersion, environment);
     const item = inspected.workflows.find((entry) => entry.id === workflowId);
     if (!item) return undefined;
     try {
@@ -271,7 +271,7 @@ export function createProjectStudioAggregation(projectRoot: string, storeRootOve
     }
   };
   const loadWorkflows = (): WorkflowSummary[] => {
-    const inspected = inspectProject(projectRoot, sdkVersion);
+    const inspected = inspectProject(projectRoot, sdkVersion, environment);
     if (!inspected.manifest) return [];
     const out: WorkflowSummary[] = [];
     for (const item of inspected.workflows) {
@@ -302,7 +302,7 @@ export function createProjectStudioAggregation(projectRoot: string, storeRootOve
         return undefined;
       }
     }
-    const inspected = inspectProject(projectRoot, sdkVersion);
+    const inspected = inspectProject(projectRoot, sdkVersion, environment);
     const relative = inspected.manifest?.durability?.store.root;
     if (!relative && !storeRootOverride) return undefined;
     try {
@@ -322,7 +322,7 @@ export function createProjectStudioAggregation(projectRoot: string, storeRootOve
 
   return {
     async project() {
-      const inspected = inspectProject(projectRoot, sdkVersion);
+      const inspected = inspectProject(projectRoot, sdkVersion, environment);
       const opened = await openStore();
       const workflowSource = inspected.manifest !== undefined;
       const runSource = opened !== undefined;
@@ -551,7 +551,7 @@ export function createProjectStudioAggregation(projectRoot: string, storeRootOve
         }));
     },
     async integrations() {
-      return projectIntegrations(projectRoot, false).map((item) => ({
+      return projectIntegrations(projectRoot, false, environment).map((item) => ({
         id: item.id,
         kind: item.kind === "crm" || item.kind === "model" || item.kind === "tool" ? item.kind : "tool",
         configured: item.declaredByProject,
@@ -568,8 +568,8 @@ export function createProjectStudioAggregation(projectRoot: string, storeRootOve
   };
 }
 
-export function createProjectInspectionSource(projectRoot: string, storeRootOverride?: string, backend?: DurableBackend): OperatorInspectionSource {
-  const aggregation = createProjectStudioAggregation(projectRoot, storeRootOverride, backend);
+export function createProjectInspectionSource(projectRoot: string, storeRootOverride?: string, backend?: DurableBackend, environment?: Readonly<Record<string, string | undefined>>): OperatorInspectionSource {
+  const aggregation = createProjectStudioAggregation(projectRoot, storeRootOverride, backend, environment);
   return {
     getProvenance: async () => provenanceFor("project"),
     getSourceStatuses: async () => (await aggregation.project()).inspectionSources,
@@ -615,7 +615,7 @@ export function createStudioHost(options: {
   operations?: StudioOperationRuntime;
   remote?: RemoteApprovals;
   allowedOrigin?: string;
-  executionMode?: string;
+  environment?: Readonly<Record<string, string | undefined>>;
 }): StudioHostContext {
   const allowedOrigin = options.allowedOrigin ?? "http://127.0.0.1:4000";
   const inspection = createOperatorInspectionService(options.inspectionSource);
@@ -627,12 +627,12 @@ export function createStudioHost(options: {
       dataClass: "persisted_local",
       evidenceKind: "persisted_local_record",
       inspection,
-      studio: createProjectStudioAggregation(options.projectRoot, options.storeRoot, options.operations?.backend),
+      studio: createProjectStudioAggregation(options.projectRoot, options.storeRoot, options.operations?.backend, options.environment),
       operations: options.operations,
       ...(options.remote ? { remote: options.remote } : {}),
       allowedOrigin,
       protectInspection: true,
-      ...(options.executionMode ? { executionMode: options.executionMode } : {}),
+      ...(options.environment ? { environment: options.environment } : {}),
     };
   }
   return {

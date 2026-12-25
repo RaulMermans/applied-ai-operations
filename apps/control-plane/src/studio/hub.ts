@@ -196,7 +196,7 @@ function statusOf(row: {
   return "unavailable";
 }
 
-export function projectIntegrations(projectRoot: string | undefined, hostLoaded: boolean): StudioIntegrationDetail[] {
+export function projectIntegrations(projectRoot: string | undefined, hostLoaded: boolean, environment: Readonly<Record<string, string | undefined>> = process.env): StudioIntegrationDetail[] {
   if (!projectRoot) {
     return CATALOG.map((item) => ({
       ...item,
@@ -209,7 +209,7 @@ export function projectIntegrations(projectRoot: string | undefined, hostLoaded:
       status: "catalog" as const,
     }));
   }
-  const inspected = inspectProject(projectRoot, FRAMEWORK_PIN);
+  const inspected = inspectProject(projectRoot, FRAMEWORK_PIN, environment);
   const declaredIntegrations = new Set(inspected.manifest?.requirements.integrations ?? []);
   const declaredModels = new Set(inspected.manifest?.requirements.models ?? []);
   const compiled = compiledToolRefs(projectRoot);
@@ -225,7 +225,7 @@ export function projectIntegrations(projectRoot: string | undefined, hostLoaded:
     if (declared && !hostLoaded) remediation.push("The trusted host did not load. Build host.entry and restart Studio.");
     if (declared && hostLoaded && !usedByPlan) remediation.push("The compiled plan does not reference this integration's Tools. Registration is not inferred from the manifest declaration.");
     if (!item.connectivityVerified) remediation.push("Connectivity stays NOT_VERIFIED until a host-owned probe exists. Environment variables are not operational proof.");
-    if (item.id === "espocrm" && process.env.AAO_EXECUTION_MODE !== "live") remediation.push("Live EspoCRM verification remains SPRINT_35_LIVE_INTEGRATION_NOT_VERIFIED in this environment.");
+    if (item.id === "espocrm" && environment.AAO_EXECUTION_MODE !== "live") remediation.push("Live EspoCRM verification remains SPRINT_35_LIVE_INTEGRATION_NOT_VERIFIED in this environment.");
     return {
       ...item,
       declaredByProject: declared,

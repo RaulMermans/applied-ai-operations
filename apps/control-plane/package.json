@@ -15,6 +15,9 @@
     },
     "./package.json": "./package.json"
   },
+  "bin": {
+    "aao-hosted": "./dist/hosted-oidc-server.js"
+  },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",

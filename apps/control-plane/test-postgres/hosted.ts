@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { rmSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { inject } from "vitest";
 import { createPostgresTenancy } from "@aao/durability-postgres";
@@ -76,6 +76,10 @@ export async function startHosted() {
   };
   const file = join(root, "hosted.json");
   writeFileSync(file, JSON.stringify(config));
+  // The project needs this key. Only the tenants have it, never the process.
+  const manifest = JSON.parse(readFileSync(join(root, "aao.project.json"), "utf8")) as { requirements: { environment: string[] } };
+  manifest.requirements.environment = ["AAO_ESPOCRM_API_KEY"];
+  writeFileSync(join(root, "aao.project.json"), JSON.stringify(manifest));
   const projectId = `project.${randomBytes(6).toString("hex")}`;
   const databaseUrl = inject("runtimeDatabaseUrl");
   const env: Record<string, string> = {

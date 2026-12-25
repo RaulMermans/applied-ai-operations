@@ -47,6 +47,8 @@ A broker cannot commit together with the approval. The gap between "approved" an
 
 ## Hooks for Sprint 44
 
+Done since: see [ADR-052](ADR-052-hosted-auth-and-multi-tenancy.md). This section describes the state after Sprint 43.
+
 Every table has `project_id` and `tenant_id`. Queries scope by project. `tenant_id` has a fixed default, and nothing checks it. Row-level isolation, OIDC, and roles are not part of this decision.
 
 ## Alternatives rejected

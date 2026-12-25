@@ -256,12 +256,12 @@ export function registerStudioApi(app: FastifyInstance, gate: StudioGate): void 
     return { approval: detail };
   }));
   app.get("/api/v1/studio/integrations", read(async (host) => {
-    const details = projectIntegrations(host.projectRoot, host.operations?.capability.enabled === true);
+    const details = projectIntegrations(host.projectRoot, host.operations?.capability.enabled === true, host.environment);
     return { ...summarizeIntegrations(details), details };
   }));
   app.get("/api/v1/studio/integrations/:id", read(async (host, request) => {
     const id = (request.params as { id: string }).id;
-    const details = projectIntegrations(host.projectRoot, host.operations?.capability.enabled === true);
+    const details = projectIntegrations(host.projectRoot, host.operations?.capability.enabled === true, host.environment);
     const integration = details.find((item) => item.id === id);
     if (!integration) throw new OperatorInspectionError("INSPECTION_NOT_FOUND", `Unknown integration '${id}'.`);
     return { integration };
@@ -351,7 +351,7 @@ export function registerStudioApi(app: FastifyInstance, gate: StudioGate): void 
         name: project.name,
         frameworkVersion: project.frameworkVersion,
         readiness: project.readiness,
-        executionMode: hostedDemo ? "demonstration" : (host.executionMode ?? process.env.AAO_EXECUTION_MODE) === "live" ? "live" : host.mode === "demo" ? "demonstration" : "fixture",
+        executionMode: hostedDemo ? "demonstration" : (host.environment ?? process.env).AAO_EXECUTION_MODE === "live" ? "live" : host.mode === "demo" ? "demonstration" : "fixture",
         durabilityBackend: project.durabilityBackend,
         durabilityRoot: project.durabilityRoot,
       },

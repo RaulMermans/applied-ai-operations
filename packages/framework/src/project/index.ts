@@ -51,7 +51,8 @@ export function projectFile(root: string, source: string): string {
 }
 
 /** Static inspection is intentionally incapable of executing the trusted host. */
-export function inspectProject(root: string, installedFrameworkVersion: string): ProjectInspection {
+/** `environment` is what the project host will see. In hosted mode that is one tenant's own, never the process's. */
+export function inspectProject(root: string, installedFrameworkVersion: string, environment: Readonly<Record<string, string | undefined>> = process.env): ProjectInspection {
   const diagnostics: ProjectDiagnostic[] = [];
   let manifest: ProjectManifest;
   try {
@@ -115,7 +116,7 @@ export function inspectProject(root: string, installedFrameworkVersion: string):
       workflows.push({ ...item, status: "BLOCKED", diagnostics: [], evidence: "static_compilation" });
     }
   }
-  for (const key of manifest.requirements.environment) if (process.env[key] === undefined) diagnostics.push(failure("PROJECT_ENV_MISSING", key, "A declared environment key is missing.", `Set ${key} in the trusted host environment.`));
+  for (const key of manifest.requirements.environment) if (environment[key] === undefined) diagnostics.push(failure("PROJECT_ENV_MISSING", key, "A declared environment key is missing.", `Set ${key} in the trusted host environment.`));
   for (const integration of manifest.requirements.integrations) diagnostics.push({ code: "PROJECT_INTEGRATION_NOT_VERIFIED", component: integration, status: "UNAVAILABLE", severity: "info", explanation: "Static inspection cannot attest a host integration.", remediation: "Select and run the trusted host for integration verification." });
   for (const model of manifest.requirements.models) diagnostics.push({ code: "PROJECT_MODEL_NOT_VERIFIED", component: model, status: "UNAVAILABLE", severity: "info", explanation: "Static inspection cannot attest a host model adapter.", remediation: "Select and run the trusted host for model verification." });
   if (diagnostics.some((item) => item.status === "BLOCKED")) return { status: "BLOCKED", manifest, diagnostics, workflows };
