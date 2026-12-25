@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, type StudioOverview } from "../api";
+import { ExecutionBadge, describeExecution } from "../Execution";
 import { StatusBadge } from "../status";
 
 export function OverviewPage() {
@@ -36,6 +37,23 @@ export function OverviewPage() {
                   <td>{item.proposalSummary ?? `${item.nodeId} · ${(item.permissionClasses ?? []).join(", ") || "approval"}`}</td>
                   <td className="mono">{item.requestedBy.id}</td>
                   <td><StatusBadge value={item.status} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+      {data.execution && data.execution.length > 0 ? (
+        <div className="panel">
+          <h2>Worker queue</h2>
+          <table className="data">
+            <thead><tr><th>Run</th><th>State</th><th>Detail</th></tr></thead>
+            <tbody>
+              {data.execution.map((job) => (
+                <tr className={job.state === "parked" ? "clickable warn-row" : "clickable"} key={job.runId} onClick={() => { window.location.hash = `#/runs/${job.runId}`; }}>
+                  <td className="mono">{job.runId}</td>
+                  <td><ExecutionBadge job={job} /></td>
+                  <td>{describeExecution(job)}</td>
                 </tr>
               ))}
             </tbody>

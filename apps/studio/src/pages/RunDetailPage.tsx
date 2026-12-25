@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api, type StudioMutationResult, type StudioRunDetail, type StudioWorkflowNode } from "../api";
 import { CaseWorkspace, OutboxRecord } from "../CaseWorkspace";
 import { CopyId } from "../copy";
+import { ExecutionBanner, isActive } from "../Execution";
 import { NodeInspector } from "../NodeInspector";
 import { RunEvidence } from "../RunEvidence";
 import { StatusBadge } from "../status";
@@ -44,6 +45,14 @@ export function RunDetailPage({
     }).catch((err: Error) => { if (current) setError(err.message); });
     return () => { current = false; };
   }, [runId, refreshKey]);
+
+  const working = isActive(detail?.execution);
+  useEffect(() => {
+    if (!working) return;
+    // A worker changes the Run in another process, so follow it until it stops.
+    const timer = setInterval(() => { api.run(runId).then(setDetail).catch(() => undefined); }, 2_000);
+    return () => clearInterval(timer);
+  }, [runId, working]);
 
   const overlay = useMemo(() => {
     const map: Record<string, { status?: string; planned?: boolean; executed?: boolean; waiting?: boolean; unresolved?: boolean; evidenceUnavailable?: boolean }> = {};
@@ -109,7 +118,9 @@ export function RunDetailPage({
       : unresolved ? "The write was approved, but its result is unknown. Retry reads the record first. It writes only if the change is not there. The approved payload stays the same and needs no new approval."
         : `The write was approved, but the provider refused it${failedWrite.outcome?.reasonCode ? ` (${failedWrite.outcome.reasonCode})` : ""}. Nothing was changed. Retry sends the same approved payload and needs no new approval.`;
   const canRetry = Boolean(failedWrite) && failedWrite!.outcome?.reasonCode !== "PRECONDITION_FAILED";
-  const continuationBlock = retryNote ? retryNote : unresolved
+  const execution = detail.execution;
+  // While a worker owns the next step, the job explains the Run. The text below is for a Run that waits for a person.
+  const continuationBlock = working ? null : retryNote ? retryNote : unresolved
     ? "External outcome is unresolved. Studio will not replay the action."
     : waiting && decision?.status === "approved"
       ? "Approved, not resumed. The requester can resume it. Nothing has been sent yet."
@@ -135,10 +146,11 @@ export function RunDetailPage({
           <span>Current {run.currentNodeId ?? "—"}</span>
           <span>Evidence {detail.evidenceKind.replaceAll("_", " ")}</span>
           <span>Trace {run.traceHealth ?? "unavailable"}</span>
+          {execution?.workerId ? <span>Worker {execution.workerId} · attempt {execution.attempt}{execution.reclaimedFromWorkerId ? ` · took over from ${execution.reclaimedFromWorkerId}` : ""}</span> : null}
         </div>
         <div className="row-actions">
           {waiting && durable?.wait?.approvalId ? <a className="btn" href={`#/approvals/${durable.wait.approvalId}`}>Open approval</a> : null}
-          {canRetry ? (
+          {working ? null : canRetry ? (
             <button className="btn btn-primary" type="button" disabled={!canExecute || busy} onClick={() => void act(api.retryExternal)}>
               {busy ? "Checking…" : "Retry approved write"}
             </button>
@@ -149,9 +161,10 @@ export function RunDetailPage({
           )}
         </div>
       </header>
+      {execution && execution.state !== "done" ? <ExecutionBanner job={execution} /> : null}
       {continuationBlock ? <div className="banner">{continuationBlock}</div> : null}
       {!canExecute ? <div className="banner">Resume uses the original requester host. Sign in with that identity; the reviewer is not substituted.</div> : null}
-      {unresolved && !canRetry ? <div className="banner warn">An external outcome is unresolved. Studio will not offer a generic retry. Inspect the journaled action and recover through the canonical host if the provider state is known.</div> : null}
+      {unresolved && !canRetry && !working ? <div className="banner warn">An external outcome is unresolved. Studio will not offer a generic retry. Inspect the journaled action and recover through the canonical host if the provider state is known.</div> : null}
       {actionError ? <div className="error">{actionError}</div> : null}
       <div className="inspector-grid">
         <section className="panel canvas-panel">

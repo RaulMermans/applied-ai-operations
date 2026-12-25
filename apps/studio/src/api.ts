@@ -129,7 +129,25 @@ export interface StudioMetric {
   unavailableReason?: string;
 }
 
+/** The latest worker job of a Run. Absent when the project uses local files. */
+export interface StudioExecution {
+  runId: string;
+  workflowId: string;
+  kind: "start" | "resume" | "retry";
+  state: "queued" | "leased" | "lease_expired" | "done" | "parked";
+  attempt: number;
+  retryCount: number;
+  leaseEpoch: number;
+  workerId?: string;
+  leaseExpiresAt?: string;
+  reclaimedFromWorkerId?: string;
+  availableAt: string;
+  lastErrorCode?: string;
+  updatedAt: string;
+}
+
 export interface StudioOverview {
+  execution?: StudioExecution[];
   project: StudioProject;
   metrics: StudioMetric[];
   recentRuns: StudioRun[];
@@ -221,6 +239,7 @@ export interface StudioOutbox {
 export interface StudioRunDetail {
   workspace?: StudioWorkspace | null;
   outbox?: StudioOutbox[];
+  execution?: StudioExecution | null;
   evidenceKind: string;
   summary: StudioRun;
   durable: {

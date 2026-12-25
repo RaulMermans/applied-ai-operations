@@ -7,6 +7,7 @@ import { StatusBadge } from "../status";
 /** Says what happened after the decision, and never implies an external effect that is not confirmed. */
 function outcomeOf(decision: StudioDecisionResult): string {
   if (!decision.resumed) return "An approved proposal is not yet an executed external effect.";
+  if (decision.resumed.status === "QUEUED") return "The change is queued. A worker applies exactly the approved payload.";
   if (decision.resumed.status === "COMPLETED") return "The Run continued automatically and the change was applied.";
   return "The Run continued automatically, but the change is not confirmed. Open the Run to check it. The approval stays valid.";
 }
