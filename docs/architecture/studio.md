@@ -32,7 +32,7 @@ Open `http://127.0.0.1:4000/studio`. Paste a process-issued token from stdout:
 | Variable | Identity | Authority |
 | --- | --- | --- |
 | `AAO_STUDIO_OPERATOR_TOKEN` | `local.studio.viewer` | inspect only, one-time |
-| `AAO_STUDIO_REQUESTER_TOKEN` | host `host.entry` principal | start / resume / cancel |
+| `AAO_STUDIO_REQUESTER_TOKEN` | host `host.entry` principal | start / resume / cancel / retry an approved write / send remote links |
 | `AAO_STUDIO_REVIEWER_TOKEN` | host `reviewEntry` principal | resolve Approvals |
 
 Tokens never go in the URL, `localStorage`, or committed files. An SDK-only install prints `AAO_STUDIO_UNAVAILABLE`. Optional packed `@aao/control-plane` and `@aao/studio` (`0.1.0-alpha.9`) provide an install path outside the monorepo. See [Studio installation](../release/studio-installation.md).
@@ -62,6 +62,20 @@ Protected project information is not available on unauthenticated `/`, `/control
 Studio mutations are serialized in-process so overlapping requests cannot drop the durability writer lock while another mutation is still running. Cross-process exclusion remains the filesystem writer directory.
 
 Mutation responses return bounded status fields only. Workflow output, model messages, and Tool payloads are not copied onto those endpoints.
+
+## Remote approvals
+
+When `AAO_REMOTE_APPROVAL_PUBLIC_URL` is set, `aao studio --project` starts a second loopback listener for signed approval links. Studio shows whether a request was sent, the decision channel, who resumed the Run, and each retry. It never shows a link. `--demo` and the hosted demo do not start it. See [ADR-050](../decisions/ADR-050-remote-approvals.md) and the [live pilot](../guides/live-pilot-account-qualification.md).
+
+| Variable | Meaning |
+| --- | --- |
+| `AAO_REMOTE_APPROVAL_PUBLIC_URL` | Address the reviewer opens. Turns the feature on |
+| `AAO_REMOTE_APPROVAL_SECRET` | Signs links. At least 32 bytes |
+| `AAO_REMOTE_APPROVAL_WEBHOOK_URL` | Receives one request per waiting Approval |
+| `AAO_REMOTE_APPROVAL_FORMAT` | `webhook` (default) or `slack` |
+| `AAO_REMOTE_APPROVAL_WEBHOOK_SECRET` | Signs the `webhook` format. Must differ from the link secret |
+| `AAO_REMOTE_APPROVAL_PORT` | Local port, 4100 by default |
+| `AAO_REMOTE_APPROVAL_TTL_MINUTES` | 60 by default, 1440 at most |
 
 ## Independent distribution
 

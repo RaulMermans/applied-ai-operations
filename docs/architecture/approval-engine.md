@@ -51,3 +51,7 @@ The `aao.approval-compliance` grader in `@aao/evaluation` judges recorded Approv
 An Approval Node may declare an `editPolicy`: a closed list of fields, the values each may take, and an optional condition. `approveWithEdits` lets an eligible reviewer change only those fields. The engine checks the resolver first, then checks the supplied proposal against the request fingerprint, then builds the approved subject itself. The decision and both payloads commit in the same compare-and-set as the status, and any refusal leaves the record `pending`.
 
 On continuation the approved subject replaces the proposed one in the same boundary that leaves the wait. The external gate accepts only the approved fingerprint, so the original draft can no longer execute. A record holds a payload only for an edited approval. Audit holds a digest of the decision, never its content. See [ADR-048](../decisions/ADR-048-edited-approvals.md).
+
+## Sprint 42: channel and automatic resume
+
+A decision may carry `provenance`: the channel it came through and, for a remote link, how it was verified. It is evidence. It grants nothing, and eligibility is checked the same way for every channel. A Workflow may set `autoResumeOnApproval` on an Approval Node; the default is `false`. The flag is part of the plan fingerprint. See [ADR-049](../decisions/ADR-049-governed-resume-and-retry.md) and [ADR-050](../decisions/ADR-050-remote-approvals.md).

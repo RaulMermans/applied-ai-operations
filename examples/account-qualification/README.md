@@ -18,3 +18,9 @@ Reviewer identity `demo.manager` is a labelled test principal, not an independen
 Each Run keeps `brief.md`, `findings.json` and `proposed-crm-update.json` in its own checkpointed state. They are evidence for the reviewer and carry no authority. In Studio, the reviewer can approve the proposal, correct `arguments.newType` to another allowed type and approve that, or reject it. Every other field is locked, and an abstention cannot be turned into a CRM write. See [ADR-048](../../docs/decisions/ADR-048-edited-approvals.md).
 
 Workflow `1.1.0` replaces `1.0.0`. A Run that was waiting on `1.0.0` cannot resume: cancel it and start again.
+
+## Remote approval and automatic resume
+
+`account-qualification` waits for the requester to resume. `account-qualification-auto-resume` is the same Workflow, except that an approval continues the Run. If the CRM write fails, the approval stays valid and the requester can retry the same payload in Studio.
+
+To run it against a real EspoCRM and a real model, see the [live pilot](../../docs/guides/live-pilot-account-qualification.md).

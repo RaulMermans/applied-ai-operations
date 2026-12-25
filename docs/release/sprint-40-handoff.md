@@ -15,7 +15,7 @@ Workflow run [49871365036](https://github.com/RaulMermans/applied-ai-operations/
 
 Fix before the next attempt, one of:
 
-1. npm trusted publishing (OIDC) for this workflow. This needs `id-token: write` and removes the stored token. Preferred.
+1. npm trusted publishing (OIDC) for this workflow. This needs `id-token: write` and removes the stored token. Correction (Sprint 42): npm allows this only for a package that already exists, so it cannot do the first publish. See [sprint-42-handoff.md](sprint-42-handoff.md).
 2. A granular access token limited to the `@applied-ai-operations` scope with "bypass 2FA" enabled.
 
 ## Sprint 41 insertion points

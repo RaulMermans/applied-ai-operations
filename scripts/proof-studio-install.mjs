@@ -1,6 +1,7 @@
 import { spawn, execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { request as httpRequest } from "node:http";
+import { createHmac, randomBytes } from "node:crypto";
+import { createServer, request as httpRequest } from "node:http";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { clearTimeout, setTimeout } from "node:timers";
@@ -180,6 +181,7 @@ const env = isolatedEnv({
   AAO_MODEL_PROVIDER: "scripted",
 });
 let operationalChild = null;
+let webhook = null;
 
 try {
   writeFileSync(join(sdkOnly, "package.json"), JSON.stringify({ name: "sdk-only", private: true, type: "module" }, null, 2));
@@ -286,12 +288,62 @@ try {
   await stopStudio(operational.child);
   operationalChild = null;
 
+  // Remote approval and automatic resume, from the same installed packages.
+  const webhookSecret = randomBytes(32).toString("hex");
+  const deliveries = [];
+  webhook = createServer((request, response) => {
+    let body = "";
+    request.on("data", (chunk) => { body += chunk; });
+    request.on("end", () => {
+      const [, timestamp, signature] = /^t=(\d+),v1=([a-f0-9]{64})$/.exec(String(request.headers["x-aao-signature"])) ?? [];
+      deliveries.push({ valid: createHmac("sha256", webhookSecret).update(`${timestamp}.${body}`).digest("hex") === signature, request: JSON.parse(body) });
+      response.writeHead(204).end();
+    });
+  });
+  await new Promise((resolveListen) => webhook.listen(4015, "127.0.0.1", resolveListen));
+  const remote = await startStudio(["--project", "account-qualification"], withStudio, {
+    ...env,
+    AAO_REMOTE_APPROVAL_PUBLIC_URL: "http://127.0.0.1:4014",
+    AAO_REMOTE_APPROVAL_PORT: "4014",
+    AAO_REMOTE_APPROVAL_SECRET: randomBytes(32).toString("hex"),
+    AAO_REMOTE_APPROVAL_WEBHOOK_URL: "http://127.0.0.1:4015/",
+    AAO_REMOTE_APPROVAL_WEBHOOK_SECRET: webhookSecret,
+  }, 4013, "AAO_STUDIO_REVIEWER_TOKEN=");
+  operationalChild = remote.child;
+  const remoteLogin = sessionFrom(await jsonRequest(4013, { method: "POST", path: "/api/v1/studio/session", body: { token: /AAO_STUDIO_REQUESTER_TOKEN=([a-f0-9]+)/.exec(remote.stdout)[1] } }));
+  const remoteRun = `run.consumer.remote.${Date.now()}`;
+  const remoteStart = await jsonRequest(4013, {
+    method: "POST", path: "/api/v1/studio/workflows/account-qualification-auto-resume/runs", cookie: remoteLogin.cookie, csrf: remoteLogin.csrf,
+    body: { runId: remoteRun, input: { accountId: "acc001", scenario: "well_supported" } },
+  });
+  if (remoteStart.json?.status !== "WAITING_FOR_APPROVAL" || deliveries.length !== 1 || !deliveries[0].valid) {
+    throw new Error(`Remote request was not delivered (${deliveries.length}): ${remoteStart.text.slice(0, 800)}`);
+  }
+  const linkToken = deliveries[0].request.callback.approveToken;
+  const decide = (value) => jsonRequest(4014, { method: "POST", path: "/api/v1/remote/decision", body: { token: value } });
+  const forged = await decide(`${linkToken.slice(0, -4)}${linkToken.endsWith("AAAA") ? "BBBB" : "AAAA"}`);
+  const decided = await decide(linkToken);
+  const replayed = await decide(linkToken);
+  if (forged.status !== 401 || decided.status !== 200 || replayed.status !== 409) {
+    throw new Error(`Remote decision answered ${forged.status}, ${decided.status}, ${replayed.status}: ${decided.text.slice(0, 800)}`);
+  }
+  const remoteDone = await jsonRequest(4013, { method: "GET", path: `/api/v1/studio/runs/${remoteRun}`, cookie: remoteLogin.cookie });
+  const record = remoteDone.json?.outbox?.[0];
+  if (remoteDone.json?.durable?.externalActions?.[0]?.outcome?.status !== "confirmed" || record?.channel !== "remote-webhook" || record?.resumed?.trigger !== "approval" || record?.evidence !== "verified") {
+    throw new Error(`Remote approval did not resume the Run:\n${remoteDone.text.slice(0, 1200)}`);
+  }
+  if ((await jsonRequest(4014, { method: "GET", path: "/api/v1/studio/runs" })).status !== 404) throw new Error("The remote listener exposes Studio");
+  await stopStudio(remote.child);
+  operationalChild = null;
+
+  process.stdout.write("AAO_REMOTE_APPROVAL_CONSUMER_JOURNEY_VERIFIED\n");
   process.stdout.write("AAO_STUDIO_INDEPENDENT_INSTALL_VERIFIED\n");
   process.stdout.write("AAO_STUDIO_AUTOMATED_CONSUMER_JOURNEY_VERIFIED\n");
   process.stdout.write("AAO_INDEPENDENT_CONSUMER_JOURNEY_VERIFIED is not emitted; this is an automated fixture journey, not independent human adoption.\n");
   process.stdout.write(`consumer=${withStudio}\n`);
 } finally {
   if (operationalChild) await stopStudio(operationalChild);
+  webhook?.close();
   rmSync(sdkOnly, { recursive: true, force: true });
   rmSync(withStudio, { recursive: true, force: true });
   rmSync(extraDir, { recursive: true, force: true });

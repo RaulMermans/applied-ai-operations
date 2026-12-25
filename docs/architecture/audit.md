@@ -48,6 +48,8 @@ Authoritative security / accountability action
 | `tool.access.denied` | the Authorization decision (recorder clock) | principal | toolExecutionId, attempt, nodeId, permission classes, Agent ref, Authorization reason code |
 | `run.cancellation.requested` | durable request, `occurredAt = requestedAt` | requester | optional bounded reason code |
 | `run.cancellation.applied` | the Run became CANCELLED, `occurredAt = RunRecord.updatedAt` | the accountable requester | step, nodeId, `requestedAt` |
+| `run.resumed` | an approved Run continued | the resumer (`aao.auto-resume` when automatic) | trigger, approvalId, nodeId |
+| `run.external_retry.requested` | a retry was admitted | the person who asked | retry number, approvalId, basis of the admission |
 
 - **Only real capabilities.** Policy changes, operator overrides, kill switches, side-effect execution, deployments, and secret rotation are absent because those capabilities do not exist.
 - **Content limits.** There is never an Approval subject, Tool input or output, prompt, model output, state, credential, raw error, free-text comment, or profile data (email, display name, phone). The Trace exact-key content policy is reused as defense in depth.
@@ -123,3 +125,7 @@ Since Sprint 17, the Approval- and Authorization-compliance graders in `@aao/eva
 See [evaluation runtime](evaluation-runtime.md).
 
 Canonical sanitized fixtures in `packages/observability/test/fixtures/audit/`: `approval_approved`, `approval_denied_attempt`, `tool_access_allowed`, `tool_access_denied`, `cancellation_requested_applied`, `tampered_chain`.
+
+## Two hosts, one stream
+
+A requester host and a reviewer host append to the same Run stream. A recorder whose cached position is stale reads the end of the stream and appends again, up to three times. Before Sprint 42 that event was lost and the recorder's health turned degraded. The Trace recorder does the same.

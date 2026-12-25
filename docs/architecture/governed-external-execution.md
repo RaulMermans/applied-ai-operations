@@ -52,7 +52,7 @@ Denied, incomplete, or rebound cases never invoke the handler.
 ## Recovery
 
 - Confirmed persisted evidence is reused; the handler is not called again. Confirmation requires the handler's own `verified: true` object; the host never invents it.
-- Unknown / unconfirmed outcomes, and invoked-without-confirmation journal failures, refuse automatic re-execution (`TOOL_EXTERNAL_RECOVERY_BLOCKED`).
+- Unknown / unconfirmed outcomes, and invoked-without-confirmation journal failures, refuse automatic re-execution (`TOOL_EXTERNAL_RECOVERY_BLOCKED`). A person can ask for one bounded retry: AAO sends the same approved payload only if the first attempt was not sent, was refused, or is shown by a read not to have applied ([ADR-049](../decisions/ADR-049-governed-resume-and-retry.md)).
 - Duplicate `aao resume` of a completed Run returns the terminal checkpoint without a second mutation.
 - The reference CRM honors a stable idempotency key so a crash after commit and before local persistence can still read the same operation. That is provider-specific, not a generic transaction coordinator.
 

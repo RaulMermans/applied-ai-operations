@@ -1,5 +1,7 @@
 # EVO X3 — live EspoCRM + Ollama verification
 
+> Superseded by the one-command [live pilot](live-pilot-account-qualification.md). This page keeps the manual CLI steps.
+
 This is the remaining live-provider gate (`SPRINT_35_LIVE_INTEGRATION_NOT_VERIFIED`). It is **not** a fixture run. Do not start this stack, pull models, or mutate CRM records unless this machine is explicitly authorized.
 
 Use the existing proof and Compose file. Do not add another provider adapter.

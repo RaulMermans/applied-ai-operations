@@ -143,6 +143,10 @@ Old records are evidence, never authority. A `governanceFingerprint` recorded at
 
 `host.requestCancellation(runId, { requestedBy, reasonCode? })` persists an idempotent request attributed to the host-attested principal (`user`, `service`, or `system`). `reasonCode` is an optional bounded code; free text is refused. The first accepted requester stays on the durable `CancellationRecord`. Pre-Sprint 16 records without attribution remain valid and are never given a fabricated actor. At the next safe boundary the Run becomes `CANCELLED` and a terminal checkpoint is persisted. That boundary is before a Node would begin, or on resume of a waiting Run, whose pending Approval is cancelled too. No Node begins afterward. A durably recorded accepted outcome is still committed first. Cancellation stops future work; it does not reverse history, and it does not interrupt a running attempt.
 
+## Governed resume and reopening
+
+`host.resume(runId, { trigger, resumedBy })` records who continued the Run, separately from who approved it. A `FAILED` Run can be reopened only at its failed external write, at most five times, and only through `admitExternalRetry`. The host checks the Approval again. If the first result is unknown, it first reads the provider. Trace shows `run.reopened`; earlier events stay. See [ADR-049](../decisions/ADR-049-governed-resume-and-retry.md).
+
 ## Reference store
 
 ```text
