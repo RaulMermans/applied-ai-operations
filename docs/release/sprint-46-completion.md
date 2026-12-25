@@ -1,6 +1,6 @@
 # Sprint 46 — Core Workspace and Outbox, public docs, and a quickstart that is run word for word
 
-Baseline `6d3f032`. Qualified commit `69f38f7c939e784e4eb56a6a9fd136f400b48d21`. This record was committed after it and changes documentation only. Next steps and the Sprint 47 checklist: [sprint-46-handoff.md](sprint-46-handoff.md).
+Baseline `6d3f032`. Qualified commit `3bc8d589f72c8bdf7263285a995ed4f1b2a0669b`. This record was committed after it and changes documentation only. Next steps and the Sprint 47 checklist: [sprint-46-handoff.md](sprint-46-handoff.md).
 
 ## Result
 
@@ -27,7 +27,15 @@ Baseline `6d3f032`. Qualified commit `69f38f7c939e784e4eb56a6a9fd136f400b48d21`.
 
 ## Quickstart
 
-_Draft: the times are added when the gates finish._
+Measured on the qualified commit, with packed archives. The clone and the first build are not included.
+
+| Part of the page | Machine time |
+| --- | --- |
+| Create the project, install twice, build | 12.2 s |
+| Open Studio and start a Run | 1.1 s |
+| Restart Studio, correct three fields, approve | 0.9 s |
+| See what was written | 0.6 s |
+| Total | 14.7 s |
 
 The proof also checks that the requester cannot approve, that nothing is written before the approval, and that the approval survives a restart of Studio. It makes the browser steps through Studio's HTTP API. The same steps were done once in a real browser, on an earlier build, and the ticket then held the three corrected values.
 
@@ -45,7 +53,7 @@ Friction that remains: the packages must be built from source, and they are inst
 ## Existing tests that changed
 
 - Tests that expected `WAITING` for a Run expect `WAITING_FOR_APPROVAL`.
-- The snapshot of public exports has the two new names.
+- The snapshot of public exports and the list in the framework smoke test have the two new names.
 - Tests of the two examples import the Workspace from the framework, and expect the new Workflow versions.
 - The test for an unprotected write, and the Studio test for a parked Run, also check the name of that condition.
 - The redaction code moved to `@aao/evaluation`. Its test imports it from there, and the list of allowed files has the new entry.
@@ -56,7 +64,21 @@ No other assertion was removed or relaxed.
 
 Fresh clones, Postgres 16.
 
-_Draft: the gates are still running on this commit. No result is claimed yet._
+| Command | Result |
+| --- | --- |
+| `pnpm check` | Pass: typecheck, lint, 0 broken links in 214 files, 3,627 tests in 284 files, `eval ci` PASS (35 of 35 cases), corrections gate PASS (6 of 6 cases), `eval adapters` PASS |
+| `pnpm --filter @aao/studio test` | Pass: 94 tests in 10 files |
+| `pnpm test:postgres` | Pass: 106 tests in 13 files, with the suites of Sprints 43 to 45 |
+| `pnpm release:verify:sdk` | `AAO_SDK_RELEASE_CANDIDATE_READY` |
+| `pnpm release:verify:security` | `SDK_SECURITY_PASS`, 0 advisories |
+| `pnpm studio:pack` | Pass, four archives |
+| `pnpm proof:studio-install` | `AAO_STUDIO_INDEPENDENT_INSTALL_VERIFIED`, `AAO_ISSUE_TRIAGE_CONSUMER_JOURNEY_VERIFIED`, `AAO_CORRECTIONS_EXPORT_CONSUMER_JOURNEY_VERIFIED`, `AAO_REMOTE_APPROVAL_CONSUMER_JOURNEY_VERIFIED` |
+| `pnpm release:verify:studio-security` | `AAO_STUDIO_SECURITY_PASS`, 0 advisories |
+| `pnpm proof:account-qualification` | `AAO_GOVERNED_BUSINESS_WORKFLOW_VERIFIED` (fixture) |
+| `pnpm proof:quickstart` | `QUICKSTART_OK` |
+| `public-npm-package.mjs`, `public-npm-consumer.mjs` (nothing published) | `AAO_PUBLIC_NPM_CONSUMER_READY`, 20 packages |
+
+Two earlier full runs failed. A test allows write calls in one CLI file only, and the text of the new starter was in another file, so it moved. A smoke test had its own list of public exports without the two new names, so the list was extended. Both runs were repeated from the start.
 
 ## Not verified
 
