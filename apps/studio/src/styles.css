@@ -405,3 +405,11 @@ textarea.input { font: inherit; color: inherit; width: 100%; box-sizing: border-
 @media (max-width: 1280px) {
   .split, .inspector-grid, .diff { grid-template-columns: 1fr; }
 }
+.fieldtext, .textdiff { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono); font-size: 12px; }
+.textdiff .line { display: block; text-decoration: none; }
+.textdiff .added, .chips .added { background: var(--ok-bg); }
+.textdiff .removed, .chips .removed { background: var(--fail-bg); }
+.chips ins { text-decoration: none; }
+.tags { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0; padding: 8px 10px; border: 1px solid var(--border); }
+.tags legend { padding: 0 4px; color: var(--text-muted); }
+.decision .tags label { display: flex; align-items: center; gap: 6px; }

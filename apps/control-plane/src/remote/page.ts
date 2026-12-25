@@ -32,7 +32,7 @@ export const REMOTE_HTML = `<!doctype html>
 export const REMOTE_CSS = `body{margin:0;background:#f6f7f8;color:#16191d;font:16px/1.5 system-ui,sans-serif}
 main{max-width:42rem;margin:0 auto;padding:1.5rem 1rem 3rem}
 h1{font-size:1.4rem}h2{font-size:1rem}
-table{width:100%;border-collapse:collapse}th,td{text-align:left;vertical-align:top;padding:.4rem .5rem .4rem 0;border-bottom:1px solid #d9dde2;overflow-wrap:anywhere}th{width:8rem;font-weight:600}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;vertical-align:top;padding:.4rem .5rem .4rem 0;border-bottom:1px solid #d9dde2;overflow-wrap:anywhere}td{white-space:pre-wrap}th{width:8rem;font-weight:600}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#fff;border:1px solid #d9dde2;border-radius:6px;padding:.75rem;font:.85rem/1.5 ui-monospace,monospace}
 label{display:block;margin-top:1rem;font-weight:600}
 textarea{box-sizing:border-box;width:100%;padding:.5rem;border:1px solid #8a939e;border-radius:6px;font:inherit}
@@ -51,6 +51,16 @@ export const REMOTE_JS = `"use strict";
   history.replaceState(null, "", location.pathname);
   var el = function (id) { return document.getElementById(id); };
   var show = function (value) { return typeof value === "string" ? value : JSON.stringify(value); };
+  // A single choice reads best as "now" and "proposed". Lists and text get one row per field.
+  var list = function (value) { return Array.isArray(value) ? value.map(show).join(", ") || "(none)" : show(value); };
+  function changes(change) {
+    var fields = change.fields || [];
+    if (!fields.some(function (field) { return field.type !== "choice"; })) return [["Now", show(change.before)], ["Proposed", show(change.after)]];
+    return fields.map(function (field) {
+      var now = field.current === undefined || field.current === null ? "" : "Now: " + list(field.current) + "\\nProposed: ";
+      return [field.path.split(".").pop(), now + list(field.proposed)];
+    });
+  }
   function post(path, body) {
     return fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).then(function (response) {
       return response.json().then(function (data) {
@@ -69,7 +79,7 @@ export const REMOTE_JS = `"use strict";
   post("/api/v1/remote/preview", { token: token }).then(function (data) {
     var approve = data.action === "approve";
     el("title").textContent = approve ? "Approve this change?" : "Reject this change?";
-    [["Action", data.change.operation], ["Target", data.change.target.system + " " + data.change.target.resourceType + "/" + data.change.target.resourceId], ["Now", show(data.change.before)], ["Proposed", show(data.change.after)], ["Requested by", data.requestedBy], ["Deciding as", data.reviewerId], ["Link expires", data.expiresAt]].forEach(function (row) {
+    [["Action", data.change.operation], ["Target", data.change.target.system + " " + data.change.target.resourceType + "/" + data.change.target.resourceId]].concat(changes(data.change), [["Requested by", data.requestedBy], ["Deciding as", data.reviewerId], ["Link expires", data.expiresAt]]).forEach(function (row) {
       var tr = document.createElement("tr"), th = document.createElement("th"), td = document.createElement("td");
       th.textContent = row[0]; td.textContent = row[1]; tr.append(th, td); el("change").append(tr);
     });

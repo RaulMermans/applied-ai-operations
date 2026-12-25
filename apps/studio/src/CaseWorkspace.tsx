@@ -1,7 +1,7 @@
 import type { StudioOutbox, StudioWorkspace } from "./api";
+import { FieldDiff, show } from "./fields";
 import { StatusBadge } from "./status";
 
-const show = (value: unknown) => (typeof value === "string" ? value : JSON.stringify(value));
 const EVIDENCE: Record<StudioOutbox["evidence"], string> = {
   pending: "No decision yet.",
   verified: "Decision matches the audit chain.",
@@ -9,26 +9,7 @@ const EVIDENCE: Record<StudioOutbox["evidence"], string> = {
   unavailable: "No audit evidence is available for this decision.",
 };
 
-/** Field-level change. Values are always rendered as text. */
-export function FieldDiff({ changes, label }: { changes: { path: string; proposed: unknown; approved: unknown }[]; label: string }) {
-  return (
-    <table className="data" aria-label={label}>
-      <thead><tr><th>Field</th><th>Proposed</th><th>Approved</th></tr></thead>
-      <tbody>
-        {changes.map((change) => (
-          <tr key={change.path}>
-            <td className="mono">{change.path}</td>
-            <td className="mono">{show(change.proposed)}</td>
-            <td className="mono">{show(change.approved)}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
-}
-
 type Artifact = StudioWorkspace["artifacts"][number];
-const PROPOSAL_FILE = "proposed-crm-update.json";
 const MAX_FINDINGS = 40;
 
 function Provenance({ artifact }: { artifact: Artifact }) {
@@ -103,7 +84,7 @@ function ArtifactText({ artifact, title = artifact.name, open = false }: { artif
  * file moves to a collapsed "Raw payload" at the end.
  */
 export function CaseWorkspace({ workspace, proposalShown = false }: { workspace: StudioWorkspace; proposalShown?: boolean }) {
-  const raw = proposalShown ? workspace.artifacts.find((item) => item.name === PROPOSAL_FILE) : undefined;
+  const raw = proposalShown ? workspace.artifacts.find((item) => item.isProposal) : undefined;
   return (
     <section className="panel" aria-label="Case workspace">
       <h2>Case workspace</h2>

@@ -215,6 +215,8 @@ export interface StudioWorkflow {
   requiredApproverRoleIds: string[];
   nodes: StudioWorkflowNode[];
   edges: { sourceNodeId: string; targetNodeId: string; conditional: boolean }[];
+  /** The project's own sample input. */
+  exampleInput?: Record<string, unknown>;
 }
 
 export interface StudioRun {
@@ -233,7 +235,12 @@ export interface StudioRun {
   traceHealth?: string;
 }
 
-export type StudioFieldValue = string | number | boolean;
+export type StudioFieldValue = string | number | boolean | string[];
+export type StudioEditableField = { path: string } & (
+  | { type?: undefined; value: string | number | boolean; allowedValues: (string | number | boolean)[] }
+  | { type: "string_list"; value: string[]; allowedValues: string[]; maxItems: number }
+  | { type: "text"; value: string; format: "plain" | "markdown"; maxLength: number });
+export interface StudioOutboxField { path: string; type: "choice" | "string_list" | "text"; format?: "plain" | "markdown"; current?: unknown; proposed: unknown; approved?: unknown }
 export interface StudioWorkspace {
   artifacts: {
     name: string;
@@ -242,6 +249,7 @@ export interface StudioWorkspace {
     byteSize: number;
     sha256: string;
     producer: { nodeId: string; step: number; attempt: number; revision: number; recordedAt: string };
+    isProposal?: true;
   }[];
   withheld: { code: string; count: number }[];
 }
@@ -259,7 +267,8 @@ export interface StudioOutbox {
   proposed: unknown;
   approved?: unknown;
   changes: { path: string; proposed: unknown; approved: unknown }[];
-  editable: { path: string; value: StudioFieldValue; allowedValues: StudioFieldValue[] }[];
+  editable: StudioEditableField[];
+  fields?: StudioOutboxField[];
   reason?: string;
   decidedBy?: string;
   decidedAt?: string;

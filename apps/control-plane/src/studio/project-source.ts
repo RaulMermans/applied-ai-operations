@@ -20,6 +20,7 @@ import {
   type AdvancedRunInspection,
 } from "@aao/operator-inspection";
 import { beforeAfter, loadAuditEvents, loadBackendAudit, loadBackendTrace, loadTraceEvents, proposalFromCheckpoint, redactRecord } from "./evidence.js";
+import { readExampleInput } from "./example-input.js";
 import { projectOutbox, projectWorkspace, type StudioOutbox, type StudioWorkspace } from "./case-workspace.js";
 import { inspectProject, projectFile } from "@aao/framework/project";
 import {
@@ -405,7 +406,9 @@ export function createProjectStudioAggregation(projectRoot: string, storeRootOve
       return loadWorkflows();
     },
     async workflow(id) {
-      return loadWorkflows().find((item) => item.workflowId === id);
+      const found = loadWorkflows().find((item) => item.workflowId === id);
+      const exampleInput = found ? readExampleInput(projectRoot) : undefined;
+      return found && exampleInput ? { ...found, exampleInput } : found;
     },
     async runs(query) {
       const opened = await openStore();
@@ -460,11 +463,13 @@ export function createProjectStudioAggregation(projectRoot: string, storeRootOve
       const audit = await opened.audit([id]);
       const actions = await opened.store.listExternalActions?.(id);
       const deliveries = new Map(await Promise.all(records.map(async (record) => [record.approvalId, await opened.delivery(record.approvalId)] as const)));
+      const proposals: unknown[] = [];
       const outbox = records.flatMap((record) => {
         const subject = subjectOf(record, checkpoint, compiled, actions);
+        proposals.push(record.decision?.edit?.proposed ?? subject ?? null);
         return subject ? [withRemote(deliveries.get(record.approvalId), projectOutbox(record, subject, audit, autoResumes(compiled, record.nodeId)))] : [];
       });
-      const workspace = projectWorkspace(checkpoint, ledger);
+      const workspace = projectWorkspace(checkpoint, ledger, proposals);
       const evidence = {
         runId: id,
         authoritativeRun: checkpoint?.executionSnapshot.run,
@@ -521,7 +526,7 @@ export function createProjectStudioAggregation(projectRoot: string, storeRootOve
       const actions = await opened.store.listExternalActions?.(row.runId);
       const proposal = record ? subjectOf(record, checkpoint, compiled, actions) : undefined;
       const outbox = record && proposal ? withRemote(await opened.delivery(id), projectOutbox(record, proposal, await opened.audit([row.runId]), autoResumes(compiled, record.nodeId))) : undefined;
-      const workspace = projectWorkspace(checkpoint, await opened.store.getOperationsForRun(row.runId));
+      const workspace = projectWorkspace(checkpoint, await opened.store.getOperationsForRun(row.runId), [record?.decision?.edit?.proposed ?? proposal ?? null]);
       const subjectAvailable = proposal !== undefined;
       return {
         ...row,

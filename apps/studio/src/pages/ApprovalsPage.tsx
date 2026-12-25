@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { api, type StudioApproval, type StudioApprovalDetail, type StudioDecisionResult, type StudioFieldValue } from "../api";
-import { CaseWorkspace, FieldDiff, OutboxRecord, RemoteRequest } from "../CaseWorkspace";
+import { CaseWorkspace, OutboxRecord, RemoteRequest } from "../CaseWorkspace";
 import { CopyId } from "../copy";
+import { FieldDiff, FieldEditor, ProposedFields, hasTypedFields, sameValue } from "../fields";
 import { StatusBadge } from "../status";
 
 /** Says what happened after the decision, and never implies an external effect that is not confirmed. */
@@ -59,7 +60,7 @@ export function ApprovalsPage({
 
   const editable = detail?.outbox?.editable ?? [];
   const changes = editable
-    .filter((field) => field.path in draft && draft[field.path] !== field.value)
+    .filter((field) => field.path in draft && !sameValue(draft[field.path]!, field.value))
     .map((field) => ({ path: field.path, proposed: field.value, approved: draft[field.path]! }));
 
   const resolve = async (decision: "approved" | "rejected" | "edited") => {
@@ -148,7 +149,7 @@ export function ApprovalsPage({
             ) : (
               <div className="banner warn">{detail.resolutionBlockReason ?? "Exact subject is unavailable. Approval from Studio is disabled."}</div>
             )}
-            {detail.diff ? (
+            {hasTypedFields(detail.outbox?.fields) ? <ProposedFields fields={detail.outbox.fields} /> : detail.diff ? (
               <div className="diff">
                 <div>
                   <h3>Before</h3>
@@ -187,12 +188,7 @@ export function ApprovalsPage({
                 {editing ? (
                   <>
                     {editable.map((field) => (
-                      <label key={field.path}>
-                        <span className="mono">{field.path}</span>
-                        <select className="select" value={JSON.stringify(draft[field.path] ?? field.value)} disabled={busy} onChange={(event) => setDraft({ ...draft, [field.path]: JSON.parse(event.target.value) as StudioFieldValue })}>
-                          {field.allowedValues.map((value) => <option key={String(value)} value={JSON.stringify(value)}>{String(value)}</option>)}
-                        </select>
-                      </label>
+                      <FieldEditor key={field.path} field={field} value={draft[field.path] ?? field.value} disabled={busy} onChange={(value) => setDraft({ ...draft, [field.path]: value })} />
                     ))}
                     {changes.length > 0 ? <FieldDiff changes={changes} label="Changes to approve" /> : null}
                   </>

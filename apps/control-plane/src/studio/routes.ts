@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { OperatorInspectionError, executionCounterRows, formatTokenUsageText, normalizeInspectionError } from "@aao/operator-inspection";
+import { ApprovalFieldValueSchema } from "@aao/contracts";
 import { StudioOverviewSchema, StudioProjectSchema, StudioSessionSchema } from "./contracts.js";
 import { identityAs, parseCookie, type StudioAuthority, type StudioBoundIdentity, type StudioSessionRecord, type StudioSessionStore } from "./session.js";
 import type { StudioHostContext } from "./project-source.js";
@@ -14,7 +15,7 @@ const UNPROCESSABLE = new Set(["STUDIO_INVALID_EDIT", "APPROVAL_EDIT_NOT_ALLOWED
 const EditAndApproveSchema = z.object({
   expectedFingerprint: z.string().regex(/^[a-f0-9]{64}$/),
   reason: z.string().max(1_000),
-  changes: z.array(z.object({ path: z.string().max(256), value: z.union([z.string().max(4_000), z.number(), z.boolean()]) }).strict()).min(1).max(32),
+  changes: z.array(z.object({ path: z.string().max(256), value: ApprovalFieldValueSchema }).strict()).min(1).max(32),
 }).strict();
 const MUTATION_LIMIT = 64 * 1024;
 
@@ -360,13 +361,13 @@ export function registerStudioApi(app: FastifyInstance, gate: StudioGate): void 
       evidenceSources: project.inspectionSources,
       permissionClasses: ["read_only", "write_draft", "external_side_effect"],
       governance: {
-        selfApproval: "forbidden for the qualification reviewer path",
+        selfApproval: "A requester cannot approve their own request unless the Workflow allows it.",
         studioAuthority: hostedDemo ? "Public read-only fixture inspection. No operator credentials or execution authority." : hosted ? "Roles come from the identity provider at each sign-in. The server checks them on every request." : "Host-attested viewer, requester, and reviewer sessions. Login does not grant mutation authority.",
       },
       limitations: [
         "Studio is optional and is not in the Framework SDK package.",
         ...(hosted ? [] : ["A local bootstrap token is not enterprise authentication."]),
-        "Live EspoCRM and Ollama remain unverified unless the host recorded live provider identity.",
+        "Live providers remain unverified unless the host recorded live provider identity.",
         "Hash-chained Audit is not independently tamper-proof on a compromised host.",
       ],
     };

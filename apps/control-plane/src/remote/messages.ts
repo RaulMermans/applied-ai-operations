@@ -1,4 +1,5 @@
 import { createHmac } from "node:crypto";
+import type { StudioOutboxField } from "../studio/outbox-fields.js";
 
 /** One approval request, independent of where it is sent. */
 export interface RemoteApprovalRequest {
@@ -12,7 +13,7 @@ export interface RemoteApprovalRequest {
   readonly expiresAt: string;
   /** Text of `brief.md`. It contains agent output and stays plain text everywhere. */
   readonly summary: string;
-  readonly change: { operation: string; target: { system: string; resourceType: string; resourceId: string }; before: unknown; after: unknown; payload: unknown };
+  readonly change: { operation: string; target: { system: string; resourceType: string; resourceId: string }; before: unknown; after: unknown; payload: unknown; fields: readonly StudioOutboxField[] };
   readonly links: { approve: string; reject: string; studio: string };
   /** Absent in hosted mode: a receiver that holds a token cannot prove which person decided. */
   readonly callback?: { url: string; approveToken: string; rejectToken: string };
@@ -28,6 +29,7 @@ export function formatWebhook(request: RemoteApprovalRequest, secret: string, no
 }
 
 const text = (value: unknown) => (typeof value === "string" ? value : JSON.stringify(value) ?? "—");
+const lines = (value: unknown) => (Array.isArray(value) ? value.map(text).join(", ") || "(none)" : text(value));
 const cut = (value: string, max: number) => (value.length > max ? `${value.slice(0, max - 1)}…` : value);
 const plain = (value: string, max: number) => ({ type: "plain_text", text: cut(value, max) || "—", emoji: false });
 
@@ -38,6 +40,8 @@ const plain = (value: string, max: number) => ({ type: "plain_text", text: cut(v
  */
 export function formatSlack(request: RemoteApprovalRequest): OutboundMessage {
   const { change, links } = request;
+  // A choice fits in one line next to its old value. Lists and text get their own block.
+  const typed = change.fields.some((field) => field.type !== "choice");
   const button = (label: string, url: string, style?: "primary" | "danger") => ({ type: "button", text: plain(label, 75), url, ...(style ? { style } : {}) });
   const body = JSON.stringify({
     text: "AAO needs an approval decision.",
@@ -49,9 +53,9 @@ export function formatSlack(request: RemoteApprovalRequest): OutboundMessage {
       { type: "section", fields: [
         plain(`Action\n${change.operation}`, 1_900),
         plain(`Target\n${change.target.system} ${change.target.resourceType}/${change.target.resourceId}`, 1_900),
-        plain(`Now\n${text(change.before)}`, 1_900),
-        plain(`Proposed\n${text(change.after)}`, 1_900),
+        ...(typed ? [] : [plain(`Now\n${text(change.before)}`, 1_900), plain(`Proposed\n${text(change.after)}`, 1_900)]),
       ] },
+      ...(typed ? change.fields.slice(0, 20).map((field) => ({ type: "section", text: plain(`${field.path}\n${lines(field.proposed)}`, 2_900) })) : []),
       { type: "actions", elements: [button("Review and approve", links.approve, "primary"), button("Review and reject", links.reject, "danger"), button("Edit in Studio", links.studio)] },
       { type: "context", elements: [plain(`For ${request.reviewerId}. Requested by ${request.requestedBy}. Links expire at ${request.expiresAt} and work once.`, 1_900)] },
     ],

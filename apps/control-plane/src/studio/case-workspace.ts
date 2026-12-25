@@ -1,20 +1,23 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { approvalDecisionDigest, approvalFieldChanges, editableApprovalFields, verifyApprovalEdit, type ApprovalFieldChange } from "@aao/approval";
-import { canonicalJsonStringify, type ApprovalFieldValue, type ApprovalRecord, type AuditEvent, type GovernedExternalActionProposal, type JsonValue } from "@aao/contracts";
+import { approvalDecisionDigest, approvalFieldChanges, editableApprovalFields, verifyApprovalEdit, type ApprovalEditableField, type ApprovalFieldChange } from "@aao/approval";
+import { canonicalJsonStringify, type ApprovalRecord, type AuditEvent, type GovernedExternalActionProposal, type JsonValue } from "@aao/contracts";
 import type { DurableCheckpoint, DurableOperation } from "@aao/durability";
 import { redactRecord } from "./evidence.js";
+import { outboxFields, type StudioOutboxField } from "./outbox-fields.js";
 
 /**
  * Read side of the Case Workspace and Outbox prototype (Sprint 41). State is
  * host-written, so every artifact is validated again here before it is shown.
  * Provenance comes from the durable operation ledger, never from the artifact.
  */
-const CONTENT_TYPES: ReadonlyMap<string, string> = new Map([
-  ["brief.md", "text/markdown"],
-  ["findings.json", "application/json"],
-  ["proposed-crm-update.json", "application/json"],
-]);
+const ARTIFACT_NAME = /^[a-z0-9][a-z0-9-]{0,63}\.(md|json)$/;
+const MAX_ARTIFACTS = 8;
+/** The type follows from the name. A Workflow chooses its own file names, and only these two types exist. */
+const contentTypeOf = (name: string) => {
+  const extension = ARTIFACT_NAME.exec(name)?.[1];
+  return extension === undefined ? undefined : extension === "md" ? "text/markdown" : "application/json";
+};
 const MAX_ARTIFACT_BYTES = 32 * 1024;
 const MAX_WORKSPACE_BYTES = 96 * 1024;
 
@@ -28,6 +31,8 @@ export interface StudioWorkspaceArtifact {
   readonly byteSize: number;
   readonly sha256: string;
   readonly producer: { nodeId: string; step: number; attempt: number; revision: number; recordedAt: string };
+  /** The file repeats a proposal of this Run exactly, so a page that shows the proposal can collapse it. */
+  readonly isProposal?: true;
 }
 export interface StudioWorkspace {
   readonly artifacts: StudioWorkspaceArtifact[];
@@ -42,7 +47,9 @@ export interface StudioOutbox {
   readonly approved?: unknown;
   readonly changes: ApprovalFieldChange[];
   /** Fields a reviewer can still correct. Empty once decided. */
-  readonly editable: { path: string; value: ApprovalFieldValue; allowedValues: ApprovalFieldValue[] }[];
+  readonly editable: ApprovalEditableField[];
+  /** Every field the Workflow lets a reviewer decide on, with its old, proposed, and approved value. */
+  readonly fields?: StudioOutboxField[];
   readonly reason?: string;
   readonly decidedBy?: string;
   readonly decidedAt?: string;
@@ -62,7 +69,7 @@ export interface StudioOutbox {
 const sha256 = (content: string) => createHash("sha256").update(content).digest("hex");
 
 function checkArtifact(name: string, raw: unknown): { content: string; contentType: string; byteSize: number } | string {
-  const contentType = CONTENT_TYPES.get(name);
+  const contentType = contentTypeOf(name);
   if (contentType === undefined) return "WORKSPACE_ARTIFACT_NAME_INVALID";
   const parsed = ArtifactSchema.safeParse(raw);
   if (!parsed.success || parsed.data.name !== name || parsed.data.contentType !== contentType) return "WORKSPACE_ARTIFACT_INVALID";
@@ -71,7 +78,16 @@ function checkArtifact(name: string, raw: unknown): { content: string; contentTy
   return { content: parsed.data.content, contentType, byteSize };
 }
 
-export function projectWorkspace(checkpoint: DurableCheckpoint | undefined, operations: readonly DurableOperation[]): StudioWorkspace | undefined {
+function repeats(artifact: { content: string; contentType: string }, proposals: ReadonlySet<string>): boolean {
+  if (proposals.size === 0 || artifact.contentType !== "application/json") return false;
+  try {
+    return proposals.has(canonicalJsonStringify(JSON.parse(artifact.content) as JsonValue));
+  } catch {
+    return false;
+  }
+}
+
+export function projectWorkspace(checkpoint: DurableCheckpoint | undefined, operations: readonly DurableOperation[], proposals: readonly unknown[] = []): StudioWorkspace | undefined {
   const raw = checkpoint?.executionSnapshot.stateSnapshot.values.workspace;
   if (!checkpoint || raw === undefined) return undefined;
   const refused = (code: string): StudioWorkspace => ({ artifacts: [], withheld: [{ code, count: 1 }] });
@@ -98,6 +114,7 @@ export function projectWorkspace(checkpoint: DurableCheckpoint | undefined, oper
   const artifacts: StudioWorkspaceArtifact[] = [];
   const withheld = new Map<string, number>();
   const withhold = (code: string) => withheld.set(code, (withheld.get(code) ?? 0) + 1);
+  const same = new Set(proposals.map((item) => canonicalJsonStringify(item as JsonValue)));
   let total = 0;
   for (const [name, value] of Object.entries(workspace.data.artifacts)) {
     const artifact = checkArtifact(name, value);
@@ -105,9 +122,10 @@ export function projectWorkspace(checkpoint: DurableCheckpoint | undefined, oper
     const digest = sha256(artifact.content);
     const source = producers.get(name);
     if (source?.sha256 !== digest) { withhold("WORKSPACE_ARTIFACT_UNATTRIBUTED"); continue; }
+    if (artifacts.length === MAX_ARTIFACTS) { withhold("WORKSPACE_TOO_MANY_ARTIFACTS"); continue; }
     if (total + artifact.byteSize > MAX_WORKSPACE_BYTES) { withhold("WORKSPACE_TOO_LARGE"); continue; }
     total += artifact.byteSize;
-    artifacts.push({ name, ...artifact, sha256: digest, producer: source.producer });
+    artifacts.push({ name, ...artifact, sha256: digest, producer: source.producer, ...(repeats(artifact, same) ? { isProposal: true as const } : {}) });
   }
   return { artifacts, withheld: [...withheld].map(([code, count]) => ({ code, count })) };
 }
@@ -145,6 +163,7 @@ export function projectOutbox(record: ApprovalRecord, subject: GovernedExternalA
     ...(record.status === "approved" ? { approved: redactRecord(edit?.approved ?? subject) } : {}),
     changes: approvalFieldChanges(record),
     editable: record.status === "pending" ? editableApprovalFields(record.editPolicy, subject as never) : [],
+    fields: outboxFields(record.editPolicy, proposed, record.status === "approved" ? edit?.approved ?? subject : undefined),
     ...(record.decision?.reason ? { reason: record.decision.reason } : {}),
     ...(decided && record.resolvedBy ? { decidedBy: record.resolvedBy.id } : {}),
     ...(decided && record.resolvedAt ? { decidedAt: record.resolvedAt } : {}),

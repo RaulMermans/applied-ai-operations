@@ -3,7 +3,7 @@ import { fingerprintApprovalSubject } from "@aao/approval";
 import { createFileDurabilityStore, type DurabilityStore, type DurableBackend, type DurableJobPayload, type DurableTransaction } from "@aao/durability";
 import { inspectProject, projectFile, type ProjectManifest } from "@aao/framework/project";
 import { compileWorkflowSource } from "@aao/workflow-dsl";
-import { RunIdSchema, type ApprovalProvenance, type JsonValue, type Principal } from "@aao/contracts";
+import { RunIdSchema, type ApprovalFieldValue, type ApprovalProvenance, type JsonValue, type Principal } from "@aao/contracts";
 import { FRAMEWORK_PIN } from "./pin.js";
 import { consumeToken } from "../remote/ledger.js";
 import { releaseLocalWriterLock } from "./lock-release.js";
@@ -30,7 +30,7 @@ export interface StudioOperationRuntime {
   /** Retries the failed external write of a FAILED Run under its existing Approval (ADR-049). */
   retryRun(identity: StudioBoundIdentity, runId: string): Promise<unknown>;
   cancelRun(identity: StudioBoundIdentity, runId: string): Promise<unknown>;
-  resolveApproval(identity: StudioBoundIdentity, input: { approvalId: string; decision: "approved" | "rejected"; expectedFingerprint: string; reason?: string; changes?: readonly { path: string; value: string | number | boolean }[] }, provenance?: ApprovalProvenance, link?: RemoteLink): Promise<unknown>;
+  resolveApproval(identity: StudioBoundIdentity, input: { approvalId: string; decision: "approved" | "rejected"; expectedFingerprint: string; reason?: string; changes?: readonly { path: string; value: ApprovalFieldValue }[] }, provenance?: ApprovalProvenance, link?: RemoteLink): Promise<unknown>;
 }
 
 /** A remote link that this decision uses up. With a shared backend, both commit together. */

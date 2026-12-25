@@ -77,6 +77,9 @@ describe("case workspace and outbox through the control plane", () => {
     const { approval } = await get(`/approvals/${approvalId}`);
     expect(approval.outbox.editable).toEqual([{ path: "arguments.newType", value: "Partner", allowedValues: ["Customer", "Partner", "Investor", "Reseller"] }]);
     expect(approval.workspace.artifacts).toHaveLength(3);
+    // The server finds the file that repeats the proposal by content, so no page needs its name.
+    expect(approval.workspace.artifacts.filter((item: { isProposal?: boolean }) => item.isProposal).map((item: { name: string }) => item.name)).toEqual(["proposed-crm-update.json"]);
+    expect(approval.outbox.fields).toEqual([{ path: "arguments.newType", type: "choice", current: "Customer", proposed: "Partner" }]);
     expect(JSON.parse(workspace.artifacts.find((item: { name: string }) => item.name === "proposed-crm-update.json").content)).toEqual(approval.outbox.proposed);
 
     expect((await post(`/approvals/${approvalId}/resolve`, reviewer, { decision: "approved", expectedFingerprint: edit.expectedFingerprint })).statusCode).toBe(200);
@@ -223,6 +226,13 @@ describe("workspace projection of untrusted state", () => {
   it.each(HOSTILE_ARTIFACT_NAMES)("withholds the artifact name %j without echoing it", (name) => {
     const result = project(space(Object.fromEntries([[name, artifact(name)]])));
     expect(result).toEqual({ artifacts: [], withheld: [{ code: "WORKSPACE_ARTIFACT_NAME_INVALID", count: 1 }] });
+  });
+
+  it("accepts any safe file name, but not more than eight files", () => {
+    const names = Array.from({ length: 9 }, (_, index) => `note-${index}.md`);
+    const result = project(space(Object.fromEntries(names.map((name) => [name, artifact(name)]))));
+    expect(result.artifacts.map((item) => item.name)).toEqual(names.slice(0, 8));
+    expect(result.withheld).toEqual([{ code: "WORKSPACE_TOO_MANY_ARTIFACTS", count: 1 }]);
   });
 
   it("withholds oversized, mistyped, foreign and unattributed content", () => {

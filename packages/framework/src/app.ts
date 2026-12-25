@@ -1,7 +1,7 @@
 import { createAgentNodeExecutor } from "@aao/agent-runtime";
 import { createApprovalEngine, createApprovalNodeExecutor, continueApprovedWorkflow, type ApprovalDecisionOptions, type ApprovalEditRequest } from "@aao/approval";
 import { authorizationContextFromAuthority, type AuthorizationContext } from "@aao/authorization";
-import { emitAuditSafely, type ApprovalProvenance, type ApprovalRecord, type AuditPort, type ExternalActionRecord, type GovernanceConfiguration, type JsonValue, type ModelPolicySpec, type NodeKind, type Principal, type ReliabilityPolicy, type RunState, type Workflow } from "@aao/contracts";
+import { emitAuditSafely, type ApprovalFieldValue, type ApprovalProvenance, type ApprovalRecord, type AuditPort, type ExternalActionRecord, type GovernanceConfiguration, type JsonValue, type ModelPolicySpec, type NodeKind, type Principal, type ReliabilityPolicy, type RunState, type Workflow } from "@aao/contracts";
 import { DurabilityError, createDurableRuntimeHost, inspectDurableRun, listDurableApprovals, listDurableRuns, type DurabilityStore, type DurableApprovalInspection, type DurableRunInspection, type DurableRunResult, type ExternalRecoveryAdmission, type ExternalRetryAdmission } from "@aao/durability";
 import { createGovernanceRegistry, resolveAuthority, type GovernanceRegistry } from "@aao/governance";
 import { createModelNodeExecutor, type ModelAdapterDefinition } from "@aao/model-runtime";
@@ -147,7 +147,7 @@ export interface AAOApprovals {
   approveWithEdits(
     approvalId: string,
     approver: Principal,
-    edit: { revision: number; proposed: JsonValue; changes: readonly { path: string; value: string | number | boolean }[]; reason: string; provenance?: ApprovalProvenance },
+    edit: { revision: number; proposed: JsonValue; changes: readonly { path: string; value: ApprovalFieldValue }[]; reason: string; provenance?: ApprovalProvenance },
   ): ApprovalRecord;
   /** Bounded local listing of persisted Approvals. Empty without durability. */
   list(): readonly DurableApprovalInspection[];

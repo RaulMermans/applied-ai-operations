@@ -24,7 +24,7 @@
   ],
   "requirements": {
     "environment": [],
-    "integrations": ["espocrm"],
+    "integrations": ["espocrm", "ollama"],
     "models": ["qualification.assess"]
   },
   "durability": {

@@ -9,7 +9,7 @@ import { approval, failure, runDetail, stubFetch } from "./support";
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const artifact = (name: string, content: string) => ({ name, contentType: "text/plain", content, byteSize: content.length, sha256: "b".repeat(64), producer: { nodeId: "validate", step: 6, attempt: 1, revision: 6, recordedAt: "2026-01-01T00:00:01.000Z" } });
-const workspaceWith = (findings: string): StudioWorkspace => ({ artifacts: [artifact("brief.md", "# Case brief: Northwind"), artifact("findings.json", findings), artifact("proposed-crm-update.json", '{"operation":"update"}')], withheld: [] });
+const workspaceWith = (findings: string): StudioWorkspace => ({ artifacts: [artifact("brief.md", "# Case brief: Northwind"), artifact("findings.json", findings), { ...artifact("proposed-crm-update.json", '{"operation":"update"}'), isProposal: true }], withheld: [] });
 const outbox = (over: Partial<StudioOutbox> = {}): StudioOutbox => ({ approvalId: "approval.1", status: "approved", proposed: {}, approved: {}, changes: [], editable: [], evidence: "verified", decidedBy: "reviewer", decidedAt: "T1", autoResume: true, retries: [], ...over });
 const durable = (over: object = {}) => ({ checkpoint: { checkpointId: "c", sequence: 9, createdAt: "T" }, ...over }) as StudioRunDetail["durable"];
 const action = (outcome: { status: string; reasonCode?: string }) => durable({ externalActions: [{ toolExecutionId: "t1", operation: "update", target: { resourceId: "acc001" }, approvalId: "approval.1", outcome }] });

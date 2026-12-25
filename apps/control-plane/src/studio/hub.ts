@@ -74,11 +74,39 @@ const CATALOG: readonly Omit<StudioIntegrationDetail, "declaredByProject" | "hos
     probe: { available: false, status: "NOT_VERIFIED", reason: "This provider has no read-only host-owned probe contract. Studio will not invent a ping." },
   },
   {
+    id: "github-issues",
+    identity: "@aao/integration-github-issues",
+    version: "1.0.0",
+    kind: "tool",
+    purpose: "Governed GitHub issue read, similar-issue search, and triage apply Tools. Host injects the provider; Studio never loads the adapter.",
+    capabilities: ["github.issue.get", "github.issue.similar", "github.issue.apply_triage"],
+    requirements: [
+      { name: "Execution mode", envNames: ["AAO_EXECUTION_MODE"], note: "fixture (synthetic) or live. Live never falls back to fixtures." },
+      { name: "GitHub REST", envNames: ["AAO_GITHUB_TOKEN", "AAO_GITHUB_ALLOWED_REPOSITORIES", "AAO_GITHUB_API_URL"], note: "Required only for live mode. The API URL is optional. Names only; values are never read into Studio." },
+    ],
+    catalog: true,
+    adapterConformanceVerified: false,
+    connectivityVerified: false,
+    permissionClasses: ["read_only", "external_side_effect"],
+    limitations: [
+      "GitHub has no idempotency key and no version check for issue comments.",
+      "An unclear comment write is confirmed by its marker, or waits for a person. It is never sent again automatically.",
+      "No host-owned connectivity probe contract is registered.",
+    ],
+    documentation: ["packages/integration-github-issues", "examples/issue-triage/README.md", "docs/architecture/governed-external-execution.md"],
+    setup: [
+      "Keep AAO_EXECUTION_MODE=fixture until a test repository, a token, and a model are available.",
+      "For live mode set AAO_EXECUTION_MODE=live plus the token and the allowed repositories on the trusted host process — not in the browser.",
+      "Build examples/issue-triage and start Studio with --project pointing at that directory.",
+    ],
+    probe: { available: false, status: "NOT_VERIFIED", reason: "This provider has no read-only host-owned probe contract. Studio will not invent a ping." },
+  },
+  {
     id: "ollama",
     identity: "host-owned Ollama model adapter",
     version: "1.0.0",
     kind: "model",
-    purpose: "Optional live model for account qualification. The scripted adapter is not a live fallback.",
+    purpose: "Optional live model of an example project. The scripted adapter is not a live fallback.",
     capabilities: ["model.text_generation", "model.structured_output"],
     requirements: [
       { name: "Live model", envNames: ["AAO_MODEL_PROVIDER", "AAO_OLLAMA_BASE_URL", "AAO_OLLAMA_MODEL"], note: "AAO_MODEL_PROVIDER must be ollama for live mode." },
@@ -88,7 +116,7 @@ const CATALOG: readonly Omit<StudioIntegrationDetail, "declaredByProject" | "hos
     connectivityVerified: false,
     permissionClasses: [],
     limitations: ["Studio does not call Ollama. Connectivity is host-owned.", "No generic model marketplace."],
-    documentation: ["examples/account-qualification/src/live-model.ts"],
+    documentation: ["examples/account-qualification/src/live-model.ts", "examples/issue-triage/src/live-model.ts"],
     setup: [
       "Run a local Ollama instance yourself.",
       "Set AAO_MODEL_PROVIDER=ollama and the model name on the Studio process environment.",
@@ -211,17 +239,16 @@ export function projectIntegrations(projectRoot: string | undefined, hostLoaded:
   }
   const inspected = inspectProject(projectRoot, FRAMEWORK_PIN, environment);
   const declaredIntegrations = new Set(inspected.manifest?.requirements.integrations ?? []);
-  const declaredModels = new Set(inspected.manifest?.requirements.models ?? []);
   const compiled = compiledToolRefs(projectRoot);
   const diagnostics = inspected.diagnostics.map((item) => `${item.code}: ${item.explanation}`);
   const rows = CATALOG.map((item) => {
-    const declared = declaredIntegrations.has(item.id) || (item.kind === "model" && [...declaredModels].some((id) => id.startsWith("qualification") && item.id === "ollama"));
+    const declared = declaredIntegrations.has(item.id);
     const usedByPlan = item.capabilities.some((cap) => compiled.tools.has(cap) || compiled.models.has(cap));
     const hostRegistered = hostLoaded && usedByPlan;
     const blocked = inspected.status === "BLOCKED" && declared;
     const associated = item.capabilities.flatMap((cap) => compiled.workflowsByTool.get(cap) ?? []);
     const remediation: string[] = [];
-    if (!declared && item.id === "espocrm") remediation.push("This project does not declare espocrm. Add it to aao.project.json requirements.integrations only if the trusted host actually registers the Tools.");
+    if (!declared && item.permissionClasses.includes("external_side_effect")) remediation.push(`This project does not declare ${item.id}. Add it to aao.project.json requirements.integrations only if the trusted host actually registers the Tools.`);
     if (declared && !hostLoaded) remediation.push("The trusted host did not load. Build host.entry and restart Studio.");
     if (declared && hostLoaded && !usedByPlan) remediation.push("The compiled plan does not reference this integration's Tools. Registration is not inferred from the manifest declaration.");
     if (!item.connectivityVerified) remediation.push("Connectivity stays NOT_VERIFIED until a host-owned probe exists. Environment variables are not operational proof.");

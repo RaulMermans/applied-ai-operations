@@ -80,6 +80,7 @@ export function createRemoteApprovals(options: {
     before: detail.diff?.before ?? null,
     after: detail.diff?.after ?? null,
     payload: detail.subject,
+    fields: detail.outbox?.fields ?? [],
   });
 
   const authenticate = (token: unknown): RemoteApprovalClaims => {
@@ -177,8 +178,8 @@ export function createRemoteApprovals(options: {
     async preview(token, actorId) {
       const claims = authenticate(token);
       const detail = await bound(claims, actorId);
-      const { operation, target, before, after } = changeOf(detail);
-      return { action: claims.action, reviewerId: claims.reviewerId, requestedBy: detail.requestedBy.id, expiresAt: new Date(claims.exp).toISOString(), summary: summaryOf(detail), change: { operation, target, before, after }, payload: detail.subject };
+      const { operation, target, before, after, fields } = changeOf(detail);
+      return { action: claims.action, reviewerId: claims.reviewerId, requestedBy: detail.requestedBy.id, expiresAt: new Date(claims.exp).toISOString(), summary: summaryOf(detail), change: { operation, target, before, after, fields }, payload: detail.subject };
     },
     async decide(token, reason, actorId) {
       const claims = authenticate(token);

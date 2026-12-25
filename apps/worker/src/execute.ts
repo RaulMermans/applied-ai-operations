@@ -22,7 +22,7 @@ export interface ExecutionContext {
 
 type RunResult = Awaited<ReturnType<ReturnType<TrustedHost["app"]["prepareWorkflow"]>["resume"]>>;
 
-/** Worth another try later: the CRM could not be read, or the database failed for a moment. Nothing was decided. */
+/** Worth another try later: the target system could not be read, or the database failed for a moment. Nothing was decided. */
 const TRY_LATER = new Set(["DURABILITY_RETRY_OUTCOME_UNKNOWN", "DURABILITY_IO_FAILED", "DURABILITY_CONFLICT", "DURABLE_RUN_BUSY"]);
 
 /**

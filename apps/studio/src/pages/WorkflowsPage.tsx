@@ -19,7 +19,7 @@ export function WorkflowsPage({
   const [detail, setDetail] = useState<StudioWorkflow | null>(null);
   const [selectedNode, setSelectedNode] = useState<string | undefined>();
   const [mode, setMode] = useState<GraphMode>("architecture");
-  const [input, setInput] = useState('{\n  "accountId": "acc001",\n  "scenario": "well_supported"\n}');
+  const [input, setInput] = useState("{}");
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -29,7 +29,10 @@ export function WorkflowsPage({
   }, []);
   useEffect(() => {
     if (!selectedId) { setDetail(null); return; }
-    api.workflow(selectedId).then((body) => setDetail(body.workflow)).catch((err: Error) => setError(err.message));
+    api.workflow(selectedId).then((body) => {
+      setDetail(body.workflow);
+      setInput(JSON.stringify(body.workflow.exampleInput ?? {}, null, 2));
+    }).catch((err: Error) => setError(err.message));
   }, [selectedId]);
 
   const start = async () => {
