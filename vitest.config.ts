@@ -33,6 +33,7 @@ export default defineConfig({
       workspaceSourceAlias("@aao/approval", "./packages/approval/src/index.ts"),
       workspaceSourceAlias("@aao/observability", "./packages/observability/src/index.ts"),
       workspaceSourceAlias("@aao/evaluation", "./packages/evaluation/src/index.ts"),
+      workspaceSourceAlias("@aao/durability-postgres", "./packages/durability-postgres/src/index.ts"),
       workspaceSourceAlias("@aao/durability", "./packages/durability/src/index.ts"),
       workspaceSourceAlias("@aao/governance", "./packages/governance/src/index.ts"),
       workspaceSourceAlias("@aao/agent-runtime", "./packages/agent-runtime/src/index.ts"),
