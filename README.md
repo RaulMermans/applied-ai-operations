@@ -158,7 +158,7 @@ AAO 0.1.0-alpha.9 is a local-first developer alpha. Automated fixture proofs, in
 | :--- | :--- |
 | SDK and Studio | Compiled GitHub release archives; public npm installation pending |
 | External actions | Explicit host admission and approval; no universal exactly-once guarantee |
-| Persistence | Local single-host writer boundary; not distributed coordination |
+| Persistence | Local files with one writer by default; optional Postgres backend for several workers ([how to run it](docs/engineering/local-development.md#run-several-workers-on-postgres)) |
 | Live CRM and Ollama | Integration implemented; live proof not yet verified |
 | Human adoption | Independent human onboarding not yet verified |
 | Studio | Inspection and governed operation, not visual workflow editing |

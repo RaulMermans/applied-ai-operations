@@ -10,6 +10,7 @@ Complete Studio distribution coverage is `pnpm release:verify:studio-security`. 
 | --- | --- |
 | Installed SDK dependencies | Isolated `npm install` of the 18 SDK tarballs plus optional Studio archives, then `npm audit --omit=dev` |
 | Installed control-plane dependencies | Same closure; Fastify/Zod and `@aao/*` production packages are listed |
+| Worker and Postgres packages | `@aao/worker`, `@aao/durability-postgres`, and the `pg` driver must be in the same installed closure, so the audit covers them |
 | Frontend runtime embedded in compiled assets | Packed `@aao/studio` JS is hashed and scanned for React / react-dom signatures. React must **not** appear as an installed npm package in the consumer |
 | Licenses / notices | MIT/ISC texts read from the workspace copies of `react`, `react-dom`, `scheduler`, `lucide-react`, `fastify`, and `zod` when present |
 | Artifact hashes and source revision | SHA-256 of both manifests, each packed file from those manifests, and `git rev-parse HEAD` with a clean worktree |

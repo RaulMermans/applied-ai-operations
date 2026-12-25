@@ -77,6 +77,10 @@ When `AAO_REMOTE_APPROVAL_PUBLIC_URL` is set, `aao studio --project` starts a se
 | `AAO_REMOTE_APPROVAL_PORT` | Local port, 4100 by default |
 | `AAO_REMOTE_APPROVAL_TTL_MINUTES` | 60 by default, 1440 at most |
 
+## Several workers
+
+When the project host returns a shared backend, Studio queues start, resume, and retry instead of running them. Overview counts queued, running, and parked work. A Run shows its worker, its attempt, and the time of the next retry. In this mode the in-process write queue and the filesystem writer lock are not used. See [ADR-051](../decisions/ADR-051-durable-multi-worker-runtime.md).
+
 ## Independent distribution
 
 `aao studio` resolves `@aao/control-plane/studio` from the current project, then from the CLI install, then the monorepo `apps/control-plane/dist/studio/start.js`. Packed `@aao/framework` still does not include React or the frontend (`AAO_STUDIO_UNAVAILABLE`). Optional tarballs are produced by `pnpm studio:pack`. The visual graph is a presentation of the canonical compiled plan; it is never an execution source.

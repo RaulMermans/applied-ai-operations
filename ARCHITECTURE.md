@@ -227,6 +227,8 @@ The Runtime exposes a generic durability port and `resumeWorkflow`; it never tou
 
 The reference store is local, single-host, and single-writer. No exactly-once claim is made, and side-effect permission classes stay unsupported. See [ADR-019](docs/decisions/ADR-019-durable-execution-checkpoints-and-replay.md) and [durable execution](docs/architecture/durable-execution.md).
 
+Since Sprint 43, a project can select a shared Postgres backend instead. Studio then queues work, and `apps/worker` processes run it under a fenced lease. Any worker can continue a Run after a crash. The file store stays the default. See [ADR-051](docs/decisions/ADR-051-durable-multi-worker-runtime.md).
+
 ## Trace Runtime
 
 Sprint 15 adds `@aao/observability`, the canonical Trace Runtime. Trace is an observational projection of authoritative execution, never a second source of truth:
@@ -364,7 +366,7 @@ Dependencies implement infrastructure; AAO defines product semantics.
 | Workflow semantics | Yes | Native AAO Runtime; LangGraph.js deferred (no `agent_runtime` adapter exists) |
 | Model policy and contracts | Yes | Vercel AI SDK behind the conformance-verified `model` adapter contract |
 | MCP policy and exposure | Yes | Official MCP TypeScript SDK as a conformance-verified `tool_provider` |
-| Durability semantics | Yes | `@aao/durability`; local filesystem reference store, single host / single writer (Sprint 14) |
+| Durability semantics | Yes | `@aao/durability`; local filesystem reference store, single host / single writer (Sprint 14); optional `@aao/durability-postgres` for several workers (Sprint 43) |
 | Integration Fabric (external system capability access) | Yes | `@aao/integration-public-web` (Sprint 22), `@aao/integration-documents` (Sprint 23), `@aao/integration-espocrm` (Sprint 35): normal governed Tools around host-injected providers, no vendor SDK; MCP via `@aao/mcp-connector` |
 | Visualization truth | Yes | xyflow may visualize backend truth later |
 | Authorization | Yes | `@aao/authorization`, no external dependency (Sprint 9) |

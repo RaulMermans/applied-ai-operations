@@ -81,9 +81,9 @@ Routes: `GET /health/live` (is the process alive) and `GET /health/ready` (have 
 
 ## `apps/worker` — `@aao/worker`
 
-A separate local process establishing the process boundary that future asynchronous/runtime execution will use. `src/worker.ts` owns a small `CREATED → RUNNING → STOPPED` process-lifecycle abstraction (distinct from the canonical AAO Workflow/Run lifecycle in [runtime-lifecycle.md](../architecture/runtime-lifecycle.md), which this is not). `src/main.ts` owns process wiring: configuration loading, starting the worker, and stopping it on `SIGINT`/`SIGTERM`.
+A separate process that runs durable jobs. `src/worker.ts` owns a small `CREATED → RUNNING → STOPPED` process-lifecycle abstraction (distinct from the canonical AAO Workflow/Run lifecycle in [runtime-lifecycle.md](../architecture/runtime-lifecycle.md), which this is not). `src/main.ts` owns process wiring: configuration loading, starting the worker, and stopping it on `SIGINT`/`SIGTERM`.
 
-The Worker performs no polling, no queue consumption, no job processing, no model execution, and no workflow execution in this sprint. A truthful idle process is the deliberate scope.
+Without `AAO_PROJECT_ROOT` it stays idle. With it, it loads the requester host of that project, which must return a shared backend. `src/runner.ts` claims jobs, sends heartbeats, and stops cleanly. `src/execute.ts` decides the next step of a job from the stored Run, through the Framework only. `src/health.ts` serves `/livez` and `/readyz`. See [ADR-051](../decisions/ADR-051-durable-multi-worker-runtime.md).
 
 ## `packages/config` — `@aao/config`
 
@@ -130,6 +130,12 @@ Durable execution (Sprint 14). Its parts:
 - The deterministic recovery planner and `createDurableRuntimeHost` (`execute`, `resume`, `getRun`, `getApproval`, `requestCancellation`).
 
 Production dependencies: `@aao/contracts`, `@aao/runtime`, `@aao/approval`, `@aao/workflow-dsl`, `zod`. Governance and Tool Runtime are test-only. `@aao/framework` depends on it for optional durable `createAAO({ durability })` (Sprint 33). After `pnpm build`, run `pnpm --filter @aao/durability smoke` for the Core multi-process restart smoke, `pnpm proof:durable-framework` for the installed durable SDK proof, and `pnpm proof:external-execution` for the governed HTTP mutation proof. See [ADR-019](../decisions/ADR-019-durable-execution-checkpoints-and-replay.md), [ADR-041](../decisions/ADR-041-framework-durability-composition.md), [ADR-042](../decisions/ADR-042-governed-external-execution.md), and [durable execution](../architecture/durable-execution.md).
+
+- The neutral `DurableBackend` contract for a store that several processes share (Sprint 43).
+
+## `packages/durability-postgres` — `@aao/durability-postgres`
+
+The optional Postgres implementation of `DurableBackend`, and the only package that depends on a Postgres driver. It holds the SQL migrations, the stores, the job queue with leases, and the `aao-postgres migrate` command. Its tests are in `test-postgres/` and run with `pnpm test:postgres`. See [ADR-051](../decisions/ADR-051-durable-multi-worker-runtime.md).
 
 ## `packages/mcp-connector` — `@aao/mcp-connector`
 

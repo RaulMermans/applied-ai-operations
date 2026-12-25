@@ -190,7 +190,7 @@ Out of scope:
 - Destructive operations and sensitive data remain unsupported. Host-gated `external_side_effect` is documented in [governed external execution](governed-external-execution.md).
 - Exactly-once execution.
 - Distributed, multi-host, or HA storage.
-- Queues, schedulers, and worker pools.
+- Queues, schedulers, and worker pools in this package. The Postgres backend adds a queue ([below](#several-workers-sprint-43)).
 - Operator tooling for refused ambiguous operations, and compensation.
 - Long-term memory.
 
@@ -215,3 +215,7 @@ The durability ledger remains execution-correctness truth. `planRecovery` reads 
 ## Audit (Sprint 16)
 
 `DurableRuntimeHostOptions.audit` is an optional emit-only `AuditPort`. The host records `run.cancellation.requested` at the attributed request (at `requestedAt`). It records `run.cancellation.applied` when the Run actually became `CANCELLED` (at `RunRecord.updatedAt`, attributed to the recorded requester). Recovery never reads Audit: `planRecovery` still reads only the checkpoint chain and operation ledger, `DurabilityStore` holds no Audit data, and corrupting or deleting the Audit store leaves recovery unchanged. See [audit](audit.md).
+
+## Several workers (Sprint 43)
+
+A project can select `@aao/durability-postgres`. The recovery planner and the durable host stay the same. What changes is who may write. A worker holds a lease on one Run, and every write checks that lease in its own transaction. After a crash, another worker claims the job and continues from the last checkpoint. For an external write whose result is unknown, it reads the target first. See [ADR-051](../decisions/ADR-051-durable-multi-worker-runtime.md) and [governed external execution](governed-external-execution.md).

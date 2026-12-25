@@ -71,3 +71,7 @@ The file store claims `<root>/.writer.lock/` with exclusive `mkdir`. Stale locks
 - Destructive or sensitive-data execution.
 - Autonomous or automatic human approval.
 - Distributed locking or multi-host workers.
+
+## Automatic retry and recovery (Sprint 43)
+
+Only on the Postgres backend, a worker may retry a write after 429, 503, a timeout, or an unclear result. It uses the same proof and the same Approval as a retry by hand, and both share one limit of five. After an unclear result it repeats the write only if the target can be read, the change is not there, and the target has a version check or idempotency key. Otherwise the job is parked for a person. See [ADR-051](../decisions/ADR-051-durable-multi-worker-runtime.md).

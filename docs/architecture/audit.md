@@ -129,3 +129,7 @@ Canonical sanitized fixtures in `packages/observability/test/fixtures/audit/`: `
 ## Two hosts, one stream
 
 A requester host and a reviewer host append to the same Run stream. A recorder whose cached position is stale reads the end of the stream and appends again, up to three times. Before Sprint 42 that event was lost and the recorder's health turned degraded. The Trace recorder does the same.
+
+## On Postgres
+
+With the Postgres backend, Audit joins the transaction of the change it describes. If the record cannot be stored, the Approval or checkpoint is not stored either. The database assigns the order, so several workers append to one chain. Two event types exist for workers: `run.execution.reclaimed` and `run.execution.parked`. See [ADR-051](../decisions/ADR-051-durable-multi-worker-runtime.md).

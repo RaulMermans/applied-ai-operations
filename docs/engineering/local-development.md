@@ -50,7 +50,25 @@ Stop it with `Ctrl+C` (`SIGINT`); it closes Fastify before exiting.
 pnpm dev:worker
 ```
 
-Starts an idle Worker process via `tsx watch`. It performs no job processing — see [repository-structure.md](repository-structure.md) for what the Worker does and does not do in this sprint. Stop it with `Ctrl+C`.
+Without a project, this starts an idle Worker process via `tsx watch`. Stop it with `Ctrl+C`. A Worker only runs jobs for a project on the Postgres backend. Its settings are in [`apps/worker/README.md`](../../apps/worker/README.md).
+
+## Run several Workers on Postgres
+
+You need Docker for this part only:
+
+```sh
+pnpm stack:local
+```
+
+This builds AAO, starts Postgres with Docker Compose, migrates the database, and starts Studio with two Workers on `examples/account-qualification`, with a fixture CRM. Open the printed address, start a Run as the requester, and approve it as the reviewer. Stop everything with `Ctrl+C`, then `docker compose down`. To use your own Postgres, set `AAO_DATABASE_URL`; Docker is then not needed.
+
+The tests for this mode need a database too, and fail without one. They create and drop their own temporary database on that server:
+
+```sh
+AAO_TEST_DATABASE_URL=postgres://aao:local-development-only@127.0.0.1:54320/aao pnpm test:postgres
+```
+
+`pnpm check` never needs a database.
 
 ## Tests
 
@@ -158,7 +176,7 @@ Durable tests and the smoke use temporary directories only. No durability root i
 
 ## Local-first, no-deployment stance
 
-There is no Docker, Kubernetes, database, message queue, cloud infrastructure, or deployment configuration in this repository. Durable execution uses plain local files under an explicitly chosen directory. `apps/control-plane` and `apps/worker` are separate local processes you run directly with Node; nothing here assumes a hosting target. See [ADR-005](../decisions/ADR-005-local-first-typescript-architecture.md) and [ADR-006](../decisions/ADR-006-local-process-topology-and-engineering-foundation.md).
+Nothing in the default setup needs Docker, a database, or a message queue. Durable execution uses plain local files under an explicitly chosen directory. The Postgres backend is optional ([ADR-051](../decisions/ADR-051-durable-multi-worker-runtime.md)). `apps/control-plane` and `apps/worker` are separate local processes you run directly with Node; nothing here assumes a hosting target. See [ADR-005](../decisions/ADR-005-local-first-typescript-architecture.md) and [ADR-006](../decisions/ADR-006-local-process-topology-and-engineering-foundation.md).
 
 The Trace smoke runs a compiled single-process flagship workflow and prints its 24-event timeline: approval wait, approval, Tool transient failure, retry, success, and completion. It then runs two separate Node processes over one temporary root: Process A reaches the durable wait, and Process B reopens the durability and Trace stores, approves, and completes the same trace. It checks that the trace id is unchanged, the sequence is contiguous, and there is one `run.started` and one terminal event. Tracing is opt-in: no Trace root is configured by default, so a host constructs `createFileTraceStore({ root })` and `createTraceRecorder({ store })` explicitly.
 
