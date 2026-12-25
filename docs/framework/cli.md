@@ -1,8 +1,8 @@
 # The `aao` CLI
 
-## Project commands (Sprint 32 candidate)
+## Project commands
 
-The installed `@aao/framework` binary supports `aao init <project-name>`, `aao doctor [--format json]`, `aao workflow list [--format json]`, and `aao run <id> --input <project-relative-json> --host <compiled-entry> --trust-host [--version <semver>] [--format json]`. `--project <dir>` selects a project directory for doctor, list, and run. `init` stages a deterministic TypeScript starter and publishes it with one directory rename. It does not install dependencies, execute code, or contact a registry.
+The installed `@aao/framework` binary supports `aao init <project-name> [--template lookup|outbox]`, `aao doctor [--format json]`, `aao workflow list [--format json]`, and `aao run <id> --input <project-relative-json> --host <compiled-entry> --trust-host [--version <semver>] [--format json]`. `--project <dir>` selects a project directory for doctor, list, and run. `init` stages a TypeScript starter: `lookup` (the default) is one read-only lookup, and `outbox` is a Case Workspace with an editable approval, ready for Studio ([quickstart](quickstart.md)). It writes to a private folder first and publishes it with one directory rename. It does not install dependencies, execute code, or contact a registry.
 
 `doctor` and `workflow list` read the versioned project manifest and compile registered Workflow data without importing a host. `--host ... --trust-host` explicitly executes the selected local `.js` host and verifies exact Workflow registrations. This code has the local process's authority and is not sandboxed. The host must provide a `createAAO()` app; principal resolution, Tool handlers, Governance, and model adapters stay in trusted code. Static inspection may say `NOT_VERIFIED`; a host registration check still cannot prove Tool authorization before a real Run.
 
@@ -28,7 +28,7 @@ List/inspect open the store read-only and never import host code. `aao runs insp
 
 ```text
 aao
-├── init <project-name>
+├── init <project-name> [--template lookup|outbox]
 ├── doctor [--project <dir>] [--format text|json] [--host <entry> --trust-host]
 ├── run <workflow-id> --input <json> --host <entry> --trust-host [--run-id <id>] [--version <semver>] [--format text|json]
 ├── resume <run-id> --host <entry> --trust-host [--version <semver>] [--format text|json]
@@ -46,7 +46,7 @@ aao
 │   ├── validate <file> [--format text|json]
 │   └── compile  <file> [--format json]
 ├── eval
-│   ├── ci        [--format text|json] [--verbose] [--git-sha <sha>] [--root <dir>]
+│   ├── ci        [--suite foundation|corrections] [--format text|json] [--verbose] [--git-sha <sha>] [--root <dir>]
 │   ├── adapters  [--format text|json]
 │   └── baseline
 │       └── propose --id <baseline-id> --version <version> [--root <dir>]
@@ -62,7 +62,7 @@ aao
 
 ## Installation and local use
 
-The package is not published. In the repository:
+The package is not on npm. The [quickstart](quickstart.md) installs it from packed archives. In the repository:
 
 ```sh
 pnpm install --frozen-lockfile

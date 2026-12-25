@@ -103,7 +103,7 @@ A public surface must not freeze what Sprint 20 owns: adapter manifests, a unive
 
 ## Not decided here
 
-The following are Sprint 20 questions; see [framework surface § Sprint 20 handoff](../architecture/framework-surface.md#sprint-20-handoff):
+The following are Sprint 20 questions; see [framework surface § Sprint 20 handoff](../architecture/framework-surface.md#sprint-20-handoff-resolved):
 
 - the final `AdapterManifest` and the adapter kind taxonomy;
 - capability declaration and the compatibility matrix;

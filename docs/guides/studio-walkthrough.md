@@ -1,4 +1,6 @@
-# Reproducible Studio walkthrough (fixture)
+# Studio and approvals
+
+This walks through every page of Studio with the account qualification example. For a first look, use the [quickstart](../framework/quickstart.md).
 
 Provenance: **persisted local records, fixture CRM, scripted model**. This is not live EspoCRM or Ollama.
 

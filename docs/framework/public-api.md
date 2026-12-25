@@ -1,20 +1,32 @@
 # Public API inventory (Local V1)
 
-Sprint 32 adds the explicit `@aao/framework/project` subpath for the versioned `ProjectManifestSchema`, static `inspectProject`, `projectFile` path validation, and reusable project/workflow metadata types. The root `@aao/framework` API version remains 1. CLI rendering does not define a separate project contract. See [ADR-038](../decisions/ADR-038-project-host-and-execution-cli.md).
+Three imports are supported: `@aao/framework`, `@aao/framework/project`, and `@aao/framework/conformance`. All other packages are installed with them, but their exports can change without notice.
+
+The `@aao/framework/project` subpath holds the versioned `ProjectManifestSchema`, static `inspectProject`, `projectFile` path validation, and reusable project/workflow metadata types. The root `@aao/framework` API version remains 1. CLI rendering does not define a separate project contract. See [ADR-038](../decisions/ADR-038-project-host-and-execution-cli.md).
 
 Supported consumer entry points. Adding or removing a root export is a deliberate, snapshot-tested change.
 
-The Sprint 31 release candidate preserves this root value-export list. The package qualification compiles the documented API from the **packed** `@aao/framework` declarations in an independent npm consumer. Only the framework root and `/conformance` are supported SDK imports; transitive packages are shipped for runtime resolution, not promoted to public façade contracts. See [SDK distribution](../release/sdk-distribution.md).
+The package qualification compiles the documented API from the **packed** `@aao/framework` declarations in an independent npm consumer. See [SDK distribution](../release/sdk-distribution.md).
 
 ## `@aao/framework`
 
 Value exports (API version `AAO_FRAMEWORK_API_VERSION = 1`):
 
-`AAOFrameworkError`, `AAO_ADAPTER_CONTRACT_VERSION`, `AAO_FRAMEWORK_API_VERSION`, `AdapterContractError`, `checkAdapterCompatibility`, `createAAO`, `createFileDurabilityStore`, `defineAdapterManifest`, `defineAgent`, `defineEval`, `defineGovernance`, `defineModelAdapter`, `defineModelPolicy`, `defineTool`, `defineWorkflow`.
+`AAOFrameworkError`, `AAO_ADAPTER_CONTRACT_VERSION`, `AAO_FRAMEWORK_API_VERSION`, `AdapterContractError`, `checkAdapterCompatibility`, `createAAO`, `createFileDurabilityStore`, `defineAdapterManifest`, `defineAgent`, `defineCaseWorkspace`, `defineEval`, `defineGovernance`, `defineModelAdapter`, `defineModelPolicy`, `defineTool`, `defineWorkflow`, `describeOutbox`.
+
+**Case Workspace and Outbox** ([ADR-054](../decisions/ADR-054-case-workspace-and-outbox-contract.md)):
+
+| Export | Purpose |
+| --- | --- |
+| `defineCaseWorkspace({ artifacts })` | Names the files of a case. `write(run, contents)` returns the state patch for a deterministic step, and `read(run, name)` returns one file. Both return `{ ok: true, value }` or `{ ok: false, code }` and refuse the files of another run. |
+| `describeOutbox(record, subject)` | Turns an Approval record and its subject into one `OutboxItem`: status, fields with their current, proposed, and approved values, changes, and reason. It reads only. |
+| `external.conditionalWrite` on a Tool | States that the target refuses a repeated write, so an interrupted write may be tried again. Leave it out if you are not sure. |
+
+Types: `CaseWorkspaceDefinition`, `CaseWorkspaceRun`, `CaseWorkspaceResult`, `CaseWorkspaceRefusal`, `OutboxItem`, `OutboxField`, `ApprovalEditableField`, `ApprovalFieldChange`.
 
 Subpath `@aao/framework/conformance`: adapter conformance verification.
 
-CLI (`aao`): `init`, `doctor`, `workflow list|validate|compile`, `run` / `resume` / `cancel` with an explicitly selected trusted host, `runs list|inspect`, `approvals list|inspect|approve|reject`, `eval ci|adapters|baseline propose`, `adapters matrix`, and `inspect …`. A bare Workflow file remains inert and cannot be run as code. Durable CLI commands require `durability.store` in `aao.project.json`. Approval decisions use `host.attestedPrincipal`; there is no `--approve-all` or principal flag.
+CLI (`aao`): `init`, `doctor`, `studio`, `workflow list|validate|compile`, `run` / `resume` / `cancel` with an explicitly selected trusted host, `runs list|inspect`, `approvals list|inspect|approve|reject`, `eval ci|adapters|baseline propose`, `adapters matrix`, and `inspect …`. A bare Workflow file remains inert and cannot be run as code. Durable CLI commands require `durability.store` in `aao.project.json`. Approval decisions use `host.attestedPrincipal`; there is no `--approve-all` or principal flag.
 
 Optional durability: `createAAO({ durability: { store: createFileDurabilityStore({ root }) } })`. `createDurableRuntimeHost` is not a public Framework export. Inspection types `DurableRunInspection` and `DurableApprovalInspection` are the Studio-ready contracts. The type `DurableBackend` describes a shared backend with a job queue, such as `@aao/durability-postgres` ([ADR-051](../decisions/ADR-051-durable-multi-worker-runtime.md)). A host passes its `store`, `trace`, and `audit` to `createAAO`.
 

@@ -4,7 +4,7 @@ Sprint 25 ([ADR-030](../decisions/ADR-030-company-configuration-portability.md))
 
 Given validated company configurations and trusted host-supplied capabilities, AAO composes company-specific execution environments for two distinct fictional enterprises—**Northstar Commerce** and **Arbor Consulting**—executing the three flagship workflows using the exact same underlying implementations.
 
-Code: [`examples/company-portability`](../../examples/company-portability/README.md) (`@aao/example-company-portability`, private). Consumes: `@aao/config`, `@aao/framework`, `@aao/example-company-research`, `@aao/example-document-intelligence`, `@aao/example-operational-request`.
+Code: [`examples/company-portability`](../../examples/company-portability/) (`@aao/example-company-portability`, private). Consumes: `@aao/config`, `@aao/framework`, `@aao/example-company-research`, `@aao/example-document-intelligence`, `@aao/example-operational-request`.
 
 ## Fictional Company Profiles
 

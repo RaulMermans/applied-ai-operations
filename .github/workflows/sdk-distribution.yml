@@ -23,6 +23,8 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm release:verify:sdk
+      # The commands of docs/framework/quickstart.md, word for word, in an empty folder.
+      - run: pnpm build && pnpm sdk:pack && pnpm studio:pack && pnpm proof:quickstart
       - name: Preserve qualification evidence
         if: always()
         uses: actions/upload-artifact@v4

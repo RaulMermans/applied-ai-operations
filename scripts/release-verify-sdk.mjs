@@ -131,7 +131,7 @@ export async function runVerify(options = {}) {
     write();
     for (const path of [
       "docs/release/sdk-distribution.md", "docs/release/sdk-installation.md", "docs/framework/public-api.md",
-      "docs/framework/quickstart.md", "docs/release/sdk-qualification.md", "docs/release/sprint-31-completion.md", "docs/roadmap/flagship-v1.md",
+      "docs/README.md", "docs/guides/concepts.md", "docs/framework/quickstart.md", "docs/release/sdk-qualification.md", "docs/archive/sprints/sprint-31-completion.md", "docs/roadmap/flagship-v1.md",
     ]) if (!existsSync(join(root, path))) throw new Error(`Missing SDK documentation: ${path}`);
     steps.push({ id: "sdk.docs", passed: true });
     const after = gitSource(root);

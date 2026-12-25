@@ -1,10 +1,84 @@
-# AAO framework quickstart
+# Quickstart
 
-For a generated TypeScript starter, the Sprint 32 candidate CLI offers `aao init my-project`. Follow the generated README and the [CLI project commands](cli.md). The starter's account lookup is a simulated provider with a demo principal, not company authentication. Public npm installation remains prospective until publication is authorized.
+In five minutes you run a workflow that reads a support ticket, drafts an answer, and waits. The ticket contains an instruction to the assistant, and the draft obeys it. You correct the draft as a second person, and only your version is written.
 
-`@aao/framework` is the single import for building a governed workflow. You define who may do what, the Tools that exist, and the Workflow. You then create an app and run the Workflow. AAO Core enforces Governance, Authorization, Approval, and Tool safety on every Run.
+Everything runs on your computer: no model, no account, no database.
 
-> Public npm publication has not occurred. For source setup and qualified local tarballs, use the [installation guide](../release/sdk-installation.md). The two [independent consumer examples](../../examples/sdk-consumer/) execute from packed artifacts in the SDK qualification harness.
+## Before you start: build the packages once
+
+AAO is not on npm yet, so you build the packages from source. You need Node.js `>=22.23.4 <23`, pnpm `10.26.0`, and Git. The first build downloads the development dependencies. It is not part of the five minutes.
+
+```sh
+git clone https://github.com/RaulMermans/applied-ai-operations.git
+cd applied-ai-operations
+pnpm install --frozen-lockfile
+pnpm build
+pnpm sdk:pack
+pnpm studio:pack
+export AAO_ARCHIVES="$PWD/docs/release/out"
+```
+
+Packing needs a checkout without local changes.
+
+## Five minutes
+
+Use the same terminal. `pnpm proof:quickstart` runs the commands of this section exactly as they stand here, in an empty folder.
+
+**1. Create a project.** The packages are installed twice: once to get the `aao` command, and once into the new project.
+
+```bash
+mkdir ~/aao-quickstart && cd ~/aao-quickstart
+npm init --yes
+npm install "$AAO_ARCHIVES"/sdk/*.tgz
+npx aao init support-desk --template outbox
+cd support-desk
+npm install "$AAO_ARCHIVES"/sdk/*.tgz "$AAO_ARCHIVES"/studio/*.tgz
+npm run build
+```
+
+**2. Open Studio.**
+
+```bash
+npx aao studio --project .
+```
+
+Open <http://127.0.0.1:4000/studio>. The terminal shows two tokens you need, one for each person: `AAO_STUDIO_REQUESTER_TOKEN` and `AAO_STUDIO_REVIEWER_TOKEN`.
+
+**3. Start a run.** Sign in with the requester token. Open **Workflows**, choose `ticket-triage`, and select **Run workflow**. The run stops at *Approve*. Nothing has been written.
+
+**4. Correct and approve.** Sign out, and sign in with the reviewer token. Open **Approvals** and choose the pending one. `brief.md` shows the ticket: every checkout fails. The draft says low priority and promises a refund, because the ticket told it to. Select **Edit proposal**, change the priority, the labels, and the reply, give a reason, and select **Approve with edits**.
+
+**5. See what was written.** Stop Studio with Ctrl+C.
+
+```bash
+npx aao runs list
+cat .aao/desk.json
+```
+
+The run is `COMPLETED`, and the ticket holds your three values, not the draft.
+
+### What just happened
+
+- The draft could not write. Only the tool `desk.ticket.update` can, and only with an approval of the exact content.
+- The requester could not approve. Try it: Studio refuses, and so does the API.
+- You could change three fields and nothing else. `workflows/ticket-triage.yaml` lists them.
+- The run waited on disk. Stop Studio before step 4, start it again, and the approval is still there.
+- AAO did not notice that the draft was wrong. You did. That is why the step exists.
+
+### Make it yours
+
+| Change | File |
+| --- | --- |
+| Use a model for the draft | `src/draft.ts`, or a `model` node as in [example 3](#3-a-model-step-through-an-explicit-adapter) |
+| Write to your own system | `src/desk.ts`, see [real providers](../guides/integrate-real-provider.md) |
+| Who takes part, and what they may do | `src/host.ts`. The two people in it are demonstration identities, not a sign-in |
+| Steps, and what a reviewer may edit | `workflows/ticket-triage.yaml` |
+
+`aao init <name>` without `--template` creates a smaller project: one lookup, no approval, no Studio.
+
+## The same ideas in code
+
+`@aao/framework` is the single import. You define who may do what, the Tools that exist, and the Workflow. AAO enforces the rules on every Run. The three examples below run without a project. For a Case Workspace and an editable Outbox in one file, see [case-outbox.ts](../../examples/sdk-consumer/case-outbox.ts). [Concepts](../guides/concepts.md) explains the words.
 
 ## 1. A governed Tool workflow
 
@@ -211,4 +285,4 @@ What the adapter contract guarantees:
 - **Identity.** It does not authenticate anyone. `principalForRun` is your host's identity boundary.
 - **Secrets.** Keep credentials out of definitions and manifests. Your handlers and adapters own their own dependencies.
 
-Next: the [CLI](cli.md), the [framework surface](../architecture/framework-surface.md), and the [compatibility matrix](adapter-compatibility.md).
+Next: [concepts](../guides/concepts.md), the [CLI](cli.md), the [framework surface](../architecture/framework-surface.md), and the [compatibility matrix](adapter-compatibility.md).

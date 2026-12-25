@@ -129,7 +129,7 @@ There is no global registry, no singleton, and no registration after constructio
 
 1. It re-validates the Workflow, because a hand-built object gets the same check.
 2. It compiles with `compileWorkflow`. A compile failure is `FRAMEWORK_WORKFLOW_COMPILE_FAILED` carrying the compiler's exact diagnostics.
-3. It checks the [execution scope](#framework-v1-execution-scope).
+3. It checks the [execution scope](#execution-scope).
 
 The result is a frozen `PreparedWorkflow`:
 

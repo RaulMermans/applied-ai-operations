@@ -1,6 +1,6 @@
 # Repository structure
 
-This document describes only what exists in the repository today. It does not describe planned future packages (AAO Core, Integration Fabric, Capability Packs, Deployments) — see [ARCHITECTURE.md](../../ARCHITECTURE.md) and the [Flagship V1 roadmap](../roadmap/flagship-v1.md) for that direction.
+This document describes only what exists in the repository today. It does not describe plans. For those, see [ARCHITECTURE.md](../../ARCHITECTURE.md) and the [Flagship V1 roadmap](../roadmap/flagship-v1.md) for that direction.
 
 ```text
 apps/
@@ -153,10 +153,14 @@ Narrative research notes (durability, graph runtime, integrations, MCP, model la
 
 ## `docs/`
 
+- `docs/README.md` — the entry to all documentation. Public pages are in `docs/framework/`, `docs/guides/`, and `docs/release/`.
+- `docs/archive/` — records of Sprints 31 to 45, older security inventories, and old Studio screenshots. Nobody updates them.
 - `docs/product/`, `docs/architecture/`, `docs/security/`, `docs/roadmap/` — the frozen Sprint 0 product and architecture contract.
 - `docs/decisions/` — ADRs, the canonical decision record.
 - `docs/research/` — Sprint 0A substrate evaluation evidence.
 - `docs/engineering/` — this document and [local-development.md](local-development.md), the Sprint 1 engineering foundation.
+
+`pnpm docs:links`, a part of `pnpm check`, fails if a relative link, an image, or a heading anchor in any tracked Markdown file does not resolve.
 
 ## Build and typecheck shape
 

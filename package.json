@@ -40,6 +40,8 @@
     "sdk:pack": "node scripts/sdk-package.mjs",
     "studio:pack": "node scripts/studio-package.mjs",
     "proof:studio-install": "node scripts/proof-studio-install.mjs",
+    "proof:quickstart": "node scripts/proof-quickstart.mjs",
+    "docs:links": "node scripts/check-doc-links.mjs",
     "release:verify:studio-security": "node scripts/studio-security.mjs",
     "sdk:consumer": "node scripts/sdk-consumer.mjs",
     "proof:developer-experience": "node scripts/proof-developer-experience.mjs",
@@ -50,7 +52,7 @@
     "pilot:live": "pnpm build && node scripts/live-pilot.mjs",
     "release:verify:sdk": "node scripts/release-verify-sdk.mjs",
     "release:verify:security": "node scripts/sdk-security.mjs",
-    "check": "pnpm run typecheck && pnpm run lint && pnpm run test && node packages/framework/dist/cli/main.js eval ci && node packages/framework/dist/cli/main.js eval ci --suite corrections && node packages/framework/dist/cli/main.js eval adapters"
+    "check": "pnpm run typecheck && pnpm run lint && pnpm run docs:links && pnpm run test && node packages/framework/dist/cli/main.js eval ci && node packages/framework/dist/cli/main.js eval ci --suite corrections && node packages/framework/dist/cli/main.js eval adapters"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

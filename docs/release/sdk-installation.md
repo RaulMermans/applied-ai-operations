@@ -2,7 +2,7 @@
 
 ## Current source checkout
 
-For the Sprint 32 candidate, use Node `>=22.23.4 <23` and pnpm `10.26.0`:
+Use Node `>=22.23.4 <23` and pnpm `10.26.0`:
 
 ```sh
 git clone https://github.com/RaulMermans/applied-ai-operations.git
@@ -13,9 +13,9 @@ pnpm check
 
 This is the Local V1 source distribution. It uses workspace packages.
 
-## Local SDK release candidate
+## Packed archives
 
-In a clean checkout of a committed Sprint 32 candidate:
+In a clean checkout without local changes:
 
 ```sh
 pnpm install --frozen-lockfile
