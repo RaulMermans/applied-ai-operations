@@ -41,6 +41,7 @@ function licenseFor(name) {
     join(ROOT, "node_modules", name, "LICENSE"),
     join(ROOT, "apps/studio/node_modules", name, "LICENSE"),
     join(ROOT, "apps/control-plane/node_modules", name, "LICENSE"),
+    join(ROOT, "packages/durability-postgres/node_modules", name, "LICENSE"),
   ];
   for (const path of candidates) {
     if (existsSync(path)) return { path: path.slice(ROOT.length + 1), text: readFileSync(path, "utf8").slice(0, 400) };
@@ -134,7 +135,7 @@ export async function runStudioSecurity() {
       name: "studio-security-consumer",
       private: true,
       type: "module",
-      dependencies: { "@aao/framework": SDK_VERSION, "@aao/control-plane": SDK_VERSION, "@aao/studio": SDK_VERSION },
+      dependencies: { "@aao/framework": SDK_VERSION, "@aao/control-plane": SDK_VERSION, "@aao/studio": SDK_VERSION, "@aao/durability-postgres": SDK_VERSION, "@aao/worker": SDK_VERSION },
     }, null, 2));
     const env = isolatedEnv({
       npm_config_fund: "false",
@@ -145,6 +146,8 @@ export async function runStudioSecurity() {
     const audit = await run("npm", ["audit", "--omit=dev", "--json", "--registry=https://registry.npmjs.org/"], consumerDir, env);
     if (![0, 1].includes(audit.code)) throw new Error(`npm audit did not complete\n${audit.stderr}`);
     const auditReport = JSON.parse(audit.stdout);
+    // The audit says nothing about a package that did not get installed.
+    for (const name of ["pg", "@aao/durability-postgres", "@aao/worker"]) if (!existsSync(join(consumerDir, "node_modules", name, "package.json"))) throw new Error(`${name} is missing from the audited install`);
     const auditBytes = `${JSON.stringify(auditReport, null, 2)}\n`;
     writeFileSync(join(evidenceDirectory, "npm.json"), auditBytes);
     const lock = existsSync(join(consumerDir, "package-lock.json")) ? JSON.parse(readFileSync(join(consumerDir, "package-lock.json"), "utf8")) : { packages: {} };
@@ -166,8 +169,8 @@ export async function runStudioSecurity() {
       reactInstalledAsPackage,
     };
     report.controlPlane = {
-      productionPackages: installed.filter((item) => item.name === "fastify" || item.name.startsWith("@fastify/") || item.name === "zod" || item.name.startsWith("@aao/")),
-      notices: ["fastify", "zod"].map((name) => ({ name, license: name === "zod" ? "MIT" : "MIT", notice: licenseFor(name) })),
+      productionPackages: installed.filter((item) => item.name === "fastify" || item.name.startsWith("@fastify/") || item.name === "zod" || item.name === "pg" || item.name.startsWith("pg-") || item.name.startsWith("@aao/")),
+      notices: ["fastify", "zod", "pg"].map((name) => ({ name, license: "MIT", notice: licenseFor(name) })),
     };
     report.frontend = {
       declaredBuildDependencies: ["react", "react-dom", "lucide-react"],

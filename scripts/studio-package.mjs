@@ -39,14 +39,12 @@ export function buildStudioArtifacts(options = {}) {
   const dirty = execFileSync("git", ["status", "--porcelain=v1"], { cwd: root, encoding: "utf8" }).trim() !== "";
   if (dirty && !options.allowDirty) throw new Error("Dirty source cannot produce a qualified Studio candidate");
   const studioDist = join(root, "apps/studio/dist");
-  const controlDist = join(root, "apps/control-plane/dist");
   if (!existsSync(join(studioDist, "index.html"))) throw new Error("Missing Studio frontend build (pnpm --filter @aao/studio build)");
-  if (!existsSync(join(controlDist, "studio/start.js"))) throw new Error("Missing control-plane Studio entry (pnpm --filter @aao/control-plane build)");
   rmSync(output, { recursive: true, force: true });
   mkdirSync(output, { recursive: true });
   const staging = mkdtempSync(join(tmpdir(), "aao-studio-stage-"));
   const graph = distributionGraph(root);
-  const selected = new Set([...graph.order, "@aao/control-plane"]);
+  const selected = new Set([...graph.order, "@aao/control-plane", "@aao/durability-postgres", "@aao/worker"]);
   try {
     const studioStage = join(staging, "studio");
     mkdirSync(studioStage, { recursive: true });
@@ -72,41 +70,49 @@ export function buildStudioArtifacts(options = {}) {
       output,
     });
 
-    const controlStage = join(staging, "control-plane");
-    mkdirSync(join(controlStage, "dist"), { recursive: true });
-    for (const file of walk(controlDist)) {
-      if (!file.endsWith(".js") && !file.endsWith(".d.ts")) continue;
-      const target = join(controlStage, "dist", relative(controlDist, file));
-      mkdirSync(dirname(target), { recursive: true });
-      cpSync(file, target);
-    }
-    cpSync(join(root, "apps/control-plane/README.md"), join(controlStage, "README.md"));
-    cpSync(join(root, "LICENSE"), join(controlStage, "LICENSE"));
-    const source = JSON.parse(readFileSync(join(root, "apps/control-plane/package.json"), "utf8"));
-    const release = {
-      name: "@aao/control-plane",
-      version: STUDIO_PACK_VERSION,
-      description: source.description ?? "Optional AAO Studio control plane.",
-      license: "MIT",
-      type: "module",
-      engines: source.engines ?? { node: ">=22.23.4 <23.0.0" },
-      main: "./dist/studio/start.js",
-      types: "./dist/studio/start.d.ts",
-      files: ["dist/**/*.js", "dist/**/*.d.ts", "README.md", "LICENSE"],
-      dependencies: releaseDependencies(source.dependencies, selected),
-      optionalDependencies: { "@aao/studio": STUDIO_PACK_VERSION },
-      exports: source.exports,
+    // The shared backend and the worker are optional too (ADR-051), so they ship beside Studio and never in the SDK closure.
+    const packNode = ({ name, directory, entry, extraFiles = [], overrides = {} }) => {
+      const stage = join(staging, name.slice("@aao/".length));
+      const dist = join(root, directory, "dist");
+      if (!existsSync(join(dist, entry))) throw new Error(`Missing ${name} build (pnpm --filter ${name} build)`);
+      for (const file of walk(dist)) {
+        if (!file.endsWith(".js") && !file.endsWith(".d.ts")) continue;
+        const target = join(stage, "dist", relative(dist, file));
+        mkdirSync(dirname(target), { recursive: true });
+        cpSync(file, target);
+      }
+      for (const file of extraFiles) cpSync(join(root, directory, file), join(stage, file), { recursive: true });
+      cpSync(join(root, directory, "README.md"), join(stage, "README.md"));
+      cpSync(join(root, "LICENSE"), join(stage, "LICENSE"));
+      const source = JSON.parse(readFileSync(join(root, directory, "package.json"), "utf8"));
+      const release = {
+        name,
+        version: STUDIO_PACK_VERSION,
+        description: source.description ?? "Optional AAO Studio control plane.",
+        license: "MIT",
+        type: "module",
+        engines: source.engines ?? { node: ">=22.23.4 <23.0.0" },
+        ...(source.bin ? { bin: source.bin } : {}),
+        files: ["dist/**/*.js", "dist/**/*.d.ts", ...extraFiles.map((file) => `${file}/*`), "README.md", "LICENSE"],
+        dependencies: releaseDependencies(source.dependencies, selected),
+        exports: source.exports,
+        ...overrides,
+      };
+      writeJson(join(stage, "package.json"), release);
+      release.exports = releaseExports(source, stage);
+      writeJson(join(stage, "package.json"), release);
+      verifyImports(stage, release, selected);
+      return packOne({ name, stage, extraAllowed: extraFiles.flatMap((file) => walk(join(stage, file)).map((path) => `package/${relative(stage, path)}`)), output });
     };
-    writeJson(join(controlStage, "package.json"), release);
-    release.exports = releaseExports(source, controlStage);
-    writeJson(join(controlStage, "package.json"), release);
-    verifyImports(controlStage, release, selected);
-    const controlArtifact = packOne({
-      name: "@aao/control-plane",
-      stage: controlStage,
-      extraAllowed: [],
-      output,
+    const controlArtifact = packNode({
+      name: "@aao/control-plane", directory: "apps/control-plane", entry: "studio/start.js",
+      overrides: { main: "./dist/studio/start.js", types: "./dist/studio/start.d.ts", optionalDependencies: { "@aao/studio": STUDIO_PACK_VERSION } },
     });
+    const postgresArtifact = packNode({
+      name: "@aao/durability-postgres", directory: "packages/durability-postgres", entry: "index.js", extraFiles: ["migrations"],
+      overrides: { main: "./dist/index.js", types: "./dist/index.d.ts" },
+    });
+    const workerArtifact = packNode({ name: "@aao/worker", directory: "apps/worker", entry: "main.js" });
     const manifest = {
       schemaVersion: 1,
       suite: "aao.studio.distribution",
@@ -114,10 +120,11 @@ export function buildStudioArtifacts(options = {}) {
       sourceCommit,
       branch: execFileSync("git", ["branch", "--show-current"], { cwd: root, encoding: "utf8" }).trim(),
       worktreeClean: !dirty,
-      artifacts: [studioArtifact, controlArtifact],
+      artifacts: [studioArtifact, controlArtifact, postgresArtifact, workerArtifact],
       limitations: [
         PACK_SCAN_LIMITATION,
         "Studio is optional. React is bundled into compiled assets and is not a Framework SDK dependency.",
+        "The Postgres backend and the worker are optional. Local use needs neither.",
         "npm scope ownership and public publication are unverified.",
       ],
     };
