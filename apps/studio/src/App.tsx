@@ -227,7 +227,7 @@ export function App() {
           {route.name === "workflows" ? <WorkflowsPage key={refreshKey} selectedId={route.id} project={project} canExecute={session?.capabilities.execute === true} /> : null}
           {route.name === "runs" && !route.id ? <RunsPage key={refreshKey} /> : null}
           {route.name === "runs" && route.id ? <RunDetailPage key={refreshKey} runId={route.id} canExecute={session?.capabilities.execute === true} refreshKey={refreshKey} /> : null}
-          {route.name === "approvals" ? <ApprovalsPage key={refreshKey} selectedId={route.id} canReview={session?.capabilities.resolveApprovals === true} sessionId={session?.identity.id} /> : null}
+          {route.name === "approvals" ? <ApprovalsPage key={refreshKey} selectedId={route.id} canExecute={session?.capabilities.execute === true} canReview={session?.capabilities.resolveApprovals === true} sessionId={session?.identity.id} /> : null}
           {route.name === "integrations" ? <IntegrationsPage key={refreshKey} selectedId={route.id} /> : null}
           {route.name === "packs" ? <PacksPage key={refreshKey} selectedId={route.id} companyId={route.companyId} /> : null}
           {route.name === "evaluations" ? <EvaluationsPage key={refreshKey} selectedId={route.id} caseId={route.caseId} canExecute={session?.capabilities.execute === true} /> : null}

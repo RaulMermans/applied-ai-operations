@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { api, type StudioRunDetail, type StudioWorkflowNode } from "../api";
+import { api, type StudioMutationResult, type StudioRunDetail, type StudioWorkflowNode } from "../api";
 import { CaseWorkspace, OutboxRecord } from "../CaseWorkspace";
 import { CopyId } from "../copy";
 import { NodeInspector } from "../NodeInspector";
@@ -77,15 +77,15 @@ export function RunDetailPage({
     return map;
   }, [detail]);
 
-  const resume = async () => {
+  const act = async (send: (id: string) => Promise<StudioMutationResult>) => {
     setBusy(true);
     setActionError(null);
     try {
-      const result = await api.resumeRun(runId);
+      const result = await send(runId);
       setDetail(await api.run(runId));
       if (result.failureCode) setActionError(`${result.status}: ${result.failureCode}`);
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : "Resume failed");
+      setActionError(err instanceof Error ? err.message : "The request failed");
     } finally {
       setBusy(false);
     }
@@ -100,8 +100,19 @@ export function RunDetailPage({
   const nodeOps = detail.operations.filter((item) => item.nodeId === selected);
   const unresolved = durable?.externalActions?.some((item) => item.outcome?.status === "unknown" || item.outcome?.status === "effect_unconfirmed" || item.recoveryStatus === "unresolved");
   const waiting = run.status === "WAITING" || run.status === "WAITING_FOR_APPROVAL";
-  const continuationBlock = unresolved
+  const decision = detail.outbox?.find((item) => item.approvalId === durable?.wait?.approvalId);
+  const failedWrite = run.status === "FAILED" && detail.outbox?.some((item) => item.status === "approved")
+    ? durable?.externalActions?.find((item) => item.outcome?.status !== "confirmed")
+    : undefined;
+  const retryNote = !failedWrite ? undefined
+    : failedWrite.outcome?.reasonCode === "PRECONDITION_FAILED" ? "The record changed after the proposal was made. Start a new Run. Nothing was written."
+      : unresolved ? "The write was approved, but its result is unknown. Retry reads the record first. It writes only if the change is not there. The approved payload stays the same and needs no new approval."
+        : `The write was approved, but the provider refused it${failedWrite.outcome?.reasonCode ? ` (${failedWrite.outcome.reasonCode})` : ""}. Nothing was changed. Retry sends the same approved payload and needs no new approval.`;
+  const canRetry = Boolean(failedWrite) && failedWrite!.outcome?.reasonCode !== "PRECONDITION_FAILED";
+  const continuationBlock = retryNote ? retryNote : unresolved
     ? "External outcome is unresolved. Studio will not replay the action."
+    : waiting && decision?.status === "approved"
+      ? "Approved, not resumed. The requester can resume it. Nothing has been sent yet."
     : waiting
       ? "This Run is waiting. Resume is refused while the Approval is pending or after a rejection; the original requester identity is required."
       : run.status === "FAILED" && /APPROVAL_REJECTED|rejected/i.test(`${durable?.failure?.code ?? ""} ${durable?.failure?.message ?? ""}`)
@@ -127,14 +138,20 @@ export function RunDetailPage({
         </div>
         <div className="row-actions">
           {waiting && durable?.wait?.approvalId ? <a className="btn" href={`#/approvals/${durable.wait.approvalId}`}>Open approval</a> : null}
-          <button className="btn btn-primary" type="button" disabled={!canExecute || busy || Boolean(unresolved) || run.status === "COMPLETED"} onClick={() => void resume()}>
-            {busy ? "Resuming…" : unresolved ? "Resume unavailable" : "Resume"}
-          </button>
+          {canRetry ? (
+            <button className="btn btn-primary" type="button" disabled={!canExecute || busy} onClick={() => void act(api.retryExternal)}>
+              {busy ? "Checking…" : "Retry approved write"}
+            </button>
+          ) : (
+            <button className="btn btn-primary" type="button" disabled={!canExecute || busy || Boolean(unresolved) || run.status === "COMPLETED"} onClick={() => void act(api.resumeRun)}>
+              {busy ? "Resuming…" : unresolved ? "Resume unavailable" : "Resume"}
+            </button>
+          )}
         </div>
       </header>
       {continuationBlock ? <div className="banner">{continuationBlock}</div> : null}
       {!canExecute ? <div className="banner">Resume uses the original requester host. Sign in with that identity; the reviewer is not substituted.</div> : null}
-      {unresolved ? <div className="banner warn">An external outcome is unresolved. Studio will not offer a generic retry. Inspect the journaled action and recover through the canonical host if the provider state is known.</div> : null}
+      {unresolved && !canRetry ? <div className="banner warn">An external outcome is unresolved. Studio will not offer a generic retry. Inspect the journaled action and recover through the canonical host if the provider state is known.</div> : null}
       {actionError ? <div className="error">{actionError}</div> : null}
       <div className="inspector-grid">
         <section className="panel canvas-panel">
@@ -216,7 +233,7 @@ export function RunDetailPage({
           </table>
         )}
       </div>
-      {detail.workspace ? <CaseWorkspace workspace={detail.workspace} /> : null}
+      {detail.workspace ? <CaseWorkspace workspace={detail.workspace} proposalShown={Boolean(detail.outbox?.length)} /> : null}
       {detail.outbox?.map((item) => <OutboxRecord key={item.approvalId} outbox={item} />)}
       <RunEvidence detail={detail} onSelectNode={setSelected} />
     </div>

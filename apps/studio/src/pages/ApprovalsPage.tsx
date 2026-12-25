@@ -1,8 +1,15 @@
 import { useEffect, useState } from "react";
-import { api, type StudioApproval, type StudioApprovalDetail, type StudioFieldValue } from "../api";
-import { CaseWorkspace, FieldDiff, OutboxRecord } from "../CaseWorkspace";
+import { api, type StudioApproval, type StudioApprovalDetail, type StudioDecisionResult, type StudioFieldValue } from "../api";
+import { CaseWorkspace, FieldDiff, OutboxRecord, RemoteRequest } from "../CaseWorkspace";
 import { CopyId } from "../copy";
 import { StatusBadge } from "../status";
+
+/** Says what happened after the decision, and never implies an external effect that is not confirmed. */
+function outcomeOf(decision: StudioDecisionResult): string {
+  if (!decision.resumed) return "An approved proposal is not yet an executed external effect.";
+  if (decision.resumed.status === "COMPLETED") return "The Run continued automatically and the change was applied.";
+  return "The Run continued automatically, but the change is not confirmed. Open the Run to check it. The approval stays valid.";
+}
 
 function pretty(value: unknown): string {
   return JSON.stringify(value, null, 2);
@@ -11,10 +18,12 @@ function pretty(value: unknown): string {
 export function ApprovalsPage({
   selectedId,
   canReview,
+  canExecute = false,
   sessionId,
 }: {
   selectedId?: string;
   canReview: boolean;
+  canExecute?: boolean;
   sessionId?: string;
 }) {
   const [rows, setRows] = useState<StudioApproval[] | null>(null);
@@ -59,12 +68,26 @@ export function ApprovalsPage({
       const confirmed = decision === "edited"
         ? await api.editAndApprove(detail.approvalId, detail.requestFingerprint, changes.map(({ path, approved }) => ({ path, value: approved })), reason.trim())
         : await api.resolveApproval(detail.approvalId, decision, detail.requestFingerprint, detail.outbox ? reason.trim() : undefined);
-      setResult(`${confirmed.status}${decision === "edited" ? " with edits" : ""} by ${confirmed.resolvedBy?.id ?? "reviewer"}`);
+      setResult(`${confirmed.status}${decision === "edited" ? " with edits" : ""} by ${confirmed.resolvedBy?.id ?? "reviewer"}. ${outcomeOf(confirmed)}`);
       resetDraft();
       setDetail((await api.approval(detail.approvalId)).approval);
       setRows((await api.approvals()).approvals);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Resolution failed");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const sendRemote = async () => {
+    if (!detail) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api.requestRemote(detail.approvalId);
+      setDetail((await api.approval(detail.approvalId)).approval);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "The request could not be sent");
     } finally {
       setBusy(false);
     }
@@ -142,14 +165,20 @@ export function ApprovalsPage({
                 <tr><th>Self-approval</th><td>{detail.allowSelfApproval ? "allowed" : "forbidden"}</td></tr>
               </tbody>
             </table>
-            {detail.subjectAvailable ? (
+            {detail.subjectAvailable && !(detail.outbox && detail.workspace) ? (
               <details className="technical" open={showJson} onToggle={(event) => setShowJson((event.target as HTMLDetailsElement).open)}>
                 <summary>Technical proposal JSON</summary>
                 <pre className="codeblock">{pretty(detail.subject)}</pre>
               </details>
             ) : null}
-            {detail.workspace ? <CaseWorkspace workspace={detail.workspace} /> : null}
+            {detail.workspace ? <CaseWorkspace workspace={detail.workspace} proposalShown={Boolean(detail.outbox)} /> : null}
             {detail.outbox && detail.status !== "pending" ? <OutboxRecord outbox={detail.outbox} /> : null}
+            {detail.outbox && detail.status === "pending" && (detail.outbox.remote || detail.outbox.autoResume) ? (
+              <div className="banner">
+                {detail.outbox.remote ? <p><RemoteRequest remote={detail.outbox.remote} />{canExecute ? <> <button className="btn" type="button" disabled={busy} onClick={() => void sendRemote()}>Send new links</button></> : null}</p> : null}
+                {detail.outbox.autoResume ? <p>This Workflow continues as soon as the change is approved.</p> : null}
+              </div>
+            ) : null}
             {detail.outbox && detail.status === "pending" ? (
               <div className="decision">
                 {editing ? (
@@ -188,7 +217,7 @@ export function ApprovalsPage({
               )}
             </div>
             {(editing ? editReason : rejectReason) ? <div className="empty" id="approval-disabled-reason">{editing ? editReason : rejectReason}</div> : null}
-            {result ? <div className="banner">{result}. An approved proposal is not yet an executed external effect.</div> : null}
+            {result ? <div className="banner" role="status">{result}</div> : null}
             {error ? <div className="error">{error}</div> : null}
           </>
         )}

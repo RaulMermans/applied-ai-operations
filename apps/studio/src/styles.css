@@ -394,6 +394,13 @@ textarea.input { font: inherit; color: inherit; width: 100%; box-sizing: border-
 .technical .codeblock { margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 320px; }
 .warn-row td { background: var(--wait-bg); }
 .banner.warn { border-color: #3a3320; color: var(--wait); }
+.finding-card { margin: 8px 14px 12px; border: 1px solid var(--border); }
+.panel .finding-card h3 { margin: 10px 12px 0; }
+.findings { width: calc(100% - 24px); margin: 4px 12px 0; }
+.findings th { width: 160px; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.chips li { padding: 1px 6px; border: 1px solid var(--border); background: var(--bg-input); font-family: var(--mono); font-size: 12px; }
+.banner p { margin: 2px 0; }
 .notes { color: var(--text-muted); padding-right: 16px; }
 @media (max-width: 1280px) {
   .split, .inspector-grid, .diff { grid-template-columns: 1fr; }

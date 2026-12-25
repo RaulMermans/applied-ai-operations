@@ -78,15 +78,19 @@ export const api = {
     }),
   resumeRun: (runId: string) =>
     request<StudioMutationResult>(`/api/v1/studio/runs/${encodeURIComponent(runId)}/resume`, { method: "POST", body: JSON.stringify({}) }),
+  retryExternal: (runId: string) =>
+    request<StudioMutationResult>(`/api/v1/studio/runs/${encodeURIComponent(runId)}/retry-external`, { method: "POST", body: JSON.stringify({}) }),
+  requestRemote: (approvalId: string) =>
+    request<{ status: "sent" | "failed" }>(`/api/v1/studio/approvals/${encodeURIComponent(approvalId)}/request-remote`, { method: "POST", body: JSON.stringify({}) }),
   cancelRun: (runId: string) =>
     request<{ runId: string; cancelled: boolean }>(`/api/v1/studio/runs/${encodeURIComponent(runId)}/cancel`, { method: "POST", body: JSON.stringify({}) }),
   editAndApprove: (approvalId: string, expectedFingerprint: string, changes: { path: string; value: StudioFieldValue }[], reason: string) =>
-    request<{ approvalId: string; status: string; requestFingerprint: string; resolvedBy?: { id: string } }>(
+    request<StudioDecisionResult>(
       `/api/v1/studio/approvals/${encodeURIComponent(approvalId)}/edit-and-approve`,
       { method: "POST", body: JSON.stringify({ expectedFingerprint, changes, reason }) },
     ),
   resolveApproval: (approvalId: string, decision: "approved" | "rejected", expectedFingerprint: string, reason?: string) =>
-    request<{ approvalId: string; status: string; requestFingerprint: string; resolvedBy?: { id: string } }>(
+    request<StudioDecisionResult>(
       `/api/v1/studio/approvals/${encodeURIComponent(approvalId)}/resolve`,
       { method: "POST", body: JSON.stringify({ decision, expectedFingerprint, ...(reason ? { reason } : {}) }) },
     ),
@@ -188,6 +192,14 @@ export interface StudioWorkspace {
   }[];
   withheld: { code: string; count: number }[];
 }
+/** `resumed` is present only when the Workflow allows approval to continue the Run. */
+export interface StudioDecisionResult {
+  approvalId: string;
+  status: string;
+  requestFingerprint: string;
+  resolvedBy?: { id: string };
+  resumed?: { status: string; failureCode: string | null };
+}
 export interface StudioOutbox {
   approvalId: string;
   status: string;
@@ -199,6 +211,11 @@ export interface StudioOutbox {
   decidedBy?: string;
   decidedAt?: string;
   evidence: "pending" | "verified" | "mismatch" | "unavailable";
+  channel?: string;
+  autoResume?: boolean;
+  resumed?: { trigger: string; by: string; at: string };
+  retries?: { retry: number; by: string; at: string; basis: string }[];
+  remote?: { status: "sent" | "failed"; reviewerId: string; attemptedAt: string; expiresAt: string };
 }
 
 export interface StudioRunDetail {
@@ -219,7 +236,7 @@ export interface StudioRunDetail {
       approvalId?: string;
       intentStatus?: string;
       providerInvocationState?: string;
-      outcome?: { status: string };
+      outcome?: { status: string; reasonCode?: string };
       recoveryStatus?: string;
       failureReason?: string;
     }[];
