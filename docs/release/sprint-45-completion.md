@@ -1,6 +1,6 @@
 # Sprint 45 — Issue triage, a careful GitHub connector, and tests made from corrections
 
-Baseline `0ad3c04`. Commit under qualification `a0d931107fa5c78cf4b9eb6fcfaa2b65b02624dd`. This record was committed after it and changes documentation only. Next steps, and what the two Workflows share: [sprint-45-handoff.md](sprint-45-handoff.md).
+Baseline `0ad3c04`. Qualified commit `a0d931107fa5c78cf4b9eb6fcfaa2b65b02624dd`. This record was committed after it and changes documentation only. Next steps, and what the two Workflows share: [sprint-45-handoff.md](sprint-45-handoff.md).
 
 ## Result
 
@@ -57,7 +57,20 @@ No other assertion was removed or relaxed.
 
 Fresh clones, Postgres 16.16.
 
-**Pending.** The final checks are still running. No result is claimed yet.
+| Command | Result |
+| --- | --- |
+| `pnpm check` | Pass: typecheck, lint, 3,591 tests in 279 files, `eval ci` PASS (35 of 35 cases), corrections gate PASS (6 of 6 cases), `eval adapters` PASS |
+| `pnpm --filter @aao/studio test` | Pass: 94 tests in 10 files |
+| `pnpm test:postgres` | Pass: 104 tests in 13 files, with the Sprint 43 and 44 suites |
+| `pnpm release:verify:sdk` | `AAO_SDK_RELEASE_CANDIDATE_READY` |
+| `pnpm release:verify:security` | `SDK_SECURITY_PASS`, 0 advisories with npm and pnpm |
+| `pnpm studio:pack` | Pass, four archives |
+| `pnpm proof:studio-install` | `AAO_STUDIO_INDEPENDENT_INSTALL_VERIFIED`, `AAO_ISSUE_TRIAGE_CONSUMER_JOURNEY_VERIFIED`, `AAO_CORRECTIONS_EXPORT_CONSUMER_JOURNEY_VERIFIED`, `AAO_REMOTE_APPROVAL_CONSUMER_JOURNEY_VERIFIED` |
+| `pnpm release:verify:studio-security` | `AAO_STUDIO_SECURITY_PASS`, 0 advisories |
+| `pnpm proof:account-qualification` | `AAO_GOVERNED_BUSINESS_WORKFLOW_VERIFIED` (fixture) |
+| `public-npm-package.mjs`, `public-npm-consumer.mjs` (nothing published) | Pass, 20 packages |
+
+The first full run failed on an earlier commit: one test had a type error, and the new install proof asked for a label that the Workflow does not allow. Both were mistakes in test code and are corrected in the qualified commit.
 
 ## Not verified
 
