@@ -1,6 +1,6 @@
 # ADR-049: Governed resume and external retry
 
-Status: accepted (Sprint 42)
+Status: accepted (Sprint 42). For the Postgres backend only, [ADR-051](ADR-051-durable-multi-worker-runtime.md) changes this: workers retry transient failures and recover crashed Runs without a person.
 
 ## Context
 

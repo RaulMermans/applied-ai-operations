@@ -34,7 +34,7 @@ describe("AuditEvent contract (schema version 1)", () => {
   });
 
   it("has a closed catalog of only real AAO capabilities", () => {
-    expect(AUDIT_EVENT_TYPES).toEqual(["approval.requested", "approval.resolution_denied", "approval.resolved", "run.cancellation.applied", "run.cancellation.requested", "run.external_retry.requested", "run.resumed", "tool.access.allowed", "tool.access.denied"]);
+    expect(AUDIT_EVENT_TYPES).toEqual(["approval.requested", "approval.resolution_denied", "approval.resolved", "run.cancellation.applied", "run.cancellation.requested", "run.execution.parked", "run.execution.reclaimed", "run.external_retry.requested", "run.resumed", "tool.access.allowed", "tool.access.denied"]);
     for (const invented of ["policy.changed", "operator.override", "kill_switch.changed", "side_effect.executed", "deployment.changed", "secret.rotated"]) expect(AuditEventSchema.safeParse({ ...event, type: invented }).success).toBe(false);
   });
 

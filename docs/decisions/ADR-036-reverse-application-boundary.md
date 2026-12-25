@@ -10,7 +10,7 @@ RE:VERSE (Codegeist 2026) adds a release-assurance product, RollbackProof, that 
 ## Decision
 
 1. RE:VERSE lives in `apps/reverse` as the private workspace app `@aao/reverse`. It consumes AAO (`@aao/contracts` today); AAO never depends on it.
-2. PostgreSQL (`pg`, `testcontainers`) and Atlassian/Forge dependencies are allowed only under `apps/reverse`. A unit test fails if any `packages/*` or `examples/*` manifest declares them.
+2. PostgreSQL (`pg`, `testcontainers`) and Atlassian/Forge dependencies are allowed only under `apps/reverse`. A unit test fails if any `packages/*` or `examples/*` manifest declares them. One exception since Sprint 43: `packages/durability-postgres` depends on `pg` ([ADR-051](ADR-051-durable-multi-worker-runtime.md)). The test names it.
 3. The RollbackProof verdict contract (`PASS` / `FAIL` / `INCONCLUSIVE`, evidence fields) is owned by RE:VERSE (`apps/reverse/src/domain/contract.ts`). No `@aao/assurance` package until a second consumer justifies one.
 4. Execution (did the runner finish?) and compatibility (did v1 satisfy declared invariants?) are separate results. Only a deterministic evaluator issues the verdict. Infrastructure failures, timeouts and missing evidence are always `INCONCLUSIVE`.
 5. The Forge app (`apps/reverse/forge`) is a standalone Forge project, not a workspace package. Sprint 0 limits it to a deterministic probe that never claims RollbackProof ran.

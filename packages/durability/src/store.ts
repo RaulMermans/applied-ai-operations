@@ -18,7 +18,8 @@ import type { CancellationRecord, DurableCheckpoint, DurableOperation, RunManife
  * compare-and-set and reject stale writes. The filesystem reference store
  * additionally claims exclusive ownership of `<root>/.writer.lock/`
  * (`DURABILITY_CONCURRENT_WRITER`). Permission errors and unknown owners
- * fail closed. There is no lease or distributed election.
+ * fail closed. A shared database backend replaces that lock with a leased,
+ * fenced job per Run (ADR-051, `backend.ts`).
  */
 export interface DurabilityStore {
   /** Atomically creates the Run with its manifest and checkpoint 0. `DURABLE_RUN_ALREADY_EXISTS` if the Run exists. */
@@ -45,6 +46,18 @@ export interface DurabilityStore {
   putExternalAction?(record: ExternalActionRecord): Promise<void>;
   /** Every external-action record for the Run, validated. */
   listExternalActions?(runId: string): Promise<ExternalActionRecord[]>;
+  /**
+   * Runs `work` so that its writes and the Audit events it emits commit
+   * together or not at all (ADR-051). A store that cannot do this omits it,
+   * and the caller runs `work` directly.
+   */
+  atomically?<T>(runId: string, work: () => Promise<T>): Promise<T>;
+  /**
+   * Rejects `DURABILITY_LEASE_LOST` unless the caller holds the Run's active
+   * lease. Automatic recovery and automatic retry of external writes require
+   * a store that provides it.
+   */
+  assertLease?(runId: string): Promise<void>;
   /** Durable-capable Approval storage implementing the `@aao/approval` repository port. */
   readonly approvals: ApprovalRepository;
 }

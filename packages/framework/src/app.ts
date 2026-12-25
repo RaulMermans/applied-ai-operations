@@ -2,7 +2,7 @@ import { createAgentNodeExecutor } from "@aao/agent-runtime";
 import { createApprovalEngine, createApprovalNodeExecutor, continueApprovedWorkflow, type ApprovalDecisionOptions, type ApprovalEditRequest } from "@aao/approval";
 import { authorizationContextFromAuthority, type AuthorizationContext } from "@aao/authorization";
 import { emitAuditSafely, type ApprovalProvenance, type ApprovalRecord, type AuditPort, type ExternalActionRecord, type GovernanceConfiguration, type JsonValue, type ModelPolicySpec, type NodeKind, type Principal, type ReliabilityPolicy, type RunState, type Workflow } from "@aao/contracts";
-import { DurabilityError, createDurableRuntimeHost, inspectDurableRun, listDurableApprovals, listDurableRuns, type DurabilityStore, type DurableApprovalInspection, type DurableRunInspection, type DurableRunResult, type ExternalRetryAdmission } from "@aao/durability";
+import { DurabilityError, createDurableRuntimeHost, inspectDurableRun, listDurableApprovals, listDurableRuns, type DurabilityStore, type DurableApprovalInspection, type DurableRunInspection, type DurableRunResult, type ExternalRecoveryAdmission, type ExternalRetryAdmission } from "@aao/durability";
 import { createGovernanceRegistry, resolveAuthority, type GovernanceRegistry } from "@aao/governance";
 import { createModelNodeExecutor, type ModelAdapterDefinition } from "@aao/model-runtime";
 import { createDeterministicNodeExecutor, createNodeRegistry, createSystemClock, executeWorkflow, finalOutputExecutor, type DeterministicExecutor, type NodeExecutor, type RuntimeClock, type RuntimeExecutionState, type RuntimeTracePort, type WorkflowExecutionResult } from "@aao/runtime";
@@ -109,13 +109,23 @@ export interface PreparedWorkflow {
  * - `retry`: the requester retries the failed external write of a FAILED Run
  *   under the same Approval. Refused unless it is proven that the write did
  *   not take effect. If it did, the retry confirms it without writing.
+ * - `recovery`: a worker that holds the Run's lease continues a RUNNING Run
+ *   that another worker left behind (ADR-051).
+ * - `auto_retry`: the same worker repeats a failed external write under the
+ *   same proof as `retry`. The target must also offer a version check or an
+ *   idempotency key. Recorded as the service `aao.auto-retry`.
+ *
+ * `recovery` and `auto_retry` are refused unless the store can prove a lease.
  */
 export interface ResumeWorkflowOptions {
-  trigger: "manual" | "approval" | "retry";
+  trigger: "manual" | "approval" | "retry" | "recovery" | "auto_retry";
 }
 
 /** The attributable identity of a policy-driven resume. It holds no authority: the Run still acts as its requester. */
 const AUTO_RESUME_PRINCIPAL: Principal = Object.freeze({ id: "aao.auto-resume", type: "service" });
+
+const AUTO_RETRY_PRINCIPAL: Principal = Object.freeze({ id: "aao.auto-retry", type: "service" });
+const RECOVERY_PRINCIPAL: Principal = Object.freeze({ id: "aao.recovery", type: "service" });
 
 /** A small façade over the canonical Approval Engine. Records are immutable; there is no direct mutation. */
 export interface AAOApprovals {
@@ -382,7 +392,7 @@ export function createAAO(options: AAOOptions): AAOApp {
    * reads the journal and, only for an unknown outcome, the target system.
    * It never writes to the target.
    */
-  const admitExternalRetry = async ({ runId, nodeId }: { runId: string; nodeId: string }): Promise<ExternalRetryAdmission> => {
+  const admitExternalRetry = async ({ runId, nodeId, automatic }: { runId: string; nodeId: string; automatic: boolean }): Promise<ExternalRetryAdmission> => {
     const refuse = (code: Extract<ExternalRetryAdmission, { ok: false }>["code"]): ExternalRetryAdmission => ({ ok: false, code });
     const toolExecutionId = deriveToolExecutionId(runId, nodeId);
     const record = (await listExternalActions?.(runId))?.find((item) => item.toolExecutionId === toolExecutionId);
@@ -391,7 +401,9 @@ export function createAAO(options: AAOOptions): AAOApp {
     if (!approval || approval.runId !== runId || approval.status !== "approved" || approvalEngine.revalidateApproved(approval) !== undefined) return refuse("DURABILITY_RETRY_APPROVAL_INVALID");
     const admit = (basis: Extract<ExternalRetryAdmission, { ok: true }>["basis"]): ExternalRetryAdmission => ({ ok: true, approvalId: approval.approvalId, basis });
     if (record.outcome?.status === "confirmed") return admit("verified_applied");
-    if (record.outcome?.status === "provider_rejected") return record.outcome.reasonCode === "PRECONDITION_FAILED" ? refuse("DURABILITY_RETRY_TARGET_CHANGED") : admit("provider_rejected");
+    // Without a person, a write is only repeated where the target itself refuses a second copy.
+    const unprotected = automatic && record.proposal.providerIdempotency !== "supported" && Object.keys(record.proposal.providerPreconditions ?? {}).length === 0;
+    if (record.outcome?.status === "provider_rejected") return record.outcome.reasonCode === "PRECONDITION_FAILED" ? refuse("DURABILITY_RETRY_TARGET_CHANGED") : unprotected && record.outcome.reasonCode === "VERIFIED_NOT_APPLIED" ? refuse("DURABILITY_RETRY_UNPROTECTED") : admit("provider_rejected");
     if (!isOpenExternalPrior(record)) return admit("not_invoked");
     const found = await reconcileExternalAction({ tools, record });
     if (found.status === "indeterminate") return refuse("DURABILITY_RETRY_OUTCOME_UNKNOWN");
@@ -401,7 +413,21 @@ export function createAAO(options: AAOOptions): AAOApp {
       return admit("verified_applied");
     }
     await persistExternalAction({ ...settled, intentStatus: "blocked", outcome: { status: "provider_rejected", reasonCode: "VERIFIED_NOT_APPLIED" } });
-    return admit("verified_not_applied");
+    return unprotected ? refuse("DURABILITY_RETRY_UNPROTECTED") : admit("verified_not_applied");
+  };
+  /**
+   * Decides whether an external write that a crash interrupted may run again
+   * (ADR-051). The journal is written before the provider is called, so a
+   * missing record proves that nothing was sent.
+   */
+  const admitExternalRecovery = async ({ runId, nodeId, toolRef }: { runId: string; nodeId: string; toolRef: unknown }): Promise<ExternalRecoveryAdmission | undefined> => {
+    const ref = toolRef as { id?: unknown; version?: unknown } | undefined;
+    if (!eligibleExternal.has(`${String(ref?.id)}@${String(ref?.version)}`)) return undefined;
+    const toolExecutionId = deriveToolExecutionId(runId, nodeId);
+    const record = (await listExternalActions?.(runId))?.find((item) => item.toolExecutionId === toolExecutionId);
+    if (!record) return { ok: true };
+    const admission = await admitExternalRetry({ runId, nodeId, automatic: true });
+    return admission.ok ? { ok: true } : { ok: false, code: admission.code };
   };
 
   nodes.register(createToolNodeExecutor({
@@ -450,16 +476,19 @@ export function createAAO(options: AAOOptions): AAOApp {
           requesterForRun: (runId) => principalForRun(Object.freeze({ runId })),
           hostBindingsFingerprint,
         },
-        ...(resolveExternalExecution ? { admitExternalRetry } : {}),
+        ...(resolveExternalExecution ? { admitExternalRetry, admitExternalRecovery: (target) => admitExternalRecovery({ ...target, toolRef: plan.nodesById[target.nodeId]?.config.toolRef }) } : {}),
       });
       return Object.freeze({
         workflow,
         planFingerprint: host.planFingerprint,
         execute: async (request: ExecuteWorkflowInput) => asWorkflowResult(await host.execute({ runId: request?.runId, initialState: request?.initialState })),
         continue: async (execution: RuntimeExecutionState) => asWorkflowResult(await host.resume(execution?.run?.runId)),
-        resume: async (runId: string, resumeOptions?: ResumeWorkflowOptions) => asWorkflowResult(await (resumeOptions === undefined
-          ? host.resume(runId)
-          : host.resume(runId, { trigger: resumeOptions.trigger, resumedBy: resumeOptions.trigger === "approval" ? AUTO_RESUME_PRINCIPAL : principalForRun(Object.freeze({ runId })) }))),
+        resume: async (runId: string, resumeOptions?: ResumeWorkflowOptions) => {
+          if (resumeOptions === undefined) return asWorkflowResult(await host.resume(runId));
+          const { trigger } = resumeOptions;
+          if (trigger === "auto_retry") return asWorkflowResult(await host.resume(runId, { trigger: "retry", automatic: true, resumedBy: AUTO_RETRY_PRINCIPAL }));
+          return asWorkflowResult(await host.resume(runId, { trigger, resumedBy: trigger === "approval" ? AUTO_RESUME_PRINCIPAL : trigger === "recovery" ? RECOVERY_PRINCIPAL : principalForRun(Object.freeze({ runId })) }));
+        },
       });
     }
     return Object.freeze({

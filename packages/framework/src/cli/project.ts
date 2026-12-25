@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url";
 import { compileWorkflowSource } from "@aao/workflow-dsl";
 import type { Principal } from "@aao/contracts";
 import type { AAOApp } from "../app.js";
-import { inspectProject, projectFile, type ProjectManifest, type ProjectInspection } from "../project/index.js";
+import { checkHost, inspectProject, projectFile, type ProjectManifest, type ProjectInspection } from "../project/index.js";
 import { formatOption, parseOptions } from "./args.js";
 import { CliError, safeLine, type CliResult } from "./output.js";
 
@@ -39,16 +39,7 @@ export async function loadHost(root: string, manifest: ProjectManifest, entry: s
     if (typeof factory !== "function") throw new Error("missing factory");
     host = await factory();
   } catch { throw new CliError("AAO_CLI_INTERNAL_ERROR", "trusted host failed to initialize; inspect local host code"); }
-  if (!host || typeof host !== "object") throw new CliError("AAO_CLI_INVALID_OPTION", "trusted host returned an invalid registration");
-  const candidate = host as Partial<Host>;
-  if (!candidate.app || candidate.app.apiVersion !== 1 || typeof candidate.app.prepareWorkflow !== "function" || !Array.isArray(candidate.registrations)) throw new CliError("AAO_CLI_INVALID_OPTION", "trusted host must return a Framework app and workflow registrations");
-  if (candidate.attestedPrincipal !== undefined && (typeof candidate.attestedPrincipal !== "object" || candidate.attestedPrincipal === null || typeof candidate.attestedPrincipal.id !== "string" || typeof candidate.attestedPrincipal.type !== "string")) {
-    throw new CliError("AAO_CLI_INVALID_OPTION", "trusted host attestedPrincipal must be a principal");
-  }
-  const expected = manifest.workflows.map((item) => `${item.id}@${item.version}:${item.source}`).sort();
-  const actual = candidate.registrations.map((item) => `${item.id}@${item.version}:${item.source}`).sort();
-  if (expected.length !== actual.length || expected.some((item, index) => item !== actual[index])) throw new CliError("AAO_CLI_INVALID_OPTION", "trusted host registrations differ from the project manifest");
-  return candidate as Host;
+  try { return checkHost(host, manifest); } catch (reason) { throw new CliError("AAO_CLI_INVALID_OPTION", (reason as Error).message); }
 }
 
 export async function doctorCommand(args: readonly string[], cwd: string): Promise<CliResult> {

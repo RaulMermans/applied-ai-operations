@@ -12,7 +12,7 @@ export {
   loadControlPlaneConfig,
   type ControlPlaneConfig,
 } from "./control-plane.js";
-export { loadWorkerConfig, type WorkerConfig } from "./worker.js";
+export { loadWorkerConfig, loadWorkerExecutionConfig, type WorkerConfig, type WorkerExecutionConfig } from "./worker.js";
 
 export {
   COMPANY_MANIFEST_SCHEMA_VERSION,

@@ -42,7 +42,7 @@ export interface TraceValidationResult {
 }
 
 /** Observational events that may legitimately follow the terminal Run event (e.g. a host cancelling a pending approval after `run.cancelled`). */
-export const TRACE_POST_TERMINAL_EVENT_TYPES: readonly TraceEventType[] = Object.freeze(["approval.resolved"]);
+export const TRACE_POST_TERMINAL_EVENT_TYPES: readonly TraceEventType[] = Object.freeze(["approval.resolved", "run.reclaimed"]);
 
 const TERMINAL_FOR_STATUS: Partial<Record<RunStatus, TraceEventType>> = { COMPLETED: "run.completed", FAILED: "run.failed", CANCELLED: "run.cancelled" };
 

@@ -145,7 +145,7 @@ describe("Forge merge-check probe contract (local only; not a deployment)", () =
 });
 
 describe("AAO boundary", () => {
-  it("no AAO package depends on Atlassian, Forge, PostgreSQL or Testcontainers", () => {
+  it("no AAO package depends on Atlassian, Forge or Testcontainers, and only the Postgres backend on PostgreSQL (ADR-051)", () => {
     const root = fileURLToPath(new URL("../../../", import.meta.url));
     for (const dir of ["packages", "examples"]) {
       for (const name of readdirSync(join(root, dir))) {
@@ -153,7 +153,7 @@ describe("AAO boundary", () => {
         if (!existsSync(manifestPath)) continue;
         const m = JSON.parse(readFileSync(manifestPath, "utf8")) as Record<string, Record<string, string> | undefined>;
         const deps = Object.keys({ ...m.dependencies, ...m.devDependencies, ...m.peerDependencies });
-        expect(deps.filter((d) => /^(pg|@forge\/|@atlassian|testcontainers|@testcontainers\/)/.test(d)), `${dir}/${name}`).toEqual([]);
+        expect(deps.filter((d) => /^(pg|@forge\/|@atlassian|testcontainers|@testcontainers\/)/.test(d)), `${dir}/${name}`).toEqual(`${dir}/${name}` === "packages/durability-postgres" ? ["pg"] : []);
       }
     }
   });

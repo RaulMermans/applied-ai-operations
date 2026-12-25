@@ -377,7 +377,8 @@ export async function continueApprovedWorkflow(engine: ApprovalEngine, request: 
   }
   try {
     const result = await continueWaitingWorkflow({ ...request, approval: record, currentRequestFingerprint, ...(edit ? { approvedSubject: { stateKey: config.data.subjectStateKey, value: edit.approved } } : {}) });
-    if (!result.ok && ["INVALID_APPROVAL_CONTEXT", "APPROVAL_REQUEST_MISMATCH", "APPROVAL_STILL_PENDING", "INVALID_RUNTIME_INPUT"].includes(result.failure.code)) engine.releaseContinuation(record.approvalId);
+    // After a failed durable write the stored Run decides what happened, so this process may try again.
+    if (!result.ok && ["INVALID_APPROVAL_CONTEXT", "APPROVAL_REQUEST_MISMATCH", "APPROVAL_STILL_PENDING", "INVALID_RUNTIME_INPUT", "DURABILITY_PERSISTENCE_FAILED"].includes(result.failure.code)) engine.releaseContinuation(record.approvalId);
     return result;
   } catch (error) { engine.releaseContinuation(record.approvalId); throw error; }
 }

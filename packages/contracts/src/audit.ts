@@ -72,8 +72,12 @@ export const AUDIT_EVENT_PAYLOAD_SCHEMAS = {
   "tool.access.denied": z.object({ toolExecutionId: identifierSchema, attempt: positive, nodeId: NodeIdSchema.optional(), permissionClasses: PermissionClassesSchema, agentRef: ToolAgentRefSchema.optional(), reasonCode: AuditCodeSchema }).strict(),
   /** A waiting Run continued after approval. The actor resumed it; `approvedBy` decided. For `approval` the actor is AAO's auto-resume service (ADR-049). */
   "run.resumed": z.object({ trigger: z.enum(["manual", "approval"]), approvalId: ApprovalIdSchema, approvedBy: PrincipalSchema.optional(), approvalChannel: identifierSchema.max(64).optional() }).strict(),
-  /** A person asked to retry a failed governed external write under its existing Approval. `basis` is why that cannot repeat a completed write. */
+  /** A failed governed external write is retried under its existing Approval. The actor is a person, or AAO's retry service on a leased worker (ADR-051). `basis` is why that cannot repeat a completed write. */
   "run.external_retry.requested": z.object({ nodeId: NodeIdSchema, approvalId: ApprovalIdSchema, retry: positive, basis: ExternalRetryBasisSchema }).strict(),
+  /** A worker took over a Run whose previous worker lost its lease (ADR-051). The actor is the new worker. `occurredAt` is when the lease was claimed. */
+  "run.execution.reclaimed": z.object({ jobId: identifierSchema, workerId: identifierSchema, reclaimedFromWorkerId: identifierSchema, attempt: positive, leaseEpoch: positive }).strict(),
+  /** A worker stopped and left the Run for a person (ADR-051). `code` is the bounded cause. */
+  "run.execution.parked": z.object({ jobId: identifierSchema, workerId: identifierSchema, attempt: positive, leaseEpoch: positive, code: AuditCodeSchema }).strict(),
   /** A durable cancellation request was accepted. `occurredAt` is the record's `requestedAt`. No free-text reason. */
   "run.cancellation.requested": z.object({ reasonCode: AuditCodeSchema.optional() }).strict(),
   /** The Runtime reached the safe boundary and the Run became CANCELLED. The actor is the accountable requester. */
@@ -94,6 +98,8 @@ export const AUDIT_EVENT_ACTION: Readonly<Record<AuditEventType, string>> = Obje
   "tool.access.denied": "tool.execute",
   "run.resumed": "run.resume",
   "run.external_retry.requested": "run.retry",
+  "run.execution.reclaimed": "run.reclaim",
+  "run.execution.parked": "run.park",
   "run.cancellation.requested": "run.cancel",
   "run.cancellation.applied": "run.cancel",
 });
@@ -117,6 +123,8 @@ export function auditOutcomeOf(type: AuditEventType, payload: Record<string, unk
       return "allowed";
     case "run.cancellation.applied":
     case "run.resumed":
+    case "run.execution.reclaimed":
+    case "run.execution.parked":
       return "applied";
   }
 }
@@ -137,6 +145,8 @@ const TARGET_KIND: Readonly<Record<AuditEventType, AuditTarget["kind"]>> = Objec
   "tool.access.denied": "tool",
   "run.resumed": "run",
   "run.external_retry.requested": "run",
+  "run.execution.reclaimed": "run",
+  "run.execution.parked": "run",
   "run.cancellation.requested": "run",
   "run.cancellation.applied": "run",
 });
@@ -146,7 +156,7 @@ const TARGET_KIND: Readonly<Record<AuditEventType, AuditTarget["kind"]>> = Objec
  * (`requestedAt`, `resolvedAt`). Their drafts must carry `occurredAt`; the
  * recorder never substitutes its own clock for them.
  */
-export const AUDIT_SOURCE_TIMED_EVENT_TYPES: readonly AuditEventType[] = Object.freeze(["approval.requested", "approval.resolved", "run.cancellation.requested", "run.cancellation.applied"]);
+export const AUDIT_SOURCE_TIMED_EVENT_TYPES: readonly AuditEventType[] = Object.freeze(["approval.requested", "approval.resolved", "run.cancellation.requested", "run.cancellation.applied", "run.execution.reclaimed"]);
 
 /** Small, flat discriminator of one logical event within its stream and type. It determines the event id. */
 export const AuditEventKeySchema = z.record(z.string().regex(/^[a-zA-Z][a-zA-Z0-9]{0,31}$/), z.union([z.string().max(256), z.number().int(), z.boolean()])).refine((key) => Object.keys(key).length <= 16, "at most 16 key fields");

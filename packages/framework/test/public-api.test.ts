@@ -32,7 +32,7 @@ const PUBLIC_VALUE_EXPORTS = [
 ];
 const PUBLIC_TYPE_EXPORTS = [
   "AAOApp", "AAOApprovals", "AAOClock", "AAOFrameworkDiagnostic", "AAOFrameworkErrorCode", "AAOOptions", "AAORuns", "AdapterCapability", "AdapterCompatibilityResult", "AdapterConformanceReport", "AdapterKind", "AdapterManifest", "AdapterManifestInput", "AdapterRef",
-  "AgentDefinition", "AgentSpec", "ApprovalProvenance", "ApprovalRecord", "DeterministicExecutor", "DeterministicExecutorContext", "DeterministicExecutorResult", "DurabilityStore", "DurableApprovalInspection", "DurableRunInspection", "DurableRunResult", "EvalDefinition", "ExecuteWorkflowInput", "ExternalActionInspection", "ExternalActionRecord", "GovernedExternalActionProposal", "GovernanceConfiguration",
+  "AgentDefinition", "AgentSpec", "ApprovalProvenance", "ApprovalRecord", "DeterministicExecutor", "DeterministicExecutorContext", "DeterministicExecutorResult", "DurabilityStore", "DurableApprovalInspection", "DurableBackend", "DurableRunInspection", "DurableRunResult", "EvalDefinition", "ExecuteWorkflowInput", "ExternalActionInspection", "ExternalActionRecord", "GovernedExternalActionProposal", "GovernanceConfiguration",
   "JsonObject", "JsonValue", "ModelAdapter", "ModelAdapterContext", "ModelAdapterDefinition", "ModelAdapterRequest", "ModelAdapterResult", "ModelBindingDefinition", "ModelPolicySpec", "ModelRequest", "ModelResult",
   "PermissionClass", "PrepareWorkflowOptions", "PreparedWorkflow", "Principal", "PrincipalForRun", "ReliabilityPolicy", "ResumeWorkflowOptions", "RetrySafety", "RunState", "RuntimeExecutionState", "RuntimeFailure", "RuntimeTracePort",
   "ToolDefinition", "ToolDefinitionInput", "ToolHandler", "ToolHandlerContext", "ToolHandlerResult", "ToolReconcileResult", "ToolIdempotency", "ToolSpec", "Workflow", "WorkflowDiagnostic", "WorkflowExecutionResult",
@@ -118,7 +118,8 @@ describe("dependency boundaries", () => {
       expect({ ...manifest.dependencies, ...manifest.devDependencies, ...manifest.peerDependencies }, name).not.toHaveProperty("@aao/framework");
       for (const dir of ["src", "conformance"]) for (const file of sourceFiles(join(repositoryRoot, "packages", name, dir))) expect(code(file), relative(repositoryRoot, file)).not.toMatch(/@aao\/framework|packages\/framework|\.\.\/framework\//);
     }
-    const frameworkApps = new Set(["control-plane", "studio"]);
+    // The worker (Sprint 43, ADR-051) hosts the project's own Framework app, exactly as the control plane does.
+    const frameworkApps = new Set(["control-plane", "studio", "worker"]);
     for (const app of readdirSync(join(repositoryRoot, "apps"))) {
       if (frameworkApps.has(app)) continue;
       for (const file of sourceFiles(join(repositoryRoot, "apps", app, "src"))) expect(code(file), relative(repositoryRoot, file)).not.toMatch(/@aao\/framework/);

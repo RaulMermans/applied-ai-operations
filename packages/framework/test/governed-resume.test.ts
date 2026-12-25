@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { JsonObject } from "@aao/contracts";
 import { compareTraceWithExecution, createAuditRecorder, createFileAuditStore, createFileTraceStore, createTraceRecorder, deriveRunMetrics } from "@aao/observability";
-import { createAAO, createFileDurabilityStore, defineGovernance, defineTool, defineWorkflow, type ToolHandlerResult, type ToolReconcileResult } from "../src/index.js";
+import { createAAO, createFileDurabilityStore, defineGovernance, defineTool, defineWorkflow, type ResumeWorkflowOptions, type ToolHandlerResult, type ToolReconcileResult } from "../src/index.js";
 import { alice, bob, governanceInput, testClock } from "./support.js";
 
 const roots: string[] = [];
@@ -54,10 +54,10 @@ async function world(options: { autoResume?: boolean; answers?: ToolHandlerResul
   const app = open();
   await app.prepareWorkflow(workflow).execute({ runId: RUN, initialState: { runId: RUN, revision: 0, values: { proposal: proposed } } });
   const id = app.approvals.list()[0]!.approvalId;
-  const resume = (trigger?: "manual" | "approval" | "retry") => open().prepareWorkflow(workflow).resume(RUN, trigger ? { trigger } : undefined);
+  const resume = (trigger?: ResumeWorkflowOptions["trigger"]) => open().prepareWorkflow(workflow).resume(RUN, trigger ? { trigger } : undefined);
   return {
     root, app, id, written, governance, resume,
-    failureOf: async (trigger: "manual" | "approval" | "retry") => { const result = await resume(trigger); return result.ok ? undefined : (result.failure.details as { durabilityCode?: string } | undefined)?.durabilityCode ?? result.failure.code; },
+    failureOf: async (trigger: ResumeWorkflowOptions["trigger"]) => { const result = await resume(trigger); return result.ok ? undefined : (result.failure.details as { durabilityCode?: string } | undefined)?.durabilityCode ?? result.failure.code; },
     auditOf: async (type: string) => (await auditStore.getStream(`run:${RUN}`)).filter((event) => event.type === type),
     auditValid: async () => (await auditStore.verifyStream(`run:${RUN}`)).valid,
     auditHealth: () => audit.health(),
@@ -96,6 +96,15 @@ describe("policy-driven resume (ADR-049)", () => {
     const events = await trace();
     expect(events.find((event) => event.type === "run.resumed")!.payload).toMatchObject({ trigger: "approval", resumedBy: { id: "aao.auto-resume" }, approvedBy: bob, approvalChannel: "remote-link" });
     expect(traceIssues()).toEqual([]);
+  });
+
+  it.each(["recovery", "auto_retry"] as const)("refuses %s on a store that cannot prove a lease (ADR-051)", async (trigger) => {
+    const { app, id, resume, failureOf, written } = await world({ autoResume: true, answers: [rejected("RATE_LIMITED")] });
+    expect(await failureOf(trigger)).toBe("DURABILITY_AUTO_RESUME_NOT_ALLOWED");
+    app.approvals.approve(id, bob);
+    await resume("approval");
+    expect(await failureOf(trigger)).toBe("DURABILITY_AUTO_RESUME_NOT_ALLOWED");
+    expect(written).toHaveLength(1);
   });
 
   it("does not continue a rejected Approval automatically", async () => {

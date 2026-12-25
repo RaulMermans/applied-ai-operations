@@ -37,11 +37,14 @@ export type RecoveryPlan =
  *   ambiguous (STARTED) + recovery-safe    → bounded replay, same attempt
  *   ambiguous + unsafe, or replay used up  → refuse (fail closed)
  *
+ * `provenOperationId` names an external write that was just proven safe to
+ * run again (ADR-051). It lifts the metadata check only, never the bound.
+ *
  * "No outcome recorded" is never read as "nothing happened". Operations
  * that contradict the checkpoint (wrong Node, wrong state revision, gaps,
  * an unfinished operation behind the checkpoint) are corruption.
  */
-export function planRecovery(execution: RuntimeExecutionState, operations: readonly DurableOperation[], plan: CompiledWorkflowPlan, registry: NodeRegistry, reopenedNodeId?: string): RecoveryPlan {
+export function planRecovery(execution: RuntimeExecutionState, operations: readonly DurableOperation[], plan: CompiledWorkflowPlan, registry: NodeRegistry, reopenedNodeId?: string, provenOperationId?: string): RecoveryPlan {
   const corrupt = () => new DurabilityError("DURABILITY_CORRUPT_STATE");
   const pending: DurableOperation[] = [];
   for (const operation of operations) {
@@ -69,7 +72,7 @@ export function planRecovery(execution: RuntimeExecutionState, operations: reado
   if (last.status === "OUTCOME_RECORDED") return { kind: "directive", directive: base };
 
   // Ambiguous: intent durable, outcome unknown. Replay only on trusted recovery-safety metadata, within the hard bound.
-  if (!isRecoverySafe(registry, plan, last.nodeId)) return { kind: "refuse", code: "DURABILITY_UNSAFE_REPLAY", operationId: last.operationId };
+  if (last.operationId !== provenOperationId && !isRecoverySafe(registry, plan, last.nodeId)) return { kind: "refuse", code: "DURABILITY_UNSAFE_REPLAY", operationId: last.operationId };
   if (last.recoveryReplayCount >= MAX_RECOVERY_REPLAYS) return { kind: "refuse", code: "DURABILITY_RECOVERY_REPLAY_EXHAUSTED", operationId: last.operationId };
   return { kind: "directive", directive: { ...base, replayAttempt: last.attempt }, replay: { operationId: last.operationId, recoveryReplayCount: last.recoveryReplayCount } };
 }

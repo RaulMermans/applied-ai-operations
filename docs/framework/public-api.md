@@ -16,7 +16,7 @@ Subpath `@aao/framework/conformance`: adapter conformance verification.
 
 CLI (`aao`): `init`, `doctor`, `workflow list|validate|compile`, `run` / `resume` / `cancel` with an explicitly selected trusted host, `runs list|inspect`, `approvals list|inspect|approve|reject`, `eval ci|adapters|baseline propose`, `adapters matrix`, and `inspect …`. A bare Workflow file remains inert and cannot be run as code. Durable CLI commands require `durability.store` in `aao.project.json`. Approval decisions use `host.attestedPrincipal`; there is no `--approve-all` or principal flag.
 
-Optional durability: `createAAO({ durability: { store: createFileDurabilityStore({ root }) } })`. `createDurableRuntimeHost` is not a public Framework export. Inspection types `DurableRunInspection` and `DurableApprovalInspection` are the Studio-ready contracts.
+Optional durability: `createAAO({ durability: { store: createFileDurabilityStore({ root }) } })`. `createDurableRuntimeHost` is not a public Framework export. Inspection types `DurableRunInspection` and `DurableApprovalInspection` are the Studio-ready contracts. The type `DurableBackend` describes a shared backend with a job queue, such as `@aao/durability-postgres` ([ADR-051](../decisions/ADR-051-durable-multi-worker-runtime.md)). A host passes its `store`, `trace`, and `audit` to `createAAO`.
 
 **Host responsibilities:** `principalForRun` (or a company-host `trustedIdentity`), Tool handlers, optional model adapters/bindings/policies/agents/deterministic executors, optional Trace/Audit ports.
 

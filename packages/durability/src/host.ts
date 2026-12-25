@@ -46,9 +46,17 @@ export interface DurableRuntimeHostOptions {
    * it owns the external-action journal and the Tools. Without it, a FAILED
    * Run can never be reopened.
    */
-  admitExternalRetry?: (target: { runId: string; nodeId: string }) => Promise<ExternalRetryAdmission>;
+  admitExternalRetry?: (target: { runId: string; nodeId: string; automatic: boolean }) => Promise<ExternalRetryAdmission>;
+  /**
+   * Proves whether an external write that a crash interrupted may run again
+   * (ADR-051). `undefined` means the Node is not such a write, so the normal
+   * recovery rules apply.
+   */
+  admitExternalRecovery?: (target: { runId: string; nodeId: string }) => Promise<ExternalRecoveryAdmission | undefined>;
 }
 
+/** Why an interrupted external write may run again, or why not (ADR-051). */
+export type ExternalRecoveryAdmission = { ok: true } | { ok: false; code: DurabilityFailureCode };
 export type ExternalRetryAdmission = { ok: true; approvalId: string; basis: ExternalRetryBasis } | { ok: false; code: DurabilityFailureCode };
 
 /**
@@ -59,10 +67,16 @@ export type ExternalRetryAdmission = { ok: true; approvalId: string; basis: Exte
  * - `approval`: the Approval Node's own `autoResumeOnApproval` policy
  *   continues it. Refused unless that policy is on and the Approval is approved.
  * - `retry`: a person retries the failed external write of a FAILED Run.
+ * - `recovery`: a worker that holds the Run's lease continues a RUNNING Run
+ *   that another worker left behind (ADR-051).
+ *
+ * `automatic` marks a `retry` that no person asked for. `recovery` and an
+ * automatic retry need a store that can prove the lease.
  */
 export interface ResumeRunRequest {
-  trigger: "manual" | "approval" | "retry";
+  trigger: "manual" | "approval" | "retry" | "recovery";
   resumedBy: Principal;
+  automatic?: boolean;
 }
 
 /** A trusted host's cancellation request: the accountable principal and an optional bounded reason code (never free text). */
@@ -114,6 +128,8 @@ const MESSAGES: Record<DurabilityFailureCode, string> = {
   DURABILITY_RETRY_APPROVAL_INVALID: "The Approval behind this write is no longer valid; nothing executed.",
   DURABILITY_RETRY_TARGET_CHANGED: "The target changed after the proposal was made; start a new Run.",
   DURABILITY_RETRY_OUTCOME_UNKNOWN: "It could not be proven whether the write took effect; nothing was repeated.",
+  DURABILITY_RETRY_UNPROTECTED: "The target system offers no version check or idempotency key, so AAO does not repeat this write by itself.",
+  DURABILITY_LEASE_LOST: "This process no longer holds the Run's lease; nothing was stored.",
   DURABILITY_RETRY_EXHAUSTED: "This write was already retried the maximum number of times; start a new Run.",
 };
 
@@ -180,16 +196,16 @@ export function createDurableRuntimeHost(options: DurableRuntimeHostOptions) {
           ...(snapshot.run.status === "WAITING_FOR_APPROVAL" && approvals ? { governanceFingerprint: approvals.governanceFingerprint } : {}),
           ...(continued?.reopened ? { reopened: continued.reopened } : {}),
         };
-        if (sequence === 0) {
-          await store.createRun({ schemaVersion: 1, runId, workflowId: plan.workflow.id, workflowVersion: plan.workflow.version, planFingerprint: fingerprint, createdAt: execution.run.createdAt, ...(extras?.requester ? { requester: extras.requester } : {}), ...(extras?.hostBindingsFingerprint ? { hostBindingsFingerprint: extras.hostBindingsFingerprint } : {}) }, checkpoint);
-        } else {
-          await store.writeCheckpoint(checkpoint);
-        }
-        sequence += 1;
-        // Reported once the boundary that continues the Run is durable, never before.
         const report = continued?.committed;
+        const persist = async () => {
+          if (sequence !== 0) await store.writeCheckpoint(checkpoint);
+          else await store.createRun({ schemaVersion: 1, runId, workflowId: plan.workflow.id, workflowVersion: plan.workflow.version, planFingerprint: fingerprint, createdAt: execution.run.createdAt, ...(extras?.requester ? { requester: extras.requester } : {}), ...(extras?.hostBindingsFingerprint ? { hostBindingsFingerprint: extras.hostBindingsFingerprint } : {}) }, checkpoint);
+          // Reported once the boundary that continues the Run is durable, never before.
+          await report?.();
+        };
+        await (report && store.atomically ? store.atomically(runId, persist) : persist());
+        sequence += 1;
         continued = undefined;
-        await report?.();
         const { run: runRecord, stateSnapshot, step } = snapshot;
         await emit(runId, { type: "checkpoint.created", span: { kind: "run" }, key: { checkpointSequence: checkpoint.sequence }, payload: { checkpointId: checkpoint.checkpointId, checkpointSequence: checkpoint.sequence, runStatus: runRecord.status, stateRevision: stateSnapshot.revision, step, ...(runRecord.currentNodeId ? { currentNodeId: runRecord.currentNodeId } : {}), planFingerprint: fingerprint } });
         if (recoveryOpen) {
@@ -289,13 +305,13 @@ export function createDurableRuntimeHost(options: DurableRuntimeHostOptions) {
    * under the same Approval (ADR-049). Everything that could make this
    * repeat a completed write, or run without valid authority, refuses first.
    */
-  async function retryExternalWrite(runId: string, checkpoint: DurableCheckpoint, execution: RuntimeExecutionState, cancelled: boolean, requestedBy: Principal): Promise<DurableRunResult> {
+  async function retryExternalWrite(runId: string, checkpoint: DurableCheckpoint, execution: RuntimeExecutionState, cancelled: boolean, { resumedBy: requestedBy, automatic = false }: ResumeRunRequest): Promise<DurableRunResult> {
     const failed = execution.history[execution.history.length - 1];
     if (execution.run.status !== "FAILED" || cancelled || !options.admitExternalRetry || failed?.status !== "FAILED" || failed.kind !== "tool" || checkpoint.failure?.nodeId !== failed.nodeId) return failure("DURABILITY_RETRY_NOT_ALLOWED", {}, execution);
     const nodeId = failed.nodeId;
     const retry = reopenCount(execution) + 1;
     if (retry > MAX_EXTERNAL_RETRIES) return failure("DURABILITY_RETRY_EXHAUSTED", {}, execution);
-    const admission = await options.admitExternalRetry({ runId, nodeId });
+    const admission = await options.admitExternalRetry({ runId, nodeId, automatic });
     if (!admission.ok) return failure(admission.code, {}, execution);
     const boundary = reopenFailedNode({ execution, plan, nodeId, clock });
     if (!boundary) throw new DurabilityError("DURABILITY_CORRUPT_STATE");
@@ -340,15 +356,22 @@ export function createDurableRuntimeHost(options: DurableRuntimeHostOptions) {
      */
     resume(runId: string, request?: ResumeRunRequest): Promise<DurableRunResult> {
       return exclusive(runId, async (id) => {
-        if (request !== undefined && (!["manual", "approval", "retry"].includes(request.trigger) || !PrincipalSchema.safeParse(request.resumedBy).success)) return failure("DURABILITY_INVALID_INPUT");
+        if (request !== undefined && (!["manual", "approval", "retry", "recovery"].includes(request.trigger) || !PrincipalSchema.safeParse(request.resumedBy).success)) return failure("DURABILITY_INVALID_INPUT");
+        if (request?.trigger === "recovery" || request?.automatic) {
+          if (!store.assertLease) return failure("DURABILITY_AUTO_RESUME_NOT_ALLOWED");
+          await store.assertLease(id);
+        }
         const { checkpoint, execution, operations, cancellation } = await load(id);
         const run = (replay?: { operationId: string; recoveryReplayCount: number }, recoveredFrom?: number) => session(id, checkpoint.sequence + 1, replay, recoveredFrom);
         const status = execution.run.status;
-        if (request?.trigger === "retry" && status !== "COMPLETED") return retryExternalWrite(id, checkpoint, execution, cancellation !== undefined, request.resumedBy);
+        if (request?.trigger === "retry" && status !== "COMPLETED") return retryExternalWrite(id, checkpoint, execution, cancellation !== undefined, request);
         // Automatic resume only ever continues a wait. A Run left RUNNING by a crash needs a person.
         if (request?.trigger === "approval" && status === "RUNNING") return failure("DURABILITY_AUTO_RESUME_NOT_ALLOWED", {}, execution);
+        if (request?.trigger === "recovery" && status === "WAITING_FOR_APPROVAL") return failure("DURABILITY_AUTO_RESUME_NOT_ALLOWED", {}, execution);
 
         if (status === "COMPLETED" || status === "FAILED" || status === "CANCELLED") {
+          // A process that died right after cancelling may not have reported it. Reporting it again changes nothing.
+          if (status === "CANCELLED" && request?.trigger === "recovery") await auditCancellationApplied(id, execution, checkpoint.failure?.nodeId);
           const result = await resumeWorkflow({ plan, registry, execution, options: runtimeOptions });
           return !result.ok && checkpoint.failure ? { ...result, failure: checkpoint.failure } : result;
         }
@@ -375,7 +398,10 @@ export function createDurableRuntimeHost(options: DurableRuntimeHostOptions) {
         }
 
         // The decision comes only from the checkpoint and operation ledger; the trace below merely reports it.
-        const recovery = planRecovery(execution, operations, plan, registry, checkpoint.reopened?.nodeId);
+        const interrupted = operations.find((operation) => operation.step === execution.step + 1 && operation.status === "STARTED");
+        const admission = request?.trigger === "recovery" && interrupted && !cancellation ? await options.admitExternalRecovery?.({ runId: id, nodeId: interrupted.nodeId }) : undefined;
+        const planned = planRecovery(execution, operations, plan, registry, checkpoint.reopened?.nodeId, admission?.ok ? interrupted!.operationId : undefined);
+        const recovery = admission?.ok === false ? { kind: "refuse" as const, code: admission.code, operationId: interrupted!.operationId } : planned;
         await emit(id, { type: "recovery.started", span: { kind: "run" }, key: { checkpointSequence: checkpoint.sequence }, payload: { checkpointId: checkpoint.checkpointId, checkpointSequence: checkpoint.sequence, runStatus: status, stateRevision: execution.state.revision, ...(execution.run.currentNodeId ? { currentNodeId: execution.run.currentNodeId } : {}) } });
         if (recovery.kind === "refuse") {
           const blocked = operations.find((operation) => operation.operationId === recovery.operationId);

@@ -1,6 +1,6 @@
 # ADR-021: Metrics and Audit boundaries
 
-Status: accepted
+Status: accepted. For the Postgres backend only, [ADR-051](ADR-051-durable-multi-worker-runtime.md) changes this: Audit writes are required, not best effort.
 
 ## Context
 

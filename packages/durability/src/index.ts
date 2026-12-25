@@ -5,8 +5,9 @@
 // process restart through the single Runtime loop, and replays an ambiguous
 // operation only when trusted recovery/idempotency metadata makes it safe.
 // The reference store is local, single-host, single-writer filesystem
-// storage. No exactly-once claim, queue, worker pool, or distributed
-// coordination. External execution is gated by Tool Runtime + host config.
+// storage. `backend.ts` is the contract for a shared database backend with a
+// job queue and leases (ADR-051); no implementation of it lives here. No
+// exactly-once claim. External execution is gated by Tool Runtime + host config.
 
 export {
   MAX_RECOVERY_REPLAYS,
@@ -17,6 +18,7 @@ export {
   CancellationRecordSchema,
   DURABILITY_FAILURE_CODES,
   DurabilityError,
+  durabilityCodeOf,
   checkpointIdFor,
   operationIdFor,
   type RunManifest,
@@ -27,7 +29,8 @@ export {
 } from "./contracts.js";
 export { planFingerprint } from "./fingerprint.js";
 export type { DurabilityStore } from "./store.js";
+export { DurableJobPayloadSchema, jobCode, retryDelayMs, type DurableBackend, type DurableJob, type DurableJobPayload, type DurableJobRequest, type DurableJobState, type DurableTransaction, type JobLease, type JobQueue, type JobSettlement, type RemoteApprovalLedger, type RemoteDeliveryRecord } from "./backend.js";
 export { createFileDurabilityStore } from "./file-store.js";
 export { executionFromCheckpoint, planRecovery, type RecoveryPlan } from "./recovery.js";
-export { createDurableRuntimeHost, type DurableRuntimeHost, type DurableRuntimeHostOptions, type DurableRunResult, type DurableRunView, type ResumeRunRequest, type ExternalRetryAdmission, type DurabilityFailure, type CancellationRequest } from "./host.js";
+export { createDurableRuntimeHost, type DurableRuntimeHost, type DurableRuntimeHostOptions, type DurableRunResult, type DurableRunView, type ResumeRunRequest, type ExternalRetryAdmission, type ExternalRecoveryAdmission, type DurabilityFailure, type CancellationRequest } from "./host.js";
 export { inspectDurableRun, listDurableRuns, inspectApprovalRecord, listDurableApprovals, type DurableRunInspection, type DurableApprovalInspection, type ExternalActionInspection } from "./inspection.js";

@@ -13,7 +13,7 @@ import { NodeAttemptOutcomeSchema, NodeExecutionRecordSchema, RuntimeExecutionSn
 /** Hard bound on crash replays of one ambiguous attempt: replay once, then fail closed. */
 export const MAX_RECOVERY_REPLAYS = 1;
 
-/** Hard bound on person-requested retries of one Run's failed external write (ADR-049). */
+/** Hard bound on retries of one Run's failed external write, whether a person or a worker asks (ADR-049, ADR-051). */
 export const MAX_EXTERNAL_RETRIES = 5;
 
 const sha256Hex = z.string().regex(/^[a-f0-9]{64}$/);
@@ -141,6 +141,8 @@ export const DURABILITY_FAILURE_CODES = [
   "DURABILITY_RETRY_TARGET_CHANGED",
   "DURABILITY_RETRY_OUTCOME_UNKNOWN",
   "DURABILITY_RETRY_EXHAUSTED",
+  "DURABILITY_RETRY_UNPROTECTED",
+  "DURABILITY_LEASE_LOST",
 ] as const;
 export type DurabilityFailureCode = (typeof DURABILITY_FAILURE_CODES)[number];
 

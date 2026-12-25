@@ -130,3 +130,6 @@ export function inspectProject(root: string, installedFrameworkVersion: string):
   diagnostics.push({ code: "PROJECT_HOST_NOT_VERIFIED", component: manifest.host.entry, status: "NOT_VERIFIED", severity: "info", explanation: "Static inspection cannot attest host registrations or identity.", remediation: "Run aao doctor --host <compiled-entry> --trust-host to execute the selected trusted host." });
   return { status: "NOT_VERIFIED", manifest, diagnostics, workflows };
 }
+
+export { checkHost, loadTrustedHost, readWorkflowSource, type TrustedHost } from "./host.js";
+export { AAO_SDK_PRERELEASE } from "../sdk-identity.js";

@@ -71,8 +71,10 @@ export const TRACE_EVENT_PAYLOAD_SCHEMAS = {
   "node.started": z.object({ kind: NodeKindSchema, step: positive, attempt: positive, maxAttempts: positive, stateRevision: count, recoveryReplay: z.boolean() }).strict(),
   /** A waiting Run continued after its Approval was approved. `approval` means the Approval Node's own auto-resume policy continued it (ADR-049). */
   "run.resumed": z.object({ trigger: z.enum(["manual", "approval"]), resumedBy: PrincipalSchema, approvalId: ApprovalIdSchema, approvedBy: PrincipalSchema.optional(), approvalChannel: identifierSchema.max(64).optional() }).strict(),
-  /** A FAILED Run was reopened at its failed governed external write, on a person's request (ADR-049). It supersedes the preceding `run.failed`. */
+  /** A FAILED Run was reopened at its failed governed external write, on a person's request (ADR-049) or by AAO's bounded automatic retry (ADR-051). It supersedes the preceding `run.failed`. */
   "run.reopened": z.object({ failedStep: positive, retry: positive, requestedBy: PrincipalSchema, approvalId: ApprovalIdSchema }).strict(),
+  /** Another worker took over this Run after the previous worker lost its lease (ADR-051). */
+  "run.reclaimed": z.object({ jobId: identifierSchema, workerId: identifierSchema, reclaimedFromWorkerId: identifierSchema, attempt: positive, leaseEpoch: positive }).strict(),
   "node.completed": z.object({ kind: NodeKindSchema, step: positive, attemptCount: positive, stateRevisionBefore: count, stateRevisionAfter: count, outcomeSource: z.enum(["executor", "recovered", "approval_resolution"]) }).strict(),
   "node.failed": z.object({ kind: NodeKindSchema, step: positive, attemptCount: positive, code: TraceCodeSchema, category: FailureCategorySchema.optional(), retryable: z.boolean().optional(), causeCode: TraceCodeSchema.optional(), executorFailure: ExecutorFailureTraceSchema.optional() }).strict(),
   "node.waiting": z.object({ kind: NodeKindSchema, step: positive, waitKind: z.literal("approval"), referenceId: identifierSchema }).strict(),
