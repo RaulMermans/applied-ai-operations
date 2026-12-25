@@ -125,6 +125,13 @@ describe("policy-driven resume (ADR-049)", () => {
 });
 
 describe("retry of a failed external write (ADR-049)", () => {
+  it("keeps how long the provider asked to wait, next to its refusal", async () => {
+    const { app, id, resume, action } = await world({ autoResume: true, answers: [{ ok: false, code: "RATE_LIMITED", retryable: true, retryAfterMs: 42_000 }] });
+    app.approvals.approve(id, bob);
+    await resume("approval");
+    expect((await action()).outcome).toEqual({ status: "provider_rejected", reasonCode: "RATE_LIMITED", retryAfterMs: 42_000 });
+  });
+
   it("retries a refused write with the exact edited payload and no second Approval", async () => {
     const { app, id, resume, written, auditOf, auditValid, auditHealth, trace, traceIssues, action } = await world({ autoResume: true, answers: [rejected("RATE_LIMITED"), rejected("PROVIDER_REJECTED")] });
     app.approvals.approveWithEdits(id, bob, { revision: 0, proposed, changes: [{ path: "arguments.status", value: "silver" }], reason: "Contract is silver tier.", provenance });

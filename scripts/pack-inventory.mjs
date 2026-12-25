@@ -23,6 +23,7 @@ export const PACKAGES = [
   "packages/integration-public-web",
   "packages/integration-documents",
   "packages/integration-espocrm",
+  "packages/integration-github-issues",
 ];
 
 export const REQUIRED_PACKED_FILES = ["package/package.json", "package/README.md", "package/LICENSE"];

@@ -3,7 +3,7 @@ import { authorize, type AuthorizationAllow, type AuthorizationContext } from "@
 import type { JsonValue, PermissionClass } from "@aao/contracts";
 import { isJsonSafe } from "@aao/runtime";
 import { assertRegisteredExternalBinding, externalSupportAllowed, isExternalConfirmationEvidence, isOpenExternalPrior, matchingApprovedRecord, parseProposal, requiresExternalGate, type ExternalExecutionAdmission } from "./external-gate.js";
-import { externalIdempotencyKey } from "@aao/contracts";
+import { RetryAfterMsSchema, externalIdempotencyKey } from "@aao/contracts";
 import { auditToolAccess, type ToolAccessAuditBinding } from "./tool-audit.js";
 import { resolveToolBinding, type ToolRegistry } from "./registry.js";
 import { HandlerFailureCodeSchema, ToolExecutionRequestSchema, ToolResultSchema, type ToolExecutionResult, type ToolFailure, type ToolRef } from "./types.js";
@@ -67,8 +67,8 @@ async function notify<K extends keyof ToolExecutionObserver>(observer: ToolExecu
 /** The only handler result shapes accepted. Strict: any extra field (message, stack, details, headers, ...) is rejected, never carried. */
 const HandlerResultSchema = z.discriminatedUnion("ok", [
   z.object({ ok: z.literal(true), output: z.unknown() }).strict(),
-  z.object({ ok: z.literal(false), code: HandlerFailureCodeSchema, retryable: z.literal(true).optional() }).strict(),
-]);
+  z.object({ ok: z.literal(false), code: HandlerFailureCodeSchema, retryable: z.literal(true).optional(), retryAfterMs: RetryAfterMsSchema.optional() }).strict(),
+]).refine((result) => result.ok || result.retryAfterMs === undefined || result.retryable === true);
 
 /**
  * The single canonical Tool execution path:
@@ -289,7 +289,7 @@ export async function executeTool(params: ExecuteToolParams): Promise<ToolExecut
   }
   if (!shape.data.ok) {
     const unknown = shape.data.code === "EXTERNAL_OUTCOME_UNKNOWN";
-    if (journal) await journalIfExternal(unknown ? "unknown" : "provider_rejected", shape.data.code, "called", unknown ? "unresolved" : undefined);
+    if (journal) await journalIfExternal(unknown ? "unknown" : "provider_rejected", shape.data.code, "called", unknown ? "unresolved" : undefined, undefined, shape.data.retryable && !unknown ? shape.data.retryAfterMs : undefined);
     return failWith({
       code: "TOOL_EXECUTION_FAILED",
       message: `Tool "${toolRef.id}" version "${toolRef.version}" handler reported a failure.`,
@@ -333,6 +333,7 @@ export async function executeTool(params: ExecuteToolParams): Promise<ToolExecut
     invocationState: "not_called" | "called" | "reconciled",
     recoveryStatus?: "not_needed" | "reused_result" | "reconciled" | "unresolved",
     evidence?: Record<string, JsonValue>,
+    retryAfterMs?: number,
   ): Promise<boolean> {
     if (!requiresExternalGate(permissionClasses) || !params.externalExecution) return false;
     const proposal = parseProposal(request.input);
@@ -357,6 +358,7 @@ export async function executeTool(params: ExecuteToolParams): Promise<ToolExecut
         ...(failureReason ? { failureReason } : {}),
         ...(recoveryStatus ? { recoveryStatus } : {}),
         ...(evidence ? { evidence } : {}),
+        ...(retryAfterMs === undefined ? {} : { retryAfterMs }),
       });
       return true;
     } catch {

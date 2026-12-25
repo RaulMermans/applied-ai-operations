@@ -102,7 +102,9 @@ describe("Tool retry-safety registration", () => {
     const outcome = await executeTool({ tools, request: buildRequest(), authorizationContext: authContext(["read_only"]) });
     expect(!outcome.ok && outcome.failure).toMatchObject({ code: "TOOL_EXECUTION_FAILED", handlerFailureCode: "DEPENDENCY_TEMPORARILY_UNAVAILABLE", handlerFailureRetryable: true });
     expect(handler.calls).toHaveLength(1);
-    for (const malformed of [{ ok: false, code: "X", retryable: false }, { ok: false, code: "X", retryable: "yes" }, { ok: false, code: "X", retryable: true, retryAfterMs: 5 }]) {
+    for (const malformed of [{ ok: false, code: "X", retryable: false }, { ok: false, code: "X", retryable: "yes" }, { ok: false, code: "X", retryable: true, detail: "text" },
+      // A wait counts only with `retryable`, as a whole number of milliseconds, up to one day.
+      { ok: false, code: "X", retryAfterMs: 5 }, { ok: false, code: "X", retryable: true, retryAfterMs: -1 }, { ok: false, code: "X", retryable: true, retryAfterMs: 0.5 }, { ok: false, code: "X", retryable: true, retryAfterMs: "5" }, { ok: false, code: "X", retryable: true, retryAfterMs: 86_400_001 }]) {
       const tools2 = buildRegistry([{ spec: buildToolSpec(), handler: spyHandler(() => malformed as never) }]);
       const result = await executeTool({ tools: tools2, request: buildRequest(), authorizationContext: authContext(["read_only"]) });
       expect(!result.ok && result.failure.code).toBe("INVALID_TOOL_RESULT");

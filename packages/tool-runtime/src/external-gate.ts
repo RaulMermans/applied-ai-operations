@@ -42,6 +42,8 @@ export interface ExternalExecutionAdmission {
     outcome: "confirmed" | "unknown" | "provider_rejected" | "blocked";
     evidence?: Record<string, JsonValue>;
     failureReason?: string;
+    /** Only with `provider_rejected`: how long the provider asked to wait. */
+    retryAfterMs?: number;
     recoveryStatus?: "not_needed" | "reused_result" | "reconciled" | "unresolved";
     invocationState: "not_called" | "called" | "reconciled";
   }) => Promise<void>;

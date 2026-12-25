@@ -378,7 +378,7 @@ export function createAAO(options: AAOOptions): AAOApp {
             : input.outcome === "unknown"
               ? { status: "unknown" as const, reasonCode: "external_outcome_unknown" }
               : input.outcome === "provider_rejected"
-                ? { status: "provider_rejected" as const, reasonCode: input.failureReason ?? "provider_rejected" }
+                ? { status: "provider_rejected" as const, reasonCode: input.failureReason ?? "provider_rejected", ...(input.retryAfterMs === undefined ? {} : { retryAfterMs: input.retryAfterMs }) }
                 : undefined;
           await write({
             ...current,

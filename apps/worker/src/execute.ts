@@ -6,6 +6,8 @@ import { deriveToolExecutionId } from "@aao/tool-runtime";
 
 /** Stops a Run that keeps killing its workers. Planned retries do not count. */
 export const MAX_CLAIMS = 10;
+/** The longest pause a provider can ask for. A longer one parks the job, so that a person sees it. */
+export const MAX_PROVIDER_WAIT_MS = 15 * 60_000;
 
 export interface ExecutionContext {
   readonly app: TrustedHost["app"];
@@ -85,12 +87,14 @@ async function settlementFor(job: DurableJob, context: ExecutionContext, checkpo
   const unproven = action.outcome === undefined || action.outcome.status === "unknown" || action.outcome.status === "effect_unconfirmed";
   const code = unproven ? "EXTERNAL_OUTCOME_UNKNOWN" : (action.outcome && "reasonCode" in action.outcome ? action.outcome.reasonCode : undefined) ?? failure?.executorFailure?.code ?? "EXTERNAL_WRITE_FAILED";
   const transient = failure?.category !== undefined && isRetryableFailureCategory(failure.category);
-  return unproven || transient ? later(job, context, code) : { state: "parked", code };
+  const waitMs = action.outcome?.status === "provider_rejected" ? action.outcome.retryAfterMs ?? 0 : 0;
+  return unproven || transient ? later(job, context, code, waitMs) : { state: "parked", code };
 }
 
-function later(job: DurableJob, context: ExecutionContext, code: string): JobSettlement {
-  if (job.retryCount >= context.maxRetries) return { state: "parked", code };
-  return { state: "retry", code, delayMs: retryDelayMs(job.retryCount, { baseMs: context.retryBaseMs, maxMs: context.retryMaxMs, spread: (context.spread ?? Math.random)() }) };
+/** Waits at least as long as the provider asked, and longer if our own backoff is longer. */
+function later(job: DurableJob, context: ExecutionContext, code: string, waitMs = 0): JobSettlement {
+  if (job.retryCount >= context.maxRetries || waitMs > MAX_PROVIDER_WAIT_MS) return { state: "parked", code };
+  return { state: "retry", code, delayMs: Math.max(waitMs, retryDelayMs(job.retryCount, { baseMs: context.retryBaseMs, maxMs: context.retryMaxMs, spread: (context.spread ?? Math.random)() })) };
 }
 
 function durabilityCode(result: RunResult | undefined): string | undefined {

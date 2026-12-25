@@ -35,9 +35,13 @@ export const GovernedExternalActionProposalSchema = z
   .strict();
 export type GovernedExternalActionProposal = z.infer<typeof GovernedExternalActionProposalSchema>;
 
+/** At most one day. A longer wait is not a pause any more. */
+export const RetryAfterMsSchema = z.number().int().min(0).max(86_400_000);
+
 export const ExternalExecutionOutcomeSchema = z.discriminatedUnion("status", [
   z.object({ status: z.literal("not_attempted") }).strict(),
-  z.object({ status: z.literal("provider_rejected"), reasonCode: identifierSchema }).strict(),
+  /** `retryAfterMs` is how long the provider asked to wait, counted from this answer. */
+  z.object({ status: z.literal("provider_rejected"), reasonCode: identifierSchema, retryAfterMs: RetryAfterMsSchema.optional() }).strict(),
   z.object({ status: z.literal("confirmed"), verifiedAt: isoTimestampSchema, evidence: JsonObjectSchema }).strict(),
   z.object({ status: z.literal("unknown"), reasonCode: identifierSchema }).strict(),
   z.object({ status: z.literal("effect_unconfirmed"), reasonCode: identifierSchema }).strict(),

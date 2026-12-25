@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { DurableCheckpoint, DurableJob, DurableJobPayload } from "@aao/durability";
 import { deriveToolExecutionId } from "@aao/tool-runtime";
-import { MAX_CLAIMS, executeJob, type ExecutionContext } from "../src/execute.js";
+import { MAX_CLAIMS, MAX_PROVIDER_WAIT_MS, executeJob, type ExecutionContext } from "../src/execute.js";
 
 const RUN = "run.a";
 const RESUME: DurableJobPayload = { kind: "resume", trigger: "approval", approvalId: "approval.1" };
@@ -59,6 +59,14 @@ describe("how a job ends", () => {
     // The job is on its third try, so the Run is FAILED before the step too.
     expect((await run(job(RESUME, { retryCount: 2, attempt: 3 }), [failed, failed], { actions })).settlement).toEqual({ state: "retry", code: "RATE_LIMITED", delayMs: 400 });
     expect((await run(job(RESUME, { retryCount: 5, attempt: 6 }), [failed, failed], { actions })).settlement).toEqual({ state: "parked", code: "RATE_LIMITED" });
+  });
+
+  it("waits as long as the provider asked, and parks the job if that is too long", async () => {
+    const after = async (retryAfterMs: number) => settle(writeFailed("RATE_LIMITED", "RATE_LIMIT", 4), journal({ status: "provider_rejected", reasonCode: "RATE_LIMITED", retryAfterMs } as never));
+    expect(await after(0)).toEqual({ state: "retry", code: "RATE_LIMITED", delayMs: 100 });
+    expect(await after(42_000)).toEqual({ state: "retry", code: "RATE_LIMITED", delayMs: 42_000 });
+    expect(await after(MAX_PROVIDER_WAIT_MS)).toEqual({ state: "retry", code: "RATE_LIMITED", delayMs: MAX_PROVIDER_WAIT_MS });
+    expect(await after(MAX_PROVIDER_WAIT_MS + 1)).toEqual({ state: "parked", code: "RATE_LIMITED" });
   });
 
   it("looks again after an unclear outcome, and never treats it as final", async () => {

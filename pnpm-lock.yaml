@@ -809,6 +809,19 @@ importers:
         specifier: workspace:*
         version: link:../tool-runtime
 
+  packages/integration-github-issues:
+    dependencies:
+      '@aao/framework':
+        specifier: workspace:*
+        version: link:../framework
+    devDependencies:
+      '@aao/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@aao/tool-runtime':
+        specifier: workspace:*
+        version: link:../tool-runtime
+
   packages/integration-public-web:
     dependencies:
       '@aao/framework':

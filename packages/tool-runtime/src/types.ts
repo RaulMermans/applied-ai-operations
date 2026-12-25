@@ -50,8 +50,10 @@ export interface ToolHandlerContext {
  * code. Expected failures are values, not exceptions. `retryable: true` is
  * the handler's only way to declare an explicitly transient dependency
  * failure; whether a retry happens is still decided by the Runtime (ADR-018).
+ * `retryAfterMs` passes on how long the provider asked to wait. It counts only
+ * together with `retryable`.
  */
-export type ToolHandlerResult = { ok: true; output: JsonValue } | { ok: false; code: string; retryable?: true };
+export type ToolHandlerResult = { ok: true; output: JsonValue } | { ok: false; code: string; retryable?: true; retryAfterMs?: number };
 
 /**
  * What a read-only check of the target proved about an earlier write whose

@@ -26,6 +26,7 @@ export default defineConfig({
       workspaceSourceAlias("@aao/toolbox", "./packages/toolbox/src/index.ts"),
       workspaceSourceAlias("@aao/integration-public-web", "./packages/integration-public-web/src/index.ts"),
       workspaceSourceAlias("@aao/integration-espocrm", "./packages/integration-espocrm/src/index.ts"),
+      workspaceSourceAlias("@aao/integration-github-issues", "./packages/integration-github-issues/src/index.ts"),
       workspaceSourceAlias("@aao/adapters", "./packages/adapters/src/index.ts"),
       workspaceSourceAlias("@aao/mcp-connector/conformance", "./packages/mcp-connector/src/conformance.ts"),
       workspaceSourceAlias("@aao/mcp-connector", "./packages/mcp-connector/src/index.ts"),

@@ -97,7 +97,8 @@ describe("dependency boundaries", () => {
   // @aao/integration-public-web (Sprint 22, ADR-027) is the Integration Fabric's first capability, likewise above Core.
   // @aao/integration-documents (Sprint 23, ADR-028) is the Integration Fabric's second capability, likewise above Core.
   // @aao/integration-espocrm (Sprint 35, ADR-043) is the third Integration Fabric capability, likewise above Core.
-  const FRAMEWORK_CONSUMERS = ["toolbox", "integration-public-web", "integration-documents", "integration-espocrm"];
+  // @aao/integration-github-issues (Sprint 45) is the fourth, likewise above Core.
+  const FRAMEWORK_CONSUMERS = ["toolbox", "integration-public-web", "integration-documents", "integration-espocrm", "integration-github-issues"];
   const corePackages = readdirSync(join(repositoryRoot, "packages")).filter((name) => name !== "framework" && !FRAMEWORK_CONSUMERS.includes(name) && existsSync(join(repositoryRoot, "packages", name, "package.json")));
 
   it("the Framework consumers inside packages/ (@aao/toolbox, @aao/integration-public-web, @aao/integration-documents, @aao/integration-espocrm) use only the public root", () => {

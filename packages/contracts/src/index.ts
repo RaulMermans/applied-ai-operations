@@ -137,6 +137,7 @@ export {
   ProviderIdempotencySchema,
   GovernedExternalActionProposalSchema,
   ExternalExecutionOutcomeSchema,
+  RetryAfterMsSchema,
   ExternalActionIntentStatusSchema,
   ExternalProviderInvocationStateSchema,
   ExternalRecoveryStatusSchema,

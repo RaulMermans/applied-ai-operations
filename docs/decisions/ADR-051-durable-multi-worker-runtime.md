@@ -58,3 +58,9 @@ Every table has `project_id` and `tenant_id`. Queries scope by project. `tenant_
 - **An ORM:** the locking statements are the design, so they stay visible.
 - **Resume in the control plane with a sweeper:** two paths would execute Runs, and the sweeper needs the same leases.
 - **Import of file-based Runs:** a Run finishes on the store where it started.
+
+## Amendment: the provider's own delay (Sprint 45)
+
+A Tool that reports a retryable failure can add `retryAfterMs`, for example from `Retry-After`. AAO stores it with the refused outcome. The worker then waits at least that long, or its own backoff if that is longer. If the provider asks for more than 15 minutes, the worker parks the job, so that a person sees it instead of a silent pause.
+
+The field is optional, and stored outcomes from before it stay valid. But a version without it cannot read an outcome that has it. Stop every process of the old version before you start the new one on the same store.
