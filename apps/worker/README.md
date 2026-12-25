@@ -19,4 +19,4 @@ AAO_PROJECT_ROOT=/path/to/project AAO_DATABASE_URL=postgres://… aao-worker
 | `AAO_WORKER_SHUTDOWN_MS` | 25000 | How long SIGTERM waits for running jobs before it gives them back. |
 | `AAO_WORKER_MAX_RETRIES` | 5 | Automatic retries after a transient error, 0 to 5. |
 | `AAO_WORKER_RETRY_BASE_MS`, `AAO_WORKER_RETRY_MAX_MS` | 2000, 60000 | Backoff between retries. |
-| `AAO_WORKER_HEALTH_PORT`, `AAO_WORKER_HEALTH_HOST` | off, 127.0.0.1 | Serves `/livez` and `/readyz`. |
+| `AAO_WORKER_HEALTH_PORT`, `AAO_WORKER_HEALTH_HOST` | off, 127.0.0.1 | Serves `/livez` and `/readyz` once a project is loaded. |

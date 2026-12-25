@@ -9,6 +9,8 @@ import { ROOT, SDK_VERSION, verifyArtifactHashes } from "./sdk-package.mjs";
 
 export const PUBLIC_SCOPE = "@applied-ai-operations/";
 const SOURCE_SCOPE = "@aao/";
+/** Packed and audited with Studio, but not part of the public set. Publishing them is a separate decision (Sprint 43 handoff). */
+const NOT_PUBLIC = new Set(["@aao/durability-postgres", "@aao/worker"]);
 const OUTPUT = join(ROOT, "docs/release/out/public-npm");
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const decoder = new TextDecoder("utf-8", { fatal: true });
@@ -78,6 +80,7 @@ export function buildPublicNpmArtifacts({ allowDirty = false } = {}) {
   for (const { kind, directory, manifest } of sources) {
     for (const item of manifest.artifacts) {
       if (!item.name.startsWith(SOURCE_SCOPE)) throw new Error(`Unexpected source package: ${item.name}`);
+      if (NOT_PUBLIC.has(item.name)) continue;
       const source = join(directory, item.file);
       const sourceEntries = execFileSync("tar", ["-tzf", source], { encoding: "utf8" }).split("\n").filter(Boolean);
       const original = inspectTarball(source, { publishable: true,
