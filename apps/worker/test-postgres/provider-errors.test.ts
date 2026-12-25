@@ -72,6 +72,8 @@ describe("worker process", () => {
     expect(await (await fetch(`${health}/readyz`)).json()).toMatchObject({ status: "ready" });
     await until("the write to land", () => stack.espo.applied === 1);
     worker.signal("SIGTERM");
+    // The signal arrives when the operating system delivers it. From then on the worker must not call itself ready.
+    await until("the signal to arrive", () => worker.events("shutting_down").length === 1);
     expect((await fetch(`${health}/readyz`)).status).toBe(503);
     expect(await worker.exited).toBe(0);
     expect(worker.events("jobs_stopped")[0]).toMatchObject({ released: 0 });

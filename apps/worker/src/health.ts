@@ -23,6 +23,8 @@ export async function startHealthServer(options: { host: string; port: number; r
       if (request.url === "/readyz") {
         if (stopping) return send(503, { status: "stopping", active });
         try { await options.check(); } catch { return send(503, { status: "database_unavailable", active }); }
+        // The worker may have begun to stop while the database answered.
+        if (options.runner.status().stopping) return send(503, { status: "stopping", active });
         return send(200, { status: "ready", active });
       }
       return send(404, { status: "not_found" });
