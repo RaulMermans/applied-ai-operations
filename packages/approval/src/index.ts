@@ -69,12 +69,39 @@ function readPath(subject: JsonValue, path: string): JsonValue | undefined {
   return current;
 }
 
+/** A field a reviewer can correct, with its current value and the rule for a new one. */
+export type ApprovalEditableField = { readonly path: string } & (
+  | { readonly type?: undefined; readonly value: string | number | boolean; readonly allowedValues: readonly (string | number | boolean)[] }
+  | { readonly type: "string_list"; readonly value: readonly string[]; readonly allowedValues: readonly string[]; readonly maxItems: number }
+  | { readonly type: "text"; readonly value: string; readonly format: "plain" | "markdown"; readonly maxLength: number });
+
+const sameValue = (left: unknown, right: unknown) => canonicalJsonStringify(left as JsonValue) === canonicalJsonStringify(right as JsonValue);
+/** Control characters, text-direction overrides, and broken surrogates can make a reviewer approve something else than they see. */
+const UNSAFE_TEXT = /(?![\n\t])\p{Cc}|\p{Cs}|[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/u;
+
+function permits(field: ApprovalEditableField, value: ApprovalFieldValue): boolean {
+  switch (field.type) {
+    case undefined:
+      return !Array.isArray(value) && field.allowedValues.includes(value) && value !== field.value;
+    case "string_list":
+      return Array.isArray(value) && value.length <= field.maxItems && new Set(value).size === value.length
+        && value.every((item) => field.allowedValues.includes(item)) && !sameValue([...value].sort(), [...field.value].sort());
+    case "text":
+      return typeof value === "string" && value.trim().length > 0 && value.length <= field.maxLength && !UNSAFE_TEXT.test(value) && value !== field.value;
+  }
+}
+
 /** Fields of `policy` that can be edited on this exact subject. Everything else is locked. */
-export function editableApprovalFields(policy: ApprovalEditPolicy | undefined, subject: JsonValue): { path: string; value: ApprovalFieldValue; allowedValues: ApprovalFieldValue[] }[] {
-  return (policy?.editable ?? []).flatMap((field) => {
-    if (field.when && readPath(subject, field.when.path) !== field.when.equals) return [];
-    const value = ApprovalFieldValueSchema.safeParse(readPath(subject, field.path));
-    return value.success ? [{ path: field.path, value: value.data, allowedValues: [...field.allowedValues] }] : [];
+export function editableApprovalFields(policy: ApprovalEditPolicy | undefined, subject: JsonValue): ApprovalEditableField[] {
+  return (policy?.editable ?? []).flatMap((field): ApprovalEditableField[] => {
+    const { path, when } = field;
+    if (when && readPath(subject, when.path) !== when.equals) return [];
+    const parsed = ApprovalFieldValueSchema.safeParse(readPath(subject, path));
+    if (!parsed.success) return [];
+    const value = parsed.data;
+    if (!("type" in field)) return Array.isArray(value) ? [] : [{ path, value, allowedValues: [...field.allowedValues] }];
+    if (field.type === "string_list") return Array.isArray(value) ? [{ path, type: field.type, value, allowedValues: [...field.allowedValues], maxItems: field.maxItems }] : [];
+    return typeof value === "string" ? [{ path, type: field.type, value, format: field.format, maxLength: field.maxLength }] : [];
   });
 }
 
@@ -85,7 +112,7 @@ function applyApprovalEdits(policy: ApprovalEditPolicy | undefined, proposed: Js
   for (const change of changes) {
     const field = editable.get(change.path);
     if (!field) throw new ApprovalError("APPROVAL_EDIT_NOT_ALLOWED");
-    if (!field.allowedValues.includes(change.value) || change.value === field.value) throw new ApprovalError("APPROVAL_EDIT_INVALID");
+    if (!permits(field, change.value)) throw new ApprovalError("APPROVAL_EDIT_INVALID");
     const segments = change.path.split(".");
     const leaf = segments.pop()!;
     let parent: JsonObject = approved;
@@ -102,7 +129,7 @@ export function approvalFieldChanges(record: ApprovalRecord): ApprovalFieldChang
   return (record.editPolicy?.editable ?? []).flatMap(({ path }) => {
     const proposed = readPath(edit.proposed, path);
     const approved = readPath(edit.approved, path);
-    return proposed === undefined || approved === undefined || proposed === approved ? [] : [{ path, proposed, approved }];
+    return proposed === undefined || approved === undefined || sameValue(proposed, approved) ? [] : [{ path, proposed, approved }];
   });
 }
 

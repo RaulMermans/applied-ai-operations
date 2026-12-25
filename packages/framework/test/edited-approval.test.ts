@@ -23,7 +23,7 @@ const proposal = (mode = "update"): JsonObject => ({
   providerIdempotency: "none",
 });
 
-async function world(options: { mode?: string; editPolicy?: boolean; requesterIsManager?: boolean } = {}) {
+async function world(options: { mode?: string; editPolicy?: boolean; requesterIsManager?: boolean; editable?: unknown[]; args?: JsonObject } = {}) {
   const root = mkdtempSync(join(tmpdir(), "aao-edit-"));
   roots.push(root);
   const executed: unknown[] = [];
@@ -47,14 +47,15 @@ async function world(options: { mode?: string; editPolicy?: boolean; requesterIs
   const workflow = defineWorkflow({
     schemaVersion: 1, id: "edit.flow", version: "1.0.0", name: "Edit", entryNodeId: "approve",
     nodes: [
-      { id: "approve", kind: "approval", config: { subjectStateKey: "proposal", permissionClasses: ["external_side_effect"], requiredApproverRoleIds: ["manager"], ...(options.editPolicy === false ? {} : { editPolicy: { editable: [{ path: "arguments.status", allowedValues: ["gold", "silver"], when: { path: "arguments.mode", equals: "update" } }] } }) } },
+      { id: "approve", kind: "approval", config: { subjectStateKey: "proposal", permissionClasses: ["external_side_effect"], requiredApproverRoleIds: ["manager"], ...(options.editPolicy === false ? {} : { editPolicy: { editable: options.editable ?? [{ path: "arguments.status", allowedValues: ["gold", "silver"], when: { path: "arguments.mode", equals: "update" } }] } }) } },
       { id: "update", kind: "tool", config: { toolRef: TOOL, inputStateKey: "proposal", resultStateKey: "result" } },
       { id: "done", kind: "final_output", config: {} },
     ],
     edges: [{ sourceNodeId: "approve", targetNodeId: "update" }, { sourceNodeId: "update", targetNodeId: "done" }],
   });
   const app = open();
-  const proposed = proposal(options.mode);
+  const base = proposal(options.mode);
+  const proposed: JsonObject = { ...base, arguments: { ...(base.arguments as JsonObject), ...options.args } };
   await app.prepareWorkflow(workflow).execute({ runId: "run.edit", initialState: { runId: "run.edit", revision: 0, values: { proposal: proposed } } });
   const id = app.approvals.list()[0]!.approvalId;
   const edit = (over: Partial<Parameters<typeof app.approvals.approveWithEdits>[2]> = {}, by: Principal = bob) =>
@@ -171,5 +172,78 @@ describe("edited approvals (ADR-048)", () => {
     const { decision: _decision, editPolicy: _policy, ...legacy } = approved;
     expect(parses(legacy)).toBe(true);
     expect(approvalDecisionDigest(legacy)).toBeUndefined();
+  });
+});
+
+describe("edited approvals with lists and text (Sprint 45)", () => {
+  const editable = [
+    { path: "arguments.status", allowedValues: ["gold", "silver"] },
+    { path: "arguments.labels", type: "string_list", allowedValues: ["bug", "docs", "question"], maxItems: 2 },
+    { path: "arguments.comment", type: "text", format: "markdown", maxLength: 60 },
+  ];
+  const args = { labels: ["bug"], comment: "Thanks.\nWe will look." };
+  const multi = () => world({ editable, args });
+  const LABELS = "arguments.labels";
+  const COMMENT = "arguments.comment";
+
+  it("approves several field types in one decision, and proves each change", async () => {
+    const { edit, resume, executed, record, proposed } = await multi();
+    const markdown = "Hi <b>there</b>,\n\n- one\n- two";
+    const approved = edit({ changes: [{ path: LABELS, value: ["docs", "bug"] }, { path: COMMENT, value: markdown }] });
+    expect(approvalFieldChanges(approved)).toEqual([
+      { path: LABELS, proposed: ["bug"], approved: ["docs", "bug"] },
+      { path: COMMENT, proposed: args.comment, approved: markdown },
+    ]);
+    expect(verifyApprovalEdit(record())).toBe(true);
+    expect((await resume()).execution?.run.status).toBe("COMPLETED");
+    expect(executed).toEqual([{ ...proposed, arguments: { ...(proposed.arguments as JsonObject), labels: ["docs", "bug"], comment: markdown } }]);
+  });
+
+  it("describes each field to a reviewer with its own rule", async () => {
+    const { proposed } = await multi();
+    expect(editableApprovalFields({ editable } as never, proposed)).toEqual([
+      { path: "arguments.status", value: "gold", allowedValues: ["gold", "silver"] },
+      { path: LABELS, type: "string_list", value: ["bug"], allowedValues: ["bug", "docs", "question"], maxItems: 2 },
+      { path: COMMENT, type: "text", value: args.comment, format: "markdown", maxLength: 60 },
+    ]);
+    // A value of another type than the policy names is locked, not converted.
+    expect(editableApprovalFields({ editable } as never, { arguments: { status: ["gold"], labels: "bug", comment: 5 } })).toEqual([]);
+  });
+
+  it.each([
+    ["a label outside the set", LABELS, ["bug", "admin"]],
+    ["a repeated label", LABELS, ["docs", "docs"]],
+    ["too many labels", LABELS, ["bug", "docs", "question"]],
+    ["the same labels", LABELS, ["bug"]],
+    ["text for a list", LABELS, "docs"],
+    ["a list for text", COMMENT, ["docs"]],
+    ["a list for a choice", "arguments.status", ["silver"]],
+    ["blank text", COMMENT, " \n "],
+    ["the same text", COMMENT, args.comment],
+    ["long text", COMMENT, "x".repeat(61)],
+    ["a carriage return", COMMENT, "a\rb"],
+    ["an escape character", COMMENT, "a\u001bb"],
+    ["a text-direction override", COMMENT, "a\u202eb"],
+    ["a broken surrogate", COMMENT, "a\ud800b"],
+  ])("refuses %s and leaves the Approval pending", async (_name, path, value) => {
+    const { edit, record } = await multi();
+    expect(code(() => edit({ changes: [{ path, value: value as string }] }))).toBe("APPROVAL_EDIT_INVALID");
+    expect(record()).toMatchObject({ status: "pending" });
+    expect(record().decision).toBeUndefined();
+  });
+
+  it("applies no change when one of several is refused", async () => {
+    const { edit, record } = await multi();
+    expect(code(() => edit({ changes: [{ path: LABELS, value: ["docs"] }, { path: "target.resourceId", value: "other" }] }))).toBe("APPROVAL_EDIT_NOT_ALLOWED");
+    expect(record().status).toBe("pending");
+  });
+
+  it("detects a stored list or text that was changed after the decision", async () => {
+    const { edit } = await multi();
+    const approved = edit({ changes: [{ path: LABELS, value: ["docs"] }] });
+    const forged = structuredClone(approved) as unknown as { decision: { edit: { approved: { arguments: { labels: string[] } } } } };
+    forged.decision.edit.approved.arguments.labels = ["question"];
+    expect(verifyApprovalEdit(forged as never)).toBe(false);
+    expect(approvalDecisionDigest(forged as never)).not.toBe(approvalDecisionDigest(approved));
   });
 });

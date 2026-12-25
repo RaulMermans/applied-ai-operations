@@ -31,3 +31,21 @@ An Approval binds one exact subject by fingerprint, and the external gate execut
 ## Scope
 
 This ADR covers edited approvals only. The Case Workspace and Outbox remain a prototype in the account-qualification example, the control plane, and Studio. They have no core contract until the Sprint 42 pilot supplies evidence.
+
+## Amendment (Sprint 45): lists and text
+
+A second Workflow needs to correct labels and a comment. A field in `editPolicy` is now one of three kinds:
+
+| Kind | Declared with | A new value must |
+| --- | --- | --- |
+| Choice | `allowedValues` (unchanged, no `type`) | be another value of the set |
+| `string_list` | `allowedValues`, `maxItems` | hold different items, all of the set, none twice |
+| `text` | `format`, `maxLength` (at most 4,000) | be different, not blank, and free of control and text-direction characters |
+
+- Existing policies keep their exact form, so their plan fingerprints do not change.
+- A stored value of another type than the policy names is locked.
+- `format: markdown` is a label. AAO shows the source and never renders it.
+- The decision digest already covers the whole approved payload, so it needs no change.
+- An older SDK build refuses a policy or record with the new kinds.
+
+"Only existing scalar fields can be edited" above now reads: only existing fields of these three kinds. This amendment gives the Workspace and Outbox no core contract.

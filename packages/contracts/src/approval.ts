@@ -9,14 +9,32 @@ export type ApprovalStatus = z.infer<typeof ApprovalStatusSchema>;
 const sha256Hex = z.string().regex(/^[a-f0-9]{64}$/);
 const RESERVED_SEGMENTS = new Set(["__proto__", "constructor", "prototype"]);
 
-/** Dotted path to one scalar inside the approval subject, e.g. `arguments.newType`. */
+/** Dotted path to one field inside the approval subject, e.g. `arguments.newType`. */
 export const ApprovalFieldPathSchema = z
   .string()
   .max(256)
   .regex(/^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*$/)
   .refine((path) => path.split(".").every((segment) => !RESERVED_SEGMENTS.has(segment)));
-export const ApprovalFieldValueSchema = z.union([z.string().max(4_000), z.number().finite(), z.boolean()]);
+const ScalarFieldValueSchema = z.union([z.string().max(4_000), z.number().finite(), z.boolean()]);
+const ListItemSchema = z.string().min(1).max(200);
+/** What a reviewer can put in a field: a scalar, or a list of strings. */
+export const ApprovalFieldValueSchema = z.union([ScalarFieldValueSchema, z.array(ListItemSchema).max(64)]);
 export type ApprovalFieldValue = z.infer<typeof ApprovalFieldValueSchema>;
+
+const fieldBase = {
+  path: ApprovalFieldPathSchema,
+  when: z.object({ path: ApprovalFieldPathSchema, equals: ScalarFieldValueSchema }).strict().optional(),
+};
+/** One value out of a closed set. It has no `type`, so policies from before Sprint 45 keep their fingerprint. */
+const ChoiceFieldSchema = z.object({ ...fieldBase, allowedValues: z.array(ScalarFieldValueSchema).min(1).max(64) }).strict();
+/** A set of strings, each out of a closed set. */
+const StringListFieldSchema = z
+  .object({ ...fieldBase, type: z.literal("string_list"), allowedValues: z.array(ListItemSchema).min(1).max(64), maxItems: z.number().int().min(1).max(64) })
+  .strict();
+/** Free text. `format` only says how to label it: AAO never renders it as markup. */
+const TextFieldSchema = z
+  .object({ ...fieldBase, type: z.literal("text"), format: z.enum(["plain", "markdown"]), maxLength: z.number().int().min(1).max(4_000) })
+  .strict();
 
 /**
  * The closed set of fields a reviewer may correct while approving (ADR-048).
@@ -27,15 +45,7 @@ export type ApprovalFieldValue = z.infer<typeof ApprovalFieldValueSchema>;
 export const ApprovalEditPolicySchema = z
   .object({
     editable: z
-      .array(
-        z
-          .object({
-            path: ApprovalFieldPathSchema,
-            allowedValues: z.array(ApprovalFieldValueSchema).min(1).max(64),
-            when: z.object({ path: ApprovalFieldPathSchema, equals: ApprovalFieldValueSchema }).strict().optional(),
-          })
-          .strict(),
-      )
+      .array(z.union([ChoiceFieldSchema, StringListFieldSchema, TextFieldSchema]))
       .min(1)
       .max(32)
       .refine((fields) => new Set(fields.map((field) => field.path)).size === fields.length),
