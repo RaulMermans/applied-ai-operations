@@ -1,6 +1,8 @@
+import { sharedBackend } from "./backend.js";
 import { MANAGER, createQualificationApp, registrations } from "./host.js";
 
-export function createProjectHost() {
-  const { app } = createQualificationApp({ principal: MANAGER });
-  return { app, registrations, attestedPrincipal: MANAGER };
+export async function createProjectHost() {
+  const durability = await sharedBackend();
+  const { app } = createQualificationApp({ principal: MANAGER, ...(durability ? { backend: durability } : {}) });
+  return { app, registrations, attestedPrincipal: MANAGER, ...(durability ? { durability } : {}) };
 }

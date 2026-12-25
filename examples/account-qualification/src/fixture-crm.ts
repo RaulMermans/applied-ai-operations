@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import type { EspoAccountRecord, EspoCrmProvider } from "@aao/integration-espocrm";
 
@@ -18,26 +18,48 @@ export function createFixtureCrm(seed: EspoAccountRecord, stateFile?: string, op
   const persist = (accounts: Map<string, EspoAccountRecord>, puts: number) => {
     if (!stateFile) return;
     mkdirSync(dirname(stateFile), { recursive: true });
-    writeFileSync(stateFile, JSON.stringify({ accounts: Object.fromEntries(accounts), puts }, null, 2));
+    const next = `${stateFile}.${process.pid}.tmp`;
+    writeFileSync(next, JSON.stringify({ accounts: Object.fromEntries(accounts), puts }, null, 2));
+    renameSync(next, stateFile);
   };
   const initial = load();
   const seeded = Object.fromEntries(Object.values(SYNTHETIC_ACCOUNTS).map((account) => [account.id, { ...account }]));
   const accounts = new Map<string, EspoAccountRecord>(Object.entries({ ...seeded, ...initial.accounts }));
   let puts = initial.puts;
   const save = () => persist(accounts, puts);
-  save();
+  /** Several workers may share one state file, so it is the truth and memory is only a copy. */
+  const refresh = () => {
+    if (!stateFile) return;
+    const stored = load();
+    for (const [id, account] of Object.entries(stored.accounts)) accounts.set(id, account);
+    puts = stored.puts;
+  };
+  /** One process at a time changes the file, as one CRM would. A lock left by a killed process is taken over after a second. */
+  const exclusive = async <T>(work: () => T): Promise<T> => {
+    if (!stateFile) return work();
+    const lock = `${stateFile}.lock`;
+    mkdirSync(dirname(stateFile), { recursive: true });
+    for (let waited = 0; waited < 1_000; waited += 10) {
+      try { mkdirSync(lock); break; } catch { await new Promise((done) => setTimeout(done, 10)); }
+    }
+    try { refresh(); return work(); } finally { try { rmdirSync(lock); } catch { /* already taken over */ } }
+  };
+  if (!stateFile || !existsSync(stateFile)) save();
   return {
-    mutationCount: () => puts,
+    mutationCount: () => { refresh(); return puts; },
     snapshot: (accountId) => {
+      refresh();
       const current = accounts.get(accountId);
       return current ? { ...current } : undefined;
     },
     provider: {
       async getAccount(accountId) {
+        refresh();
         const current = accounts.get(accountId);
         return current ? { status: "succeeded", value: { ...current } } : { status: "failed", reason: "not_found" };
       },
       async getQualificationEvidence(accountId) {
+        refresh();
         const current = accounts.get(accountId);
         if (!current) return { status: "failed", reason: "not_found" };
         return {
@@ -54,7 +76,7 @@ export function createFixtureCrm(seed: EspoAccountRecord, stateFile?: string, op
           },
         };
       },
-      async applyQualification(request) {
+      applyQualification: (request) => exclusive(() => {
         const current = accounts.get(request.accountId);
         if (!current) return { status: "failed", reason: "not_found" };
         if (request.mode === "abstain") {
@@ -75,7 +97,7 @@ export function createFixtureCrm(seed: EspoAccountRecord, stateFile?: string, op
           return { status: "failed", reason: "outcome_unknown" };
         }
         return { status: "succeeded", value: { account: { ...next }, mutated: true, reconciled: false } };
-      },
+      }),
     },
   };
 }

@@ -99,6 +99,9 @@ const FAILURE: Record<EspoCrmFailureReason, string> = {
   forbidden_dataset: "FORBIDDEN_DATASET",
 };
 
+/** The provider refused or was not reached before anything changed, and may accept the same write later. */
+const transient = (reason: EspoCrmFailureReason): { retryable?: true } => (reason === "unavailable" || reason === "rate_limited" ? { retryable: true } : {});
+
 export interface EspoCrmToolsOptions {
   provider: EspoCrmProvider;
 }
@@ -192,7 +195,7 @@ export function createEspoCrmTools(options: EspoCrmToolsOptions): EspoCrmTools {
           }
           const before = await provider.getAccount(args.accountId, { signal });
           if (before.status === "failed") {
-            return { ok: false, code: FAILURE[before.reason], ...(before.reason === "unavailable" ? { retryable: true as const } : {}) };
+            return { ok: false, code: FAILURE[before.reason], ...transient(before.reason) };
           }
           const result = await provider.applyQualification({
             accountId: args.accountId,
@@ -202,7 +205,7 @@ export function createEspoCrmTools(options: EspoCrmToolsOptions): EspoCrmTools {
             mode: args.mode,
           }, { signal });
           if (result.status === "failed") {
-            return { ok: false, code: FAILURE[result.reason] };
+            return { ok: false, code: FAILURE[result.reason], ...transient(result.reason) };
           }
           return {
             ok: true,

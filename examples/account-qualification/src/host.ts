@@ -1,4 +1,4 @@
-import { createAAO, createFileDurabilityStore, defineGovernance, defineModelPolicy, type Principal } from "@aao/framework";
+import { createAAO, createFileDurabilityStore, defineGovernance, defineModelPolicy, type DurableBackend, type Principal } from "@aao/framework";
 import { createEspoCrmHttpProvider, createEspoCrmTools } from "@aao/integration-espocrm";
 import { createAuditRecorder, createFileAuditStore, createFileTraceStore, createTraceRecorder } from "@aao/observability";
 import { join } from "node:path";
@@ -40,10 +40,14 @@ export interface QualificationHostOptions {
   fixture?: FixtureCrm;
   stateRoot?: string;
   env?: NodeJS.ProcessEnv;
+  /** A shared backend replaces the local files for Run state, Approvals, Trace, and Audit. */
+  backend?: DurableBackend;
 }
 
-function observability(stateRoot: string) {
+function persistence(stateRoot: string, backend: DurableBackend | undefined) {
+  if (backend) return { durability: { store: backend.store }, trace: backend.trace, audit: backend.audit };
   return {
+    durability: { store: createFileDurabilityStore({ root: stateRoot }) },
     trace: createTraceRecorder({ store: createFileTraceStore({ root: join(stateRoot, "trace") }) }),
     audit: createAuditRecorder({ store: createFileAuditStore({ root: join(stateRoot, "audit") }) }),
   };
@@ -78,8 +82,7 @@ export function createQualificationApp(options: QualificationHostOptions) {
       governance,
       principalForRun: () => options.principal,
       tools: [tools.getAccount, tools.getEvidence, tools.applyQualification],
-      durability: { store: createFileDurabilityStore({ root: stateRoot }) },
-      ...observability(stateRoot),
+      ...persistence(stateRoot, options.backend),
       externalExecution: { enabled: true, tools: [{ id: "espocrm.account.apply_qualification", version: "1.0.0" }] },
       deterministicExecutors: [...qualificationExecutors],
       modelAdapters: [liveModel],
@@ -107,8 +110,7 @@ export function createQualificationApp(options: QualificationHostOptions) {
     governance,
     principalForRun: () => options.principal,
     tools: [tools.getAccount, tools.getEvidence, tools.applyQualification],
-    durability: { store: createFileDurabilityStore({ root: stateRoot }) },
-    ...observability(stateRoot),
+    ...persistence(stateRoot, options.backend),
     externalExecution: { enabled: true, tools: [{ id: "espocrm.account.apply_qualification", version: "1.0.0" }] },
     deterministicExecutors: [...qualificationExecutors],
     modelAdapters: [scripted],

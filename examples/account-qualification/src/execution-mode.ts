@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 export type QualificationExecutionMode = "fixture" | "live";
@@ -117,8 +117,12 @@ export function persistLiveProviderIdentity(stateRoot: string, identity: LivePro
         "Configured live providers differ from the identity recorded for this durability root. Changing CRM base URL, model target, or allowlist cannot retarget an existing approved operation.",
       );
     }
+    return;
   }
-  writeFileSync(file, `${JSON.stringify(identity, null, 2)}\n`);
+  // Several processes may start at once. A rename never shows another one a half-written file.
+  const next = `${file}.${process.pid}.tmp`;
+  writeFileSync(next, `${JSON.stringify(identity, null, 2)}\n`);
+  renameSync(next, file);
 }
 
 export function describeLiveIntentKeys(): readonly string[] {

@@ -12,6 +12,7 @@
     "build": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@aao/durability-postgres": "workspace:*",
     "@aao/framework": "workspace:*",
     "@aao/integration-espocrm": "workspace:*",
     "@aao/observability": "workspace:*"
