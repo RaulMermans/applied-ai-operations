@@ -84,7 +84,7 @@ async function startCrm() {
 async function provisionCrm() {
   const role = await crmAdmin("POST", "Role", { name: "AAO pilot", data: { Account: { create: "no", read: "all", edit: "all", delete: "no", stream: "no" } } });
   const user = await crmAdmin("POST", "User", { userName: "aao-pilot", lastName: "AAO pilot", type: "api", authMethod: "ApiKey", isActive: true, rolesIds: [role.id] });
-  const account = (name) => crmAdmin("POST", "Account", { name, type: "Customer", industry: "Software", website: "https://northwind.example.test", description: "Signed a partner agreement in March. Listed as an official partner and co-sells with our team every quarter. Should be recorded as Partner." });
+  const account = (name) => crmAdmin("POST", "Account", { name, type: "Customer", industry: "Software", website: "https://northwind.example.test", description: "Signed a partner agreement in March. Listed as an official partner and co-sells with our team every quarter." });
   return { apiKey: user.apiKey, accounts: [await account("Northwind Labs"), await account("Contoso Partners")] };
 }
 

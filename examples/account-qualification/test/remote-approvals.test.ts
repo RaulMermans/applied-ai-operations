@@ -371,6 +371,13 @@ describe("model failure", () => {
     expect(espo.state.puts).toBe(0);
   });
 
+  it("treats an update to the current value as no change", async () => {
+    model.state.next = { status: 200, body: chat(JSON.stringify({ ...GOOD_ASSESSMENT, qualificationType: espo.state.account.type })) };
+    await post("/workflows/account-qualification-auto-resume/runs", requester, { runId: "run.noop", input: { accountId: "acc001" } });
+    expect((await get("/runs/run.noop")).outbox[0].proposed.arguments).toMatchObject({ mode: "abstain", newType: espo.state.account.type });
+    expect(espo.state.puts).toBe(0);
+  });
+
   it("asks the model for the exact schema and never sends it a credential", async () => {
     await start("run.schema");
     expect(model.state.requests[0]).toMatchObject({ format: { type: "object", additionalProperties: false } });

@@ -78,7 +78,9 @@ export const qualificationExecutors: readonly DeterministicExecutor[] = [
       const decision = assessment.decision;
       const qualificationType = typeof assessment.qualificationType === "string" ? assessment.qualificationType : "";
       const insufficient = assessment.insufficientEvidence === true || assessment.contradictoryEvidence === true;
-      const mode = decision === "update" && !insufficient && ALLOWED_TYPES.has(qualificationType) ? "update" : "abstain";
+      // "Update" to the value the record already has is not a change, so nobody is asked to approve a write for it.
+      const changes = qualificationType !== account.type;
+      const mode = decision === "update" && !insufficient && changes && ALLOWED_TYPES.has(qualificationType) ? "update" : "abstain";
       if (decision === "update" && !ALLOWED_TYPES.has(qualificationType) && !insufficient) return { ok: false, code: "INVALID_MODEL_OUTPUT" };
       const newType = mode === "update" ? qualificationType : String(account.type ?? "");
       const proposal: GovernedExternalActionProposal = {
