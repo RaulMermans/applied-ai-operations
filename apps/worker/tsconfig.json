@@ -3,5 +3,12 @@
   "compilerOptions": {
     "noEmit": true
   },
-  "include": ["src", "test"]
+  "include": [
+    "src",
+    "test",
+    "test-postgres"
+  ],
+  "files": [
+    "../../packages/durability-postgres/test-postgres/setup.ts"
+  ]
 }
