@@ -4,8 +4,9 @@ import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { inject } from "vitest";
 import { createPostgresTenancy } from "@aao/durability-postgres";
+import { startGitHubDouble } from "../../../packages/integration-github-issues/test/double.js";
 import { startEspoDouble, startModelDouble, startWebhookDouble } from "../../../examples/account-qualification/test/doubles.js";
-import { Program, copyProject, freePort, repositoryFile, until } from "../../worker/test-postgres/harness.js";
+import { Program, TRIAGE_DRAFT, copyProject, freePort, modelAnswer, repositoryFile, until, type ProjectName } from "../../worker/test-postgres/harness.js";
 import { CLIENT, startIdentityProvider } from "./idp.js";
 
 export { until };
@@ -56,12 +57,15 @@ export class Browser {
   }
 }
 
-/** A hosted installation with two tenants, real processes, real Postgres, and doubles for the provider, the CRMs, and the model. */
-export async function startHosted() {
-  const root = copyProject("aao-hosted-");
+/** A hosted installation with two tenants, real processes, real Postgres, and doubles for the provider, the target systems, and the model. */
+export async function startHosted(project: ProjectName = "account-qualification") {
+  const root = copyProject("aao-hosted-", project);
+  const triage = project === "issue-triage";
   const [idp, model, port] = [await startIdentityProvider(), await startModelDouble(), await freePort()];
   const origin = `http://127.0.0.1:${port}`;
   const crm = { acme: await startEspoDouble("key-of-acme"), globex: await startEspoDouble("key-of-globex") };
+  const github = { acme: await startGitHubDouble("acme/widgets", "token-of-acme"), globex: await startGitHubDouble("globex/gears", "token-of-globex") };
+  if (triage) model.state.next = modelAnswer(TRIAGE_DRAFT);
   const hook = { acme: await startWebhookDouble(), globex: await startWebhookDouble() };
   for (const name of TENANTS) for (let index = 2; index <= 9; index += 1) crm[name].state.others[`acc00${index}`] = { ...crm[name].state.account, id: `acc00${index}` };
   const roles = Object.fromEntries(["viewer", "requester", "reviewer", "admin"].map((role) => [role, [`aao-${role}`]]));
@@ -70,7 +74,7 @@ export async function startHosted() {
     oidc: { issuer: idp.issuer, clientId: CLIENT.id, clientSecret: "TEST_OIDC_SECRET", signingAlgorithm: "RS256", tenantClaim: "org", rolesClaim: "groups" },
     tenants: TENANTS.map((id) => ({
       id, name: id.toUpperCase(), claim: `org-${id}`, roles,
-      environment: Object.fromEntries(["AAO_EXECUTION_MODE", "AAO_ESPOCRM_BASE_URL", "AAO_ESPOCRM_API_KEY", "AAO_ESPOCRM_ALLOWED_ACCOUNT_IDS", "AAO_MODEL_PROVIDER", "AAO_OLLAMA_BASE_URL", "AAO_OLLAMA_MODEL"].map((name) => [name, `${id.toUpperCase()}_${name}`])),
+      environment: Object.fromEntries(["AAO_EXECUTION_MODE", ...(triage ? ["AAO_GITHUB_API_URL", "AAO_GITHUB_TOKEN", "AAO_GITHUB_ALLOWED_REPOSITORIES"] : ["AAO_ESPOCRM_BASE_URL", "AAO_ESPOCRM_API_KEY", "AAO_ESPOCRM_ALLOWED_ACCOUNT_IDS"]), "AAO_MODEL_PROVIDER", "AAO_OLLAMA_BASE_URL", "AAO_OLLAMA_MODEL"].map((name) => [name, `${id.toUpperCase()}_${name}`])),
       remoteApprovals: { format: "webhook", webhookUrl: `${id.toUpperCase()}_HOOK_URL`, webhookSecret: `${id.toUpperCase()}_HOOK_SECRET` },
     })),
   };
@@ -78,7 +82,7 @@ export async function startHosted() {
   writeFileSync(file, JSON.stringify(config));
   // The project needs this key. Only the tenants have it, never the process.
   const manifest = JSON.parse(readFileSync(join(root, "aao.project.json"), "utf8")) as { requirements: { environment: string[] } };
-  manifest.requirements.environment = ["AAO_ESPOCRM_API_KEY"];
+  manifest.requirements.environment = [triage ? "AAO_GITHUB_TOKEN" : "AAO_ESPOCRM_API_KEY"];
   writeFileSync(join(root, "aao.project.json"), JSON.stringify(manifest));
   const projectId = `project.${randomBytes(6).toString("hex")}`;
   const databaseUrl = inject("runtimeDatabaseUrl");
@@ -87,6 +91,7 @@ export async function startHosted() {
     AAO_DATABASE_URL: databaseUrl, AAO_DATABASE_PROJECT_ID: projectId, AAO_AUTH_SECRET: "a".repeat(40), TEST_OIDC_SECRET: CLIENT.secret, AAO_CONTROL_PLANE_PORT: String(port),
     ...Object.fromEntries(TENANTS.flatMap((id) => Object.entries({
       AAO_EXECUTION_MODE: "live", AAO_ESPOCRM_BASE_URL: crm[id].url, AAO_ESPOCRM_API_KEY: `key-of-${id}`, AAO_ESPOCRM_ALLOWED_ACCOUNT_IDS: Array.from({ length: 9 }, (_, index) => `acc00${index + 1}`).join(","),
+      AAO_GITHUB_API_URL: github[id].url, AAO_GITHUB_TOKEN: `token-of-${id}`, AAO_GITHUB_ALLOWED_REPOSITORIES: github[id].repository,
       AAO_MODEL_PROVIDER: "ollama", AAO_OLLAMA_BASE_URL: model.url, AAO_OLLAMA_MODEL: "double", HOOK_URL: hook[id].url, HOOK_SECRET: `hook-secret-${id}`.padEnd(32, "x"),
     }).map(([name, value]) => [`${id.toUpperCase()}_${name}`, value]))),
   };
@@ -115,7 +120,7 @@ export async function startHosted() {
   const backend = (tenant: TenantName) => tenancy.forTenant(tenant).backend;
   const messages = (tenant: TenantName) => hook[tenant].state.received.map((item) => JSON.parse(item.body) as RemoteRequest);
   return {
-    origin, idp, crm, hook, model, env, root, projectId, server, tenancy, person, signIn, backend, messages, launch, SERVER,
+    origin, idp, crm, github, hook, model, env, root, projectId, server, tenancy, person, signIn, backend, messages, launch, SERVER,
     async startWorker(name: string) {
       const worker = launch("apps/worker/dist/main.js", { AAO_WORKER_ID: name, AAO_WORKER_POLL_MS: "50", AAO_WORKER_RETRY_BASE_MS: "100", AAO_WORKER_RETRY_MAX_MS: "500" });
       await until(`worker ${name}`, () => { if (worker.child.exitCode !== null) throw new Error(worker.output); return worker.events("started").length > 0; });
@@ -123,6 +128,12 @@ export async function startHosted() {
     },
     async start(browser: Browser, accountId = "acc001"): Promise<string> {
       const started = await browser.act(`/workflows/${AUTO}/runs`, { input: { accountId } });
+      if (started.status !== 200) throw new Error(`Run was not started: ${started.status} ${started.text}`);
+      return started.body.runId as string;
+    },
+    async startIssue(browser: Browser, tenant: TenantName, issueNumber = 7): Promise<string> {
+      const [owner, repo] = github[tenant].repository.split("/");
+      const started = await browser.act("/workflows/issue-triage-auto-resume/runs", { input: { owner, repo, issueNumber } });
       if (started.status !== 200) throw new Error(`Run was not started: ${started.status} ${started.text}`);
       return started.body.runId as string;
     },
@@ -137,7 +148,7 @@ export async function startHosted() {
     link: (tenant: TenantName, runId: string, reviewerId: string) => until(`the link of ${reviewerId}`, () => messages(tenant).find((item) => item.runId === runId && item.reviewerId === reviewerId)),
     async stop() {
       for (const program of running) if (program.child.exitCode === null && program.child.signalCode === null) await program.kill();
-      await Promise.all([tenancy.close(), idp.close(), model.close(), ...TENANTS.flatMap((name) => [crm[name].close(), hook[name].close()])]);
+      await Promise.all([tenancy.close(), idp.close(), model.close(), ...TENANTS.flatMap((name) => [crm[name].close(), github[name].stop(), hook[name].close()])]);
       rmSync(root, { recursive: true, force: true });
     },
   };

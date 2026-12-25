@@ -47,10 +47,10 @@ Live values never fall back to synthetic ones. The first live start records the 
 
 | What happened | What AAO does | What you do |
 | --- | --- | --- |
-| Rate limit | Keeps the approval. Workers wait as long as GitHub asks, up to 15 minutes | Without workers, choose Retry in Studio |
-| No answer after the comment was sent | Looks for the comment's hidden marker. If it is there, the write is confirmed | If it is not there, check the issue, then choose Retry |
+| Rate limit | Keeps the approval. Workers wait as long as GitHub asks, up to 15 minutes | Without workers, choose **Retry approved write** on the Run page in Studio |
+| No answer after the comment was sent | Looks for the comment's hidden marker. If it is there, the write is confirmed | If it is not there, check the issue, then choose **Retry approved write** |
 | The issue changed, or was closed | Writes nothing | Start a new Run |
-| `401`, `403`, `404`, `422` | Stops | Correct the token or the repository, then choose Retry |
+| `401`, `403`, `404`, `422` | Stops | Correct the token or the repository, then choose **Retry approved write** |
 
 AAO never sends an unclear comment again by itself, because GitHub cannot recognise a second copy. Details: [connector](../../packages/integration-github-issues/README.md).
 

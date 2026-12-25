@@ -253,7 +253,7 @@ export function createOperations(setup: OperationSetup): StudioOperationRuntime 
    * transaction reads the Run and adds the job, so two requests cannot both
    * add one. A Run that already has a job, or nothing to continue, gets none.
    */
-  const queueStep = (shared: DurableBackend, host: TrustedHost, runId: string, step: (current: { status: string; sequence: number; approval?: string }) => DurableJobPayload | undefined) =>
+  const queueStep = (shared: DurableBackend, host: TrustedHost, runId: string, step: (current: { status: string; sequence: number; approval?: string; parked: boolean }) => DurableJobPayload | undefined) =>
     shared.transact({ runId }, async (transaction) => {
       const checkpoint = await shared.store.getLatestCheckpoint(runId);
       const { item, workflow } = registered(checkpoint);
@@ -263,7 +263,7 @@ export function createOperations(setup: OperationSetup): StudioOperationRuntime 
       const answer = (status: string) => ({ runId, workflow: { id: item.id, version: item.version }, planFingerprint, status, failureCode: null as string | null });
       if ((await transaction.activeJobs()).length > 0) return answer("QUEUED");
       const approval = snapshot.wait ? shared.store.approvals.get(snapshot.wait.referenceId)?.status : undefined;
-      const payload = step({ status: snapshot.run.status, sequence: checkpoint!.sequence, ...(approval ? { approval } : {}) });
+      const payload = step({ status: snapshot.run.status, sequence: checkpoint!.sequence, ...(approval ? { approval } : {}), parked: (await shared.queue.latest([runId])).get(runId)?.state === "parked" });
       if (!payload) return { ...answer(snapshot.run.status), failureCode: checkpoint!.failure?.executorFailure?.code ?? checkpoint!.failure?.code ?? null };
       await transaction.enqueue({ runId, workflowId: item.id, workflowVersion: item.version, payload });
       return answer("QUEUED");
@@ -329,8 +329,9 @@ export function createOperations(setup: OperationSetup): StudioOperationRuntime 
       requirePrincipal(identity, host);
       if (backend) {
         // The worker proves whether the write may run again. A refusal parks the job, and Studio shows its code.
-        return queueStep(backend, host, runId, ({ status, sequence }) => {
-          if (status !== "FAILED") throw Object.assign(new Error(RETRY_REFUSALS.DURABILITY_RETRY_NOT_ALLOWED), { code: "DURABILITY_RETRY_NOT_ALLOWED" });
+        return queueStep(backend, host, runId, ({ status, sequence, parked }) => {
+          // After a crash the Run is still RUNNING. If no worker may continue it, a person can.
+          if (status !== "FAILED" && !(status === "RUNNING" && parked)) throw Object.assign(new Error(RETRY_REFUSALS.DURABILITY_RETRY_NOT_ALLOWED), { code: "DURABILITY_RETRY_NOT_ALLOWED" });
           return { kind: "retry", fromSequence: sequence };
         });
       }

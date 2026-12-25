@@ -59,6 +59,10 @@ Every table has `project_id` and `tenant_id`. Queries scope by project. `tenant_
 - **Resume in the control plane with a sweeper:** two paths would execute Runs, and the sweeper needs the same leases.
 - **Import of file-based Runs:** a Run finishes on the store where it started.
 
+## Amendment: a person can continue an interrupted write (Sprint 45)
+
+A crash during a write leaves the Run `RUNNING`. If the target cannot refuse a second copy and the change is not there, the job is parked for a person. Until Sprint 45, Studio accepted a retry only for a `FAILED` Run, so nobody could continue such a Run. Now the requester can. The same proof as for every retry applies first, the retry is an Audit event, and it counts for one attempt: if that worker stops too, the job is parked again, and the requester has to start a new Run. This needs a store that proves the lease. With local files, a Run that was interrupted during a write still has to be started anew.
+
 ## Amendment: the provider's own delay (Sprint 45)
 
 A Tool that reports a retryable failure can add `retryAfterMs`, for example from `Retry-After`. AAO stores it with the refused outcome. The worker then waits at least that long, or its own backoff if that is longer. If the provider asks for more than 15 minutes, the worker parks the job, so that a person sees it instead of a silent pause.

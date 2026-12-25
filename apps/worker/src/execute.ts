@@ -70,6 +70,9 @@ async function advance(job: DurableJob, checkpoint: DurableCheckpoint, resume: (
       // Only a retry that a worker scheduled itself may write again. A crash before that point is classified below.
       return job.retryCount > 0 ? resume("auto_retry") : undefined;
     default:
+      // A person asked for this write after a crash left it unproven. Their request counts for one attempt: if this
+      // worker stops too, the next one must not take it as a new request.
+      if (payload.kind === "retry" && payload.fromSequence === checkpoint.sequence && job.attempt === 1) return resume("retry");
       return resume("recovery");
   }
 }

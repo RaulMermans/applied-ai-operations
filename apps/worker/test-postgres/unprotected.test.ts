@@ -85,11 +85,38 @@ describe("a lost answer from a target without a version check or idempotency key
     expect([written.length, await status()]).toEqual([2, "COMPLETED"]);
   });
 
-  it("is parked after a crash during the call too", async () => {
-    const { written, work } = await world(false, notApplied, ["crash"]);
+  it("is parked after a crash during the call too, and a person can continue it, for one attempt", async () => {
+    const { written, work, enqueue, status, sequence } = await world(false, notApplied, ["crash", "crash"]);
     await work(500);
     expect(await work()).toEqual({ state: "parked", code: "DURABILITY_RETRY_UNPROTECTED" });
-    expect(written).toHaveLength(1);
+    expect([written.length, await status()]).toEqual([1, "RUNNING"]);
+
+    // The worker that carries out the person's request stops too. Its successor must not write on that same request.
+    await enqueue({ kind: "retry", fromSequence: await sequence() });
+    await work(500);
+    expect(written).toHaveLength(2);
+    expect(await work()).toEqual({ state: "parked", code: "DURABILITY_RETRY_UNPROTECTED" });
+    expect(written).toHaveLength(2);
+
+    // The bound on repeating one interrupted step holds for a person too.
+    await enqueue({ kind: "retry", fromSequence: await sequence() });
+    expect(await work()).toEqual({ state: "parked", code: "DURABILITY_RECOVERY_REPLAY_EXHAUSTED" });
+    expect(written).toHaveLength(2);
+    const { events, valid } = await backend.readAudit([RUN]);
+    expect(valid).toBe(true);
+    expect(events.filter((event) => event.type === "run.external_retry.requested")).toMatchObject([{ actor: { id: alice.id }, payload: { retry: 1, basis: "verified_not_applied" } }]);
+  });
+
+  it("is not repeated for a person either while the target cannot be read", async () => {
+    let answer: ToolReconcileResult = { status: "not_applied" };
+    const { written, work, enqueue, sequence } = await world(false, async () => answer, ["crash", "crash"]);
+    await work(500);
+    await work();
+    await enqueue({ kind: "retry", fromSequence: await sequence() });
+    await work(500);
+    answer = { status: "indeterminate" };
+    expect(await work()).toMatchObject({ state: "retry", code: "DURABILITY_RETRY_OUTCOME_UNKNOWN" });
+    expect(written).toHaveLength(2);
   });
 });
 

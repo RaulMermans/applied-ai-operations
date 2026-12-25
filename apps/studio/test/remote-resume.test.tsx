@@ -88,6 +88,18 @@ describe("retry of an approved write", () => {
     expect(await screen.findByText(/could not prove whether the earlier write took effect/)).toBeTruthy();
   });
 
+  it("offers the retry for a Run that a crash left running, once its job is parked", async () => {
+    const base = failed({ status: "provider_rejected", reasonCode: "VERIFIED_NOT_APPLIED" });
+    const job = { kind: "resume", state: "parked", attempt: 2, retryCount: 0, workerId: null, reclaimedFromWorkerId: "worker.a", lastErrorCode: "DURABILITY_RETRY_UNPROTECTED", availableAt: "T3" };
+    const running = (state: string) => ({ ...base, summary: { ...base.summary, status: "RUNNING" }, execution: { ...job, state } }) as unknown as typeof base;
+    await show(running("parked"));
+    expect(screen.getByText(/Retry reads the record first/)).toBeTruthy();
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Retry approved write" }).disabled).toBe(false);
+    cleanup();
+    await show(running("leased"));
+    expect(screen.queryByRole("button", { name: "Retry approved write" })).toBeNull();
+  });
+
   it("offers no retry when the record changed, for a rejection, or to a viewer", async () => {
     await show(failed({ status: "provider_rejected", reasonCode: "PRECONDITION_FAILED" }));
     expect(screen.getByText(/The record changed after the proposal was made/)).toBeTruthy();

@@ -7,13 +7,15 @@ export interface DoubleIssue { number: number; title: string; body: string; stat
 export const TOKEN = "test-token-for-the-double";
 
 /** A local stand-in for the GitHub REST endpoints the adapter uses. It is not GitHub, and proves nothing about it. */
-export async function startGitHubDouble(repository = "acme/widgets") {
+export async function startGitHubDouble(repository = "acme/widgets", token = TOKEN) {
   const state = {
     issues: new Map<number, DoubleIssue>([[7, { number: 7, title: "Checkout crashes with a 500 error", body: "Since the last release every checkout fails.\nSteps: add an item, press pay.", state: "open", labels: ["triage"] }]]),
     labels: ["bug", "enhancement", "documentation", "question", "needs-info", "security", "triage", "priority:p0", "priority:p1", "priority:p2", "priority:p3"],
     others: [{ number: 3, title: "Checkout crashes on mobile", state: "closed" }],
     comments: [] as { id: number; body: string; html_url: string; issue: number }[],
     requests: [] as { method: string; path: string; authorization?: string; body?: unknown }[],
+    /** Requests with another token. */
+    refused: 0,
     /** The next answers, by `METHOD kind`, for example `POST comments`. */
     faults: new Map<string, Fault[]>(),
   };
@@ -66,7 +68,7 @@ export async function startGitHubDouble(repository = "acme/widgets") {
       const kind = kindOf(request.url!);
       const body = await read(request);
       state.requests.push({ method, path: request.url!, authorization: request.headers.authorization, ...(body === undefined ? {} : { body }) });
-      if (request.headers.authorization !== `Bearer ${TOKEN}`) return send(response, 401, { message: "Bad credentials" });
+      if (request.headers.authorization !== `Bearer ${token}`) { state.refused += 1; return send(response, 401, { message: "Bad credentials" }); }
       const fault = state.faults.get(`${method} ${kind}`)?.shift();
       if (fault) {
         if (fault.apply) handle(method, url, kind, body);

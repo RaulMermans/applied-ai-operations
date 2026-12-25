@@ -108,7 +108,9 @@ export interface PreparedWorkflow {
  *   `aao.auto-resume`, separate from the person who approved.
  * - `retry`: the requester retries the failed external write of a FAILED Run
  *   under the same Approval. Refused unless it is proven that the write did
- *   not take effect. If it did, the retry confirms it without writing.
+ *   not take effect. If it did, the retry confirms it without writing. For a
+ *   worker that holds the lease, also the write of a RUNNING Run that a crash
+ *   interrupted.
  * - `recovery`: a worker that holds the Run's lease continues a RUNNING Run
  *   that another worker left behind (ADR-051).
  * - `auto_retry`: the same worker repeats a failed external write under the
@@ -409,7 +411,7 @@ export function createAAO(options: AAOOptions): AAOApp {
     if (record.outcome?.status === "confirmed") return admit("verified_applied");
     // Without a person, a write is only repeated where the target itself refuses a second copy.
     const unprotected = automatic && record.proposal.providerIdempotency !== "supported" && Object.keys(record.proposal.providerPreconditions ?? {}).length === 0;
-    if (record.outcome?.status === "provider_rejected") return record.outcome.reasonCode === "PRECONDITION_FAILED" ? refuse("DURABILITY_RETRY_TARGET_CHANGED") : unprotected && record.outcome.reasonCode === "VERIFIED_NOT_APPLIED" ? refuse("DURABILITY_RETRY_UNPROTECTED") : admit("provider_rejected");
+    if (record.outcome?.status === "provider_rejected") return record.outcome.reasonCode === "PRECONDITION_FAILED" ? refuse("DURABILITY_RETRY_TARGET_CHANGED") : unprotected && record.outcome.reasonCode === "VERIFIED_NOT_APPLIED" ? refuse("DURABILITY_RETRY_UNPROTECTED") : admit(record.outcome.reasonCode === "VERIFIED_NOT_APPLIED" ? "verified_not_applied" : "provider_rejected");
     if (!isOpenExternalPrior(record)) return admit("not_invoked");
     const found = await reconcileExternalAction({ tools, record });
     if (found.status === "indeterminate") return refuse("DURABILITY_RETRY_OUTCOME_UNKNOWN");

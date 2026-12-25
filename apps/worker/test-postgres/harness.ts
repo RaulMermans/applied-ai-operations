@@ -8,10 +8,15 @@ import { join } from "node:path";
 import { inject } from "vitest";
 import type { AuditEvent, TraceEvent } from "@aao/contracts";
 import { createPostgresBackend } from "@aao/durability-postgres";
-import { startEspoDouble, startModelDouble, startWebhookDouble } from "../../../examples/account-qualification/test/doubles.js";
+import { TOKEN, startGitHubDouble } from "../../../packages/integration-github-issues/test/double.js";
+import { chat, startEspoDouble, startModelDouble, startWebhookDouble } from "../../../examples/account-qualification/test/doubles.js";
 
 const repository = process.cwd();
-const example = join(repository, "examples/account-qualification");
+export type ProjectName = "account-qualification" | "issue-triage";
+const exampleOf = (project: ProjectName) => join(repository, "examples", project);
+/** What the model double answers for a GitHub issue. */
+export const TRIAGE_DRAFT = { priority: "p1", labels: ["bug"], rationale: "Checkout is broken.", commentBody: "Thanks for the report." };
+export const modelAnswer = (output: unknown) => ({ status: 200, body: chat(JSON.stringify(output)) });
 const programs = { studio: join(repository, "apps/control-plane/dist/server.js"), worker: join(repository, "apps/worker/dist/main.js") };
 const publicOrigin = "https://approvals.example.test";
 
@@ -56,7 +61,8 @@ interface Studio extends Program {
 interface RemoteRequest { runId: string; approvalId: string; payloadDigest: string; links: { approve: string }; callback: { approveToken: string } }
 
 /** A copy of the example project, as an operator would deploy it. */
-export function copyProject(name: string): string {
+export function copyProject(name: string, project: ProjectName = "account-qualification"): string {
+  const example = exampleOf(project);
   const root = mkdtempSync(join(tmpdir(), name));
   for (const item of ["aao.project.json", "workflows", "dist", "package.json"]) cpSync(join(example, item), join(root, item), { recursive: true });
   symlinkSync(join(example, "node_modules"), join(root, "node_modules"), "dir");
@@ -68,11 +74,12 @@ export const repositoryFile = (path: string): string => {
   return file;
 };
 
-/** The whole stack: Postgres, a control plane process, worker processes, and HTTP doubles for the CRM and the model. */
-export async function startStack(accounts = 1) {
-  for (const file of [...Object.values(programs), join(example, "dist/requester-host.js")]) if (!existsSync(file)) throw new Error(`Run \`pnpm build\` first. Missing: ${file}`);
-  const root = copyProject("aao-stack-");
-  const [espo, model, hook] = await Promise.all([startEspoDouble(), startModelDouble(), startWebhookDouble()]);
+/** The whole stack: Postgres, a control plane process, worker processes, and HTTP doubles for the target system and the model. */
+export async function startStack(accounts = 1, project: ProjectName = "account-qualification") {
+  for (const file of [...Object.values(programs), join(exampleOf(project), "dist/requester-host.js")]) if (!existsSync(file)) throw new Error(`Run \`pnpm build\` first. Missing: ${file}`);
+  const root = copyProject("aao-stack-", project);
+  const [espo, github, model, hook] = await Promise.all([startEspoDouble(), startGitHubDouble(), startModelDouble(), startWebhookDouble()]);
+  if (project === "issue-triage") model.state.next = modelAnswer(TRIAGE_DRAFT);
   const ids = Array.from({ length: accounts }, (_, index) => `acc${String(index + 1).padStart(3, "0")}`);
   for (const id of ids.slice(1)) espo.state.others[id] = { ...espo.state.account, id };
   const projectId = `project.${randomBytes(6).toString("hex")}`;
@@ -83,7 +90,10 @@ export async function startStack(accounts = 1) {
   const env = {
     PATH: process.env.PATH, HOME: process.env.HOME,
     AAO_PROJECT_ROOT: root, AAO_DATABASE_URL: databaseUrl, AAO_DATABASE_PROJECT_ID: projectId,
-    AAO_EXECUTION_MODE: "live", AAO_ESPOCRM_BASE_URL: espo.url, AAO_ESPOCRM_API_KEY: "test-key", AAO_ESPOCRM_ALLOWED_ACCOUNT_IDS: ids.join(","),
+    AAO_EXECUTION_MODE: "live",
+    ...(project === "issue-triage"
+      ? { AAO_GITHUB_API_URL: github.url, AAO_GITHUB_TOKEN: TOKEN, AAO_GITHUB_ALLOWED_REPOSITORIES: "acme/widgets" }
+      : { AAO_ESPOCRM_BASE_URL: espo.url, AAO_ESPOCRM_API_KEY: "test-key", AAO_ESPOCRM_ALLOWED_ACCOUNT_IDS: ids.join(",") }),
     AAO_MODEL_PROVIDER: "ollama", AAO_OLLAMA_BASE_URL: model.url, AAO_OLLAMA_MODEL: "double",
   };
   const launch = (file: string, args: string[], extra: Record<string, string>) => {
@@ -135,7 +145,7 @@ export async function startStack(accounts = 1) {
   const job = async (runId: string) => (await backend.queue.latest([runId])).get(runId);
   const status = async (runId: string) => (await backend.store.getLatestCheckpoint(runId))?.executionSnapshot.run.status;
   return {
-    espo: espo.state, hook: hook.state, model: model.state, ids, backend, startStudio, startWorker, job, status,
+    espo: espo.state, github, hook: hook.state, model: model.state, ids, backend, startStudio, startWorker, job, status,
     settled: (runId: string, state: "done" | "parked") => until(`job of ${runId} to be ${state}`, async () => { const latest = await job(runId); return latest?.state === state && latest; }),
     reaches: (runId: string, wanted: string) => until(`${runId} to reach ${wanted}`, async () => (await status(runId)) === wanted),
     /** The request that a reviewer received for this Run. */
@@ -144,7 +154,7 @@ export async function startStack(accounts = 1) {
     trace: (runId: string): Promise<TraceEvent[]> => backend.readTrace(runId),
     async stop() {
       for (const program of running) if (program.child.exitCode === null && program.child.signalCode === null) await program.kill();
-      await Promise.all([backend.close(), espo.close(), model.close(), hook.close()]);
+      await Promise.all([backend.close(), espo.close(), github.stop(), model.close(), hook.close()]);
       rmSync(root, { recursive: true, force: true });
     },
   };

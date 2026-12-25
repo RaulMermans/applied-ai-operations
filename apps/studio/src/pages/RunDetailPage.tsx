@@ -117,12 +117,14 @@ export function RunDetailPage({
   const unresolved = durable?.externalActions?.some((item) => item.outcome?.status === "unknown" || item.outcome?.status === "effect_unconfirmed" || item.recoveryStatus === "unresolved");
   const waiting = run.status === "WAITING" || run.status === "WAITING_FOR_APPROVAL";
   const decision = detail.outbox?.find((item) => item.approvalId === durable?.wait?.approvalId);
-  const failedWrite = run.status === "FAILED" && detail.outbox?.some((item) => item.status === "approved")
+  // After a crash the Run is still RUNNING. If its job is parked, only a person can continue the write.
+  const interrupted = run.status === "RUNNING" && detail.execution?.state === "parked";
+  const failedWrite = (run.status === "FAILED" || interrupted) && detail.outbox?.some((item) => item.status === "approved")
     ? durable?.externalActions?.find((item) => item.outcome?.status !== "confirmed")
     : undefined;
   const retryNote = !failedWrite ? undefined
     : failedWrite.outcome?.reasonCode === "PRECONDITION_FAILED" ? "The record changed after the proposal was made. Start a new Run. Nothing was written."
-      : unresolved ? "The write was approved, but its result is unknown. Retry reads the record first. It writes only if the change is not there. The approved payload stays the same and needs no new approval."
+      : unresolved || interrupted || failedWrite.outcome?.reasonCode === "VERIFIED_NOT_APPLIED" ? "The write was approved, but its result is unknown. Retry reads the record first. It writes only if the change is not there. The approved payload stays the same and needs no new approval."
         : `The write was approved, but the provider refused it${failedWrite.outcome?.reasonCode ? ` (${failedWrite.outcome.reasonCode})` : ""}. Nothing was changed. Retry sends the same approved payload and needs no new approval.`;
   const canRetry = Boolean(failedWrite) && failedWrite!.outcome?.reasonCode !== "PRECONDITION_FAILED";
   const execution = detail.execution;
