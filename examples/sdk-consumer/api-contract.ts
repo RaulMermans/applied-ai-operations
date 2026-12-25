@@ -1,9 +1,9 @@
 import {
   AAOFrameworkError, AAO_ADAPTER_CONTRACT_VERSION, AAO_FRAMEWORK_API_VERSION,
   AdapterContractError, checkAdapterCompatibility, createAAO, defineAdapterManifest,
-  defineAgent, defineEval, defineGovernance, defineModelAdapter, defineModelPolicy,
-  defineTool, defineWorkflow,
-  type AAOApp, type ApprovalRecord, type ModelAdapter, type Principal,
+  defineAgent, defineCaseWorkspace, defineEval, defineGovernance, defineModelAdapter, defineModelPolicy,
+  defineTool, defineWorkflow, describeOutbox,
+  type AAOApp, type ApprovalRecord, type CaseWorkspaceDefinition, type ModelAdapter, type OutboxField, type OutboxItem, type Principal,
   type ToolDefinition, type WorkflowExecutionResult,
 } from "@aao/framework";
 import { verifyAdapterConformance, type AdapterConformanceSubject } from "@aao/framework/conformance";
@@ -13,7 +13,7 @@ import { verifyAdapterConformance, type AdapterConformanceSubject } from "@aao/f
 export const publicValues = [
   AAOFrameworkError, AAO_ADAPTER_CONTRACT_VERSION, AAO_FRAMEWORK_API_VERSION,
   AdapterContractError, checkAdapterCompatibility, createAAO, defineAdapterManifest,
-  defineAgent, defineEval, defineGovernance, defineModelAdapter, defineModelPolicy,
-  defineTool, defineWorkflow, verifyAdapterConformance,
+  defineAgent, defineCaseWorkspace, defineEval, defineGovernance, defineModelAdapter, defineModelPolicy,
+  defineTool, defineWorkflow, describeOutbox, verifyAdapterConformance,
 ];
-export type PublicTypes = [AAOApp, ApprovalRecord, ModelAdapter, Principal, ToolDefinition, WorkflowExecutionResult, AdapterConformanceSubject];
+export type PublicTypes = [AAOApp, ApprovalRecord, CaseWorkspaceDefinition, OutboxField, OutboxItem, ModelAdapter, Principal, ToolDefinition, WorkflowExecutionResult, AdapterConformanceSubject];

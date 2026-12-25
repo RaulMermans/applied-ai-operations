@@ -16,6 +16,10 @@ Open [read-only.ts](read-only.ts). The steps are:
 
 Open [approved-draft.ts](approved-draft.ts). The Workflow binds the exact `proposal` value at an Approval node before the `write_draft` Tool. The requester and approver are different human principals; the requester also holds the approver role, so the self-approval rule alone refuses them. The example verifies that the handler has not run while waiting, self-approval is refused with `APPROVAL_SELF_APPROVAL_FORBIDDEN`, a pending Approval cannot be continued, the Approval record names requester, approver and time, a decided Approval cannot be decided again, an authorized approver enables continuation, and a rejected proposal never reaches the handler. The result is an **in-memory local draft**; `externalSystemUpdated` is false. Without `durability`, Framework Approvals are in process and do not survive a restart; `pnpm proof:durable-framework` proves the persisted path from the same packed archives.
 
+## C. Case Workspace and editable Outbox
+
+Open [case-outbox.ts](case-outbox.ts). A deterministic step writes two files for the reviewer and one exact proposal. The example then verifies that another Run cannot read those files, that the Outbox shows the old value of each field the policy names, that a locked field cannot be edited, and that only the edited and approved payload is written, once. The target is an in-memory list. See [ADR-054](../../docs/decisions/ADR-054-case-workspace-and-outbox-contract.md).
+
 ## CLI fixture
 
 [workflow.json](workflow.json) is the same read-only graph in a file. The harness invokes installed `aao workflow validate workflow.json` and `aao workflow compile workflow.json`, both outside the monorepo.

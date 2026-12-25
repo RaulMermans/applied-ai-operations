@@ -3,6 +3,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { CliError, type CliResult } from "./output.js";
 
 import { AAO_SDK_PRERELEASE } from "../sdk-identity.js";
+import { outboxStarter } from "./template-outbox.js";
 
 const SDK_VERSION = AAO_SDK_PRERELEASE;
 const starter = (id: string): Record<string, string> => ({
@@ -16,8 +17,11 @@ const starter = (id: string): Record<string, string> => ({
   "examples/input.json": JSON.stringify({ query: "Acme" }, null, 2) + "\n",
 });
 
+const TEMPLATES: Record<string, (id: string) => Record<string, string>> = { lookup: starter, outbox: outboxStarter };
+
 /** Generate in a private sibling stage, then expose the complete tree with one rename. */
-export function initProject(cwd: string, name: string): CliResult {
+export function initProject(cwd: string, name: string, template = "lookup"): CliResult {
+  if (!Object.hasOwn(TEMPLATES, template)) throw new CliError("AAO_CLI_INVALID_OPTION", `--template must be ${Object.keys(TEMPLATES).join(" or ")}`);
   if (!/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(name) || name.length > 80 || basename(name) !== name) throw new CliError("AAO_CLI_INVALID_OPTION", "project name must be a lowercase safe identifier");
   const destination = resolve(cwd, name);
   try { lstatSync(destination); throw new CliError("AAO_CLI_INVALID_OPTION", "destination already exists; choose a new project name"); }
@@ -25,7 +29,7 @@ export function initProject(cwd: string, name: string): CliResult {
   const stage = mkdtempSync(join(dirname(destination), `.aao-init-${name}-`));
   let reserved = false;
   try {
-    for (const [file, content] of Object.entries(starter(name))) {
+    for (const [file, content] of Object.entries(TEMPLATES[template]!(name))) {
       const target = join(stage, file);
       mkdirSync(dirname(target), { recursive: true });
       writeFileSync(target, content, { flag: "wx", mode: 0o600 });

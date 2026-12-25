@@ -22,7 +22,7 @@ import { compileWorkflowFile, validateWorkflowFile } from "./workflow.js";
 export const HELP = `aao — Applied AI Operations CLI (framework API v${AAO_FRAMEWORK_API_VERSION})
 
 Usage:
-  aao init <project-name>
+  aao init <project-name> [--template lookup|outbox]
   aao doctor [--project <dir>] [--format text|json] [--host <compiled-entry> --trust-host]
   aao workflow list [--project <dir>] [--format text|json] [--host <compiled-entry> --trust-host]
   aao run <workflow-id> --input <project-relative-json> --host <compiled-entry> --trust-host [--run-id <id>] [--version <semver>] [--format text|json]
@@ -159,7 +159,7 @@ export async function runCli(argv: readonly string[], context: CliContext): Prom
     if (isHelp(args)) return { exitCode: 0, stdout: HELP, stderr: "" };
     const [group, ...rest] = args;
     if (group === "workflow") return await workflowCommand(rest, context);
-    if (group === "init") { const parsed = parseOptions(rest, { positionals: 1 }); return initProject(context.cwd, parsed.positionals[0]!); }
+    if (group === "init") { const parsed = parseOptions(rest, { positionals: 1, values: ["--template"] }); return initProject(context.cwd, parsed.positionals[0]!, parsed.values["--template"]); }
     if (group === "doctor") return await doctorCommand(rest, context.cwd);
     if (group === "run") return await runProjectCommand(rest, context.cwd);
     if (group === "resume") return await resumeCommand(rest, context.cwd);

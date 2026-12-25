@@ -131,10 +131,10 @@ export async function qualifyConsumer(options = {}) {
       name: "aao-sdk-consumer-qualification", private: true, type: "module", version: "1.0.0",
       ...(packageManager === "pnpm" ? { packageManager: "pnpm@10.26.0" } : {}),
     }));
-    for (const file of ["read-only.ts", "approved-draft.ts", "api-contract.ts", "workflow.json", "public-api.mjs"]) cpSync(join(root, "examples/sdk-consumer", file), join(consumer, file));
+    for (const file of ["read-only.ts", "approved-draft.ts", "case-outbox.ts", "api-contract.ts", "workflow.json", "public-api.mjs"]) cpSync(join(root, "examples/sdk-consumer", file), join(consumer, file));
     writeFileSync(join(consumer, "tsconfig.json"), JSON.stringify({
       compilerOptions: { target: "ES2022", module: "NodeNext", moduleResolution: "NodeNext", strict: true, skipLibCheck: false, outDir: "dist" },
-      include: ["read-only.ts", "approved-draft.ts", "api-contract.ts"],
+      include: ["read-only.ts", "approved-draft.ts", "case-outbox.ts", "api-contract.ts"],
     }));
     const env = isolatedEnv({
       NPM_CONFIG_USERCONFIG: join(consumer, ".npmrc"), NPM_CONFIG_CACHE: process.env.npm_config_cache ?? join(process.env.HOME, ".npm"),
@@ -185,6 +185,13 @@ export async function qualifyConsumer(options = {}) {
       throw new Error("Packed approval waitpoint evidence is incomplete");
     }
     steps.push({ id: "consumer.governance", passed: true, evidence: [readOnly.stdout.trim(), approvedDraft.stdout.trim()] });
+    const caseOutbox = await run("node", ["dist/case-outbox.js"], consumer, env);
+    const caseEvidence = JSON.parse(caseOutbox.stdout);
+    if (caseEvidence.waiting !== "WAITING_FOR_APPROVAL" || caseEvidence.lockedField !== "APPROVAL_EDIT_NOT_ALLOWED" || caseEvidence.otherRun !== "WORKSPACE_CROSS_RUN_REFUSED" ||
+        caseEvidence.changes.length !== 3 || caseEvidence.completed !== "COMPLETED" || caseEvidence.writes !== 1) {
+      throw new Error("Packed Case Workspace and Outbox evidence is incomplete");
+    }
+    steps.push({ id: "consumer.case-outbox", passed: true, evidence: caseOutbox.stdout.trim() });
     const cli = join(consumer, "node_modules/.bin/aao");
     if (!existsSync(cli)) throw new Error("Missing installed AAO CLI");
     const validation = await run(cli, ["workflow", "validate", "workflow.json"], consumer, env);

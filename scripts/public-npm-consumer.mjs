@@ -129,18 +129,19 @@ export async function qualifyPublicNpmConsumer({ allowDirty = false, published =
             }
           }
         }
-        for (const file of ["read-only.ts", "approved-draft.ts", "api-contract.ts", "workflow.json", "public-api.mjs"]) {
+        for (const file of ["read-only.ts", "approved-draft.ts", "case-outbox.ts", "api-contract.ts", "workflow.json", "public-api.mjs"]) {
           const source = readFileSync(join(ROOT, "examples/sdk-consumer", file), "utf8");
           writeFileSync(join(consumer, file), source.replaceAll("@aao/", PUBLIC_SCOPE));
         }
         writeFileSync(join(consumer, "tsconfig.json"), JSON.stringify({ compilerOptions: {
           target: "ES2022", module: "NodeNext", moduleResolution: "NodeNext", strict: true,
-          skipLibCheck: false, outDir: "dist" }, include: ["read-only.ts", "approved-draft.ts", "api-contract.ts"] }));
+          skipLibCheck: false, outDir: "dist" }, include: ["read-only.ts", "approved-draft.ts", "case-outbox.ts", "api-contract.ts"] }));
         await run("node", [join(ROOT, "node_modules/typescript/bin/tsc"), "-p", "tsconfig.json"], consumer, env);
         const api = await run("node", ["public-api.mjs"], consumer, env);
         if (!api.includes("SDK_PUBLIC_API_OK")) throw new Error(`${manager} public API proof failed`);
         await run("node", ["dist/read-only.js"], consumer, env);
         await run("node", ["dist/approved-draft.js"], consumer, env);
+        await run("node", ["dist/case-outbox.js"], consumer, env);
         const cli = join(consumer, "node_modules/.bin/aao");
         await run(cli, ["workflow", "validate", "workflow.json"], consumer, env);
         await run(cli, ["eval", "adapters"], consumer, env);

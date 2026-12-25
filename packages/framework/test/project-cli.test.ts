@@ -224,3 +224,21 @@ edges:
     expect((await cli(project, "run", "account-lookup", "--input", "examples/input.json")).stderr).toContain("PROJECT_WORKFLOW_AMBIGUOUS");
   });
 });
+
+describe("the outbox starter (ADR-054)", () => {
+  it("is a complete project with an editable Outbox, and no template replaces the default by accident", async () => {
+    const root = makeRoot();
+    expect((await cli(root, "init", "support-desk", "--template", "outbox")).exitCode).toBe(0);
+    const project = join(root, "support-desk");
+    installed(project);
+    const inspected = inspectProject(project, "0.1.0-alpha.9");
+    expect(inspected.manifest?.workflows).toEqual([{ id: "ticket-triage", version: "1.0.0", source: "workflows/ticket-triage.yaml" }]);
+    const workflow = await cli(project, "workflow", "validate", "workflows/ticket-triage.yaml");
+    expect([workflow.exitCode, workflow.stderr]).toEqual([0, ""]);
+    expect(readFileSync(join(project, "src/host.ts"), "utf8")).toContain("DEMONSTRATION IDENTITIES ONLY");
+    expect((await cli(root, "init", "other", "--template", "nothing")).exitCode).not.toBe(0);
+    expect((await cli(root, "init", "other", "--template", "constructor")).exitCode).not.toBe(0);
+    expect((await cli(root, "init", "other")).exitCode).toBe(0);
+    expect(manifest(join(root, "other")).workflows[0].id).toBe("account-lookup");
+  });
+});
