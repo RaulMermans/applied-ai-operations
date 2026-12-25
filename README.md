@@ -82,14 +82,15 @@ Models and agents never hold the right to act. Fixed code checks permissions, an
 
 ## Status
 
-Version `0.1.0-alpha.9`, not published on npm. Tested means automated tests with synthetic data.
+Version `0.1.0-alpha.9`, not published on npm. "Tested" means automated tests with synthetic data.
 
 | Area | Status |
 | :--- | :--- |
 | Framework, CLI, Studio on one computer | Tested, also from packed archives in an empty folder |
 | Postgres with several workers | Tested against real Postgres 16, including crashes |
 | Hosted sign-in and tenants | Tested against a local stand-in provider. No real provider yet |
-| EspoCRM and GitHub | Tested against local stand-ins. No live system yet |
+| EspoCRM | One live run with a real EspoCRM and a small local model, [in Sprint 42](docs/archive/sprints/sprint-42-completion.md). Not repeated since |
+| GitHub | Tested against a local stand-in. No live repository yet |
 | Exactly-once writes | Not promised. [What happens instead](docs/architecture/governed-external-execution.md) |
 | Use by people outside the project | Not verified |
 

@@ -21,7 +21,7 @@ New here? Do the [quickstart](framework/quickstart.md), then read [Concepts](gui
 - [Issue triage with GitHub](../examples/issue-triage/README.md#run-it-live)
 - [Connect your own system](guides/integrate-real-provider.md)
 
-Neither pilot has run against a live system yet.
+The EspoCRM pilot [passed once](archive/sprints/sprint-42-completion.md), in Sprint 42, with synthetic data. The GitHub pilot has not run against a live repository yet.
 
 ## Security
 
