@@ -116,17 +116,17 @@ function sessionFrom(response) {
   return { cookie, csrf: response.json.csrfToken, identity: response.json.identity };
 }
 
-function packOptionalEspocrm(output) {
-  const source = join(ROOT, "packages/integration-espocrm");
-  if (!existsSync(join(source, "dist/index.js"))) throw new Error("Build @aao/integration-espocrm before packing");
-  const staging = mkdtempSync(join(tmpdir(), "aao-espocrm-pack-"));
+function packIntegration(output, id, description) {
+  const source = join(ROOT, `packages/${id}`);
+  if (!existsSync(join(source, "dist/index.js"))) throw new Error(`Build @aao/${id} before packing`);
+  const staging = mkdtempSync(join(tmpdir(), `aao-${id}-pack-`));
   cpSync(join(source, "dist"), join(staging, "dist"), { recursive: true });
   cpSync(join(source, "README.md"), join(staging, "README.md"));
   cpSync(join(ROOT, "LICENSE"), join(staging, "LICENSE"));
   const release = {
-    name: "@aao/integration-espocrm",
+    name: `@aao/${id}`,
     version: SDK_VERSION,
-    description: "Optional EspoCRM qualification Tools. Not part of the Framework closure.",
+    description,
     license: "MIT",
     type: "module",
     engines: { node: ">=22.23.4 <23.0.0" },
@@ -140,16 +140,16 @@ function packOptionalEspocrm(output) {
   return join(output, basename(packed.split("\n").at(-1)));
 }
 
-function copyTrustedProject(target) {
-  const source = join(ROOT, "examples/account-qualification");
+function copyTrustedProject(target, name) {
+  const source = join(ROOT, `examples/${name}`);
   if (!existsSync(join(source, "dist/requester-host.js"))) {
-    throw new Error("Build examples/account-qualification before the Studio consumer journey");
+    throw new Error(`Build examples/${name} before the Studio consumer journey`);
   }
   mkdirSync(target, { recursive: true });
   for (const file of [
     "aao.project.json",
-    "workflows/account-qualification.yaml",
-    "workflows/account-qualification-auto-resume.yaml",
+    `workflows/${name}.yaml`,
+    `workflows/${name}-auto-resume.yaml`,
     "examples/input.json",
     "dist",
   ]) {
@@ -168,7 +168,8 @@ const extraDir = mkdtempSync(join(tmpdir(), "aao-studio-extra-"));
 const tarballs = [
   ...sdkManifest.artifacts.map((item) => join(sdkDir, item.file)),
   ...studioManifest.artifacts.map((item) => join(studioDir, item.file)),
-  packOptionalEspocrm(extraDir),
+  packIntegration(extraDir, "integration-espocrm", "Optional EspoCRM qualification Tools. Not part of the Framework closure."),
+  packIntegration(extraDir, "integration-github-issues", "Optional GitHub issue triage Tools. Not part of the Framework closure."),
 ];
 
 const sdkOnly = mkdtempSync(join(tmpdir(), "aao-studio-sdkonly-"));
@@ -199,6 +200,7 @@ try {
       "@aao/control-plane": SDK_VERSION,
       "@aao/studio": SDK_VERSION,
       "@aao/integration-espocrm": SDK_VERSION,
+      "@aao/integration-github-issues": SDK_VERSION,
     },
   }, null, 2));
   await run("npm", ["install", "--ignore-scripts", ...tarballs], withStudio, env);
@@ -214,7 +216,7 @@ try {
   await stopStudio(demo.child);
 
   const projectRoot = join(withStudio, "account-qualification");
-  copyTrustedProject(projectRoot);
+  copyTrustedProject(projectRoot, "account-qualification");
   const operational = await startStudio(["--project", "account-qualification"], withStudio, env, 4012,
     "AAO_STUDIO_REVIEWER_TOKEN=");
   operationalChild = operational.child;
@@ -336,6 +338,31 @@ try {
   await stopStudio(remote.child);
   operationalChild = null;
 
+  // The second Workflow, with an edit of three fields, and its export as a regression case.
+  copyTrustedProject(join(withStudio, "issue-triage"), "issue-triage");
+  const triage = await startStudio(["--project", "issue-triage"], withStudio, { ...env, AAO_FIXTURE_GITHUB_STATE: join(withStudio, "issue-triage/.aao/fixture-state.json") }, 4016, "AAO_STUDIO_REVIEWER_TOKEN=");
+  operationalChild = triage.child;
+  const [triageRequester, triageReviewer] = await Promise.all(["REQUESTER", "REVIEWER"].map(async (name) => sessionFrom(await jsonRequest(4016, { method: "POST", path: "/api/v1/studio/session", body: { token: new RegExp(`AAO_STUDIO_${name}_TOKEN=([a-f0-9]+)`).exec(triage.stdout)[1] } }))));
+  const as = (person, method, path, body) => jsonRequest(4016, { method, path: `/api/v1/studio${path}`, cookie: person.cookie, csrf: person.csrf, ...(body ? { body } : {}) });
+  const triageRun = `run.consumer.triage.${Date.now()}`;
+  const triageStart = await as(triageRequester, "POST", "/workflows/issue-triage-auto-resume/runs", { runId: triageRun, input: { owner: "acme", repo: "widgets", issueNumber: 7 } });
+  if (triageStart.json?.status !== "WAITING_FOR_APPROVAL") throw new Error(`Triage did not wait: ${triageStart.text.slice(0, 800)}`);
+  const triageWait = (await as(triageRequester, "GET", `/runs/${triageRun}`)).json.durable.wait;
+  const edited = await as(triageReviewer, "POST", `/approvals/${triageWait.approvalId}/edit-and-approve`, {
+    expectedFingerprint: triageWait.requestFingerprint, reason: "Nobody can pay.",
+    changes: [{ path: "arguments.priority", value: "p0" }, { path: "arguments.labels", value: ["bug", "regression"] }, { path: "arguments.commentBody", value: "Checkout has our highest priority." }],
+  });
+  const triageDone = await as(triageRequester, "GET", `/runs/${triageRun}`);
+  if (triageDone.json?.summary?.status !== "COMPLETED" || triageDone.json?.outbox?.[0]?.changes?.length !== 3 || triageDone.json?.durable?.externalActions?.[0]?.outcome?.status !== "confirmed") {
+    throw new Error(`The edited triage was not applied (${edited.status}): ${edited.text.slice(0, 400)}\n${triageDone.text.slice(0, 800)}`);
+  }
+  await stopStudio(triage.child);
+  operationalChild = null;
+  const exportedCases = JSON.parse((await run("npx", ["--no-install", "aao-corrections", "export", "--project", "issue-triage", "--workflow", "issue-triage-auto-resume"], withStudio, env)).stdout);
+  if (exportedCases.exported.length !== 1 || exportedCases.refused.length !== 0) throw new Error(`The correction was not exported: ${JSON.stringify(exportedCases)}`);
+
+  process.stdout.write("AAO_ISSUE_TRIAGE_CONSUMER_JOURNEY_VERIFIED\n");
+  process.stdout.write("AAO_CORRECTIONS_EXPORT_CONSUMER_JOURNEY_VERIFIED\n");
   process.stdout.write("AAO_REMOTE_APPROVAL_CONSUMER_JOURNEY_VERIFIED\n");
   process.stdout.write("AAO_STUDIO_INDEPENDENT_INSTALL_VERIFIED\n");
   process.stdout.write("AAO_STUDIO_AUTOMATED_CONSUMER_JOURNEY_VERIFIED\n");
