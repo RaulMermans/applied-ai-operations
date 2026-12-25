@@ -176,7 +176,7 @@ describe("edited approvals (ADR-048)", () => {
 });
 
 describe("edited approvals with lists and text (Sprint 45)", () => {
-  const editable = [
+  const editable: JsonObject[] = [
     { path: "arguments.status", allowedValues: ["gold", "silver"] },
     { path: "arguments.labels", type: "string_list", allowedValues: ["bug", "docs", "question"], maxItems: 2 },
     { path: "arguments.comment", type: "text", format: "markdown", maxLength: 60 },
