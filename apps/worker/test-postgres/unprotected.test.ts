@@ -52,7 +52,7 @@ async function world(protectedTarget: boolean, reconcile: () => Promise<ToolReco
     backend.transact({ runId: RUN }, (transaction) => transaction.enqueue({ runId: RUN, workflowId: "flow", workflowVersion: "1.0.0", payload }));
   const work = async (abandonAfterMs?: number): Promise<JobSettlement | undefined> => {
     const job = (await backend.queue.claim({ workerId: "worker.a", leaseMs: 60_000 }))!;
-    const running = backend.runLeased(job, () => executeJob(job, { app, backend, workflow: () => workflow, maxRetries: 3, retryBaseMs: 0, retryMaxMs: 0 }));
+    const running = backend.runLeased(job, () => executeJob(job, { app, backend, workflow: () => workflow, executor: { id: "worker:worker.a", type: "service" }, maxRetries: 3, retryBaseMs: 0, retryMaxMs: 0 }));
     if (abandonAfterMs === undefined) return running;
     running.catch(() => undefined);
     await new Promise((done) => setTimeout(done, abandonAfterMs));

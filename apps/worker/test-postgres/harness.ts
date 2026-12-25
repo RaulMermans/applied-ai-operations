@@ -15,7 +15,7 @@ const example = join(repository, "examples/account-qualification");
 const programs = { studio: join(repository, "apps/control-plane/dist/server.js"), worker: join(repository, "apps/worker/dist/main.js") };
 const publicOrigin = "https://approvals.example.test";
 
-const freePort = () => new Promise<number>((resolve, reject) => {
+export const freePort = () => new Promise<number>((resolve, reject) => {
   const server = createServer().once("error", reject);
   server.listen(0, "127.0.0.1", () => { const { port } = server.address() as AddressInfo; server.close(() => resolve(port)); });
 });
@@ -30,7 +30,7 @@ export async function until<T>(what: string, read: () => Promise<T | undefined |
 }
 
 /** A real operating-system process. `kill` is SIGKILL: no handler runs, as in a crash. */
-class Program {
+export class Program {
   output = "";
   readonly exited: Promise<number | null>;
   constructor(readonly child: ChildProcess) {
@@ -55,12 +55,23 @@ interface Studio extends Program {
 }
 interface RemoteRequest { runId: string; approvalId: string; payloadDigest: string; links: { approve: string }; callback: { approveToken: string } }
 
+/** A copy of the example project, as an operator would deploy it. */
+export function copyProject(name: string): string {
+  const root = mkdtempSync(join(tmpdir(), name));
+  for (const item of ["aao.project.json", "workflows", "dist", "package.json"]) cpSync(join(example, item), join(root, item), { recursive: true });
+  symlinkSync(join(example, "node_modules"), join(root, "node_modules"), "dir");
+  return root;
+}
+export const repositoryFile = (path: string): string => {
+  const file = join(repository, path);
+  if (!existsSync(file)) throw new Error(`Run \`pnpm build\` first. Missing: ${file}`);
+  return file;
+};
+
 /** The whole stack: Postgres, a control plane process, worker processes, and HTTP doubles for the CRM and the model. */
 export async function startStack(accounts = 1) {
   for (const file of [...Object.values(programs), join(example, "dist/requester-host.js")]) if (!existsSync(file)) throw new Error(`Run \`pnpm build\` first. Missing: ${file}`);
-  const root = mkdtempSync(join(tmpdir(), "aao-stack-"));
-  for (const item of ["aao.project.json", "workflows", "dist", "package.json"]) cpSync(join(example, item), join(root, item), { recursive: true });
-  symlinkSync(join(example, "node_modules"), join(root, "node_modules"), "dir");
+  const root = copyProject("aao-stack-");
   const [espo, model, hook] = await Promise.all([startEspoDouble(), startModelDouble(), startWebhookDouble()]);
   const ids = Array.from({ length: accounts }, (_, index) => `acc${String(index + 1).padStart(3, "0")}`);
   for (const id of ids.slice(1)) espo.state.others[id] = { ...espo.state.account, id };

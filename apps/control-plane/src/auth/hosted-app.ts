@@ -21,7 +21,7 @@ export interface HostedApp {
 }
 
 /** The hosted control plane (ADR-052). It has no local token, no demonstration data, and no default tenant or person. */
-export async function buildHostedOidcApp(options: { root: string; env: EnvRecord; studioDistRoot?: string; onDatabaseError?: (code: string) => void }): Promise<HostedApp> {
+export async function buildHostedOidcApp(options: { root: string; env: EnvRecord; studioDistRoot?: string; onDatabaseError?: (code: string) => void; onSignInRefused?: (code: string) => void }): Promise<HostedApp> {
   const { root, env } = options;
   const installation = loadHostedInstallation(env);
   const { config } = installation;
@@ -63,7 +63,7 @@ export async function buildHostedOidcApp(options: { root: string; env: EnvRecord
     try { await tenancy.check(); return { service: "aao-control-plane", status: "ok" }; } catch { return reply.code(503).send({ service: "aao-control-plane", status: "unavailable" }); }
   });
   app.get("/", async (_request, reply) => reply.redirect("/studio", 302));
-  registerAuthRoutes(app, { config, sessions, gate, directoryOf, flow: createOidcFlow({ config, logins: tenancy.logins, ...(clientSecret ? { clientSecret } : {}) }) });
+  registerAuthRoutes(app, { config, sessions, gate, directoryOf, flow: createOidcFlow({ config, logins: tenancy.logins, ...(options.onSignInRefused ? { onRefused: options.onSignInRefused } : {}), ...(clientSecret ? { clientSecret } : {}) }) });
   registerStudioApi(app, gate);
   registerAdminRoutes(app, gate);
   registerRunsApi(app, tenants, directoryOf);

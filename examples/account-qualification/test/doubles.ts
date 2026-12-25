@@ -17,16 +17,16 @@ async function answer(response: ServerResponse, reply: Reply) {
 }
 
 /** Follows the EspoCRM 10 behaviour checked against a real server: `X-Version-Number` guards a PUT, a stale one is 409. */
-export async function startEspoDouble() {
+export async function startEspoDouble(apiKey = "test-key") {
   const account = { id: "acc001", name: "Northwind Labs", type: "Customer", industry: "Software", website: "", description: "Signed a reseller agreement.", versionNumber: 4 };
   /** `others` holds more accounts by ID. `account` stays the one that most tests use. */
-  const state = { account, others: {} as Record<string, typeof account>, puts: 0, applied: 0, nextPuts: [] as Reply[], nextGets: [] as Reply[] };
+  const state = { account, others: {} as Record<string, typeof account>, puts: 0, applied: 0, /** Requests that used another key. */ refused: 0, nextPuts: [] as Reply[], nextGets: [] as Reply[] };
   const server = createServer((request, response) => {
     void (async () => {
       const body = await read(request);
       const id = decodeURIComponent((request.url ?? "").split("?")[0]!.split("/").at(-1)!);
       const current = () => state.others[id] ?? state.account;
-      if (request.headers["x-api-key"] !== "test-key") return answer(response, { status: 401 });
+      if (request.headers["x-api-key"] !== apiKey) { state.refused += 1; return answer(response, { status: 401 }); }
       if (request.method === "GET") {
         const forced = state.nextGets.shift();
         return answer(response, forced ?? { status: 200, body: JSON.stringify(current()) });

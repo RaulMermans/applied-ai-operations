@@ -25,9 +25,14 @@ export interface OidcFlow {
 
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 const same = (a: string, b: string) => { const [left, right] = [Buffer.from(hash(a)), Buffer.from(hash(b))]; return timingSafeEqual(left, right); };
+/** Library errors carry a fixed code. An OAuth error from the provider adds one of the names that the standard defines. */
+const codeOf = (error: unknown): string => {
+  const { code, error: oauth } = (error ?? {}) as { code?: unknown; error?: unknown };
+  return [code, oauth].filter((item): item is string => typeof item === "string" && /^[\w.-]{1,64}$/.test(item)).join(":") || "UNKNOWN";
+};
 const refused = () => new AuthError("AUTH_SIGN_IN_FAILED", 401, "The sign-in could not be verified. Nobody was signed in. Start again.");
 
-export function createOidcFlow({ config, clientSecret, logins, now = Date.now }: { config: HostedConfig; clientSecret?: string; logins: LoginAttempts; now?: () => number }): OidcFlow {
+export function createOidcFlow({ config, clientSecret, logins, onRefused = () => undefined, now = Date.now }: { config: HostedConfig; clientSecret?: string; logins: LoginAttempts; /** Gets a fixed code for the operator's log, never a token or a claim. */ onRefused?: (code: string) => void; now?: () => number }): OidcFlow {
   const { issuer, clientId, scopes, signingAlgorithm } = config.oidc;
   // Built from the configured origin, never from a request header.
   const redirectUri = `${config.publicOrigin}/auth/callback`;
@@ -51,7 +56,8 @@ export function createOidcFlow({ config, clientSecret, logins, now = Date.now }:
   let connection: ReturnType<typeof connect> | undefined;
   const connected = async () => {
     connection ??= connect();
-    try { return await connection; } catch {
+    try { return await connection; } catch (error) {
+      onRefused(`PROVIDER_UNAVAILABLE:${codeOf(error)}`);
       connection = undefined;
       throw new AuthError("AUTH_PROVIDER_UNAVAILABLE", 503, "The identity provider cannot be reached. Try again later.");
     }
@@ -83,13 +89,17 @@ export function createOidcFlow({ config, clientSecret, logins, now = Date.now }:
     async complete(attemptId, query) {
       // Taken before anything is checked: a replayed or a wrong answer ends the attempt too.
       const attempt = attemptId ? await logins.take(hash(attemptId)) : undefined;
-      if (!attempt?.state || !attempt.nonce || !attempt.verifier) throw refused();
+      if (!attempt?.state || !attempt.nonce || !attempt.verifier) {
+        onRefused("NO_SUCH_ATTEMPT");
+        throw refused();
+      }
       const { provider, keys } = await connected();
       let claims: VerifiedClaims;
       try {
         const tokens = await oidc.authorizationCodeGrant(provider, new URL(`${redirectUri}?${query}`), { expectedState: attempt.state, expectedNonce: attempt.nonce, pkceCodeVerifier: attempt.verifier, idTokenExpected: true });
         claims = await verify(tokens.id_token!, attempt.nonce, keys);
-      } catch {
+      } catch (error) {
+        onRefused(codeOf(error));
         throw refused();
       }
       return { claims, returnTo: attempt.returnTo ?? "/studio", ...(attempt.tenant ? { tenant: attempt.tenant } : {}) };

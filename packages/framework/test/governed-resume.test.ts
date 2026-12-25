@@ -89,7 +89,7 @@ describe("policy-driven resume (ADR-049)", () => {
 
     const [resumed, ...more] = await auditOf("run.resumed");
     expect(more).toEqual([]);
-    expect(resumed).toMatchObject({ actor: { id: "aao.auto-resume", type: "service" }, payload: { trigger: "approval", approvalId: id, approvedBy: bob, approvalChannel: "remote-link" } });
+    expect(resumed).toMatchObject({ actor: { id: "aao.auto-resume", type: "service" }, payload: { trigger: "approval", approvalId: id, requesterId: alice.id, approvedBy: bob, approvalChannel: "remote-link" } });
     expect((await auditOf("approval.resolved"))[0]).toMatchObject({ actor: bob, payload: { channel: "remote-link" } });
     expect(app.approvals.get(id)!.decision).toEqual({ provenance });
     expect(await auditValid()).toBe(true);

@@ -9,6 +9,9 @@ export class StudioApiError extends Error {
 }
 
 let csrfToken: string | undefined;
+let sessionEnded: ((error: StudioApiError) => void) | undefined;
+/** Called whenever the server no longer accepts this session, so that Studio stops showing what it loaded with it. */
+export function onSessionEnded(listener: ((error: StudioApiError) => void) | undefined): void { sessionEnded = listener; }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const headers: Record<string, string> = {
@@ -34,7 +37,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   }
   if (typeof body.csrfToken === "string") csrfToken = body.csrfToken;
   if (!response.ok) {
-    throw new StudioApiError(response.status, body.error?.message ?? `Request failed (${response.status})`, body.error?.code);
+    const error = new StudioApiError(response.status, body.error?.message ?? `Request failed (${response.status})`, body.error?.code);
+    if (response.status === 401) sessionEnded?.(error);
+    throw error;
   }
   return body as T;
 }
@@ -51,6 +56,15 @@ export const api = {
     return session;
   },
   logout: () => request("/api/v1/studio/session/revoke", { method: "POST" }),
+  signOut: () => request("/auth/logout", { method: "POST", body: JSON.stringify({}) }),
+  members: () => request<{ members: StudioMember[] }>("/api/v1/studio/admin/members"),
+  setMemberStatus: (actorId: string, status: "active" | "disabled") =>
+    request(`/api/v1/studio/admin/members/${encodeURIComponent(actorId)}/status`, { method: "POST", body: JSON.stringify({ status }) }),
+  apiKeys: () => request<{ apiKeys: StudioApiKey[] }>("/api/v1/studio/admin/api-keys"),
+  createApiKey: (name: string, expiresInDays: number) =>
+    request<{ key: string }>("/api/v1/studio/admin/api-keys", { method: "POST", body: JSON.stringify({ name, expiresInDays }) }),
+  revokeApiKey: (keyId: string) =>
+    request(`/api/v1/studio/admin/api-keys/${encodeURIComponent(keyId)}/revoke`, { method: "POST", body: JSON.stringify({}) }),
   project: () => request<StudioProject>("/api/v1/studio/project"),
   overview: () => request<StudioOverview>("/api/v1/studio/overview"),
   workflows: () => request<{ workflows: StudioWorkflow[] }>("/api/v1/studio/workflows"),
@@ -96,9 +110,30 @@ export const api = {
     ),
 };
 
+export type StudioRole = "viewer" | "requester" | "reviewer" | "admin";
+export interface StudioMember {
+  actorId: string;
+  roles: StudioRole[];
+  status: "active" | "disabled";
+  displayName?: string;
+  email?: string;
+  lastSignInAt: string;
+}
+export interface StudioApiKey {
+  keyId: string;
+  prefix: string;
+  name: string;
+  createdBy: string;
+  createdAt: string;
+  expiresAt?: string;
+  revokedAt?: string;
+}
+
 export interface StudioSession {
   authenticated: true;
-  boundHost?: "loopback" | "hosted-demo";
+  boundHost?: "loopback" | "hosted-demo" | "hosted-oidc";
+  /** Hosted sign-in only. */
+  member?: { tenant: { id: string; name: string }; roles: StudioRole[]; displayName?: string };
   identity: { id: string; type: "user"; authority: "inspect" | "execute" | "review" };
   csrfToken: string;
   capabilities: { inspect: true; execute: boolean; resolveApprovals: boolean };

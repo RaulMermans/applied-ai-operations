@@ -15,7 +15,7 @@ async function main(): Promise<void> {
   const dist = studioDistRoot(process.cwd());
   if (!dist) throw new Error("Studio assets have not been built.");
   const { host, port } = loadControlPlaneConfig(process.env);
-  const hosted = await buildHostedOidcApp({ root: resolve(root), env: process.env, studioDistRoot: dist, onDatabaseError: (code) => log("database_error", { code }) });
+  const hosted = await buildHostedOidcApp({ root: resolve(root), env: process.env, studioDistRoot: dist, onDatabaseError: (code) => log("database_error", { code }), onSignInRefused: (code) => log("sign_in_refused", { code }) });
   await hosted.app.listen({ host, port });
   let sending: Promise<void> | undefined;
   const sender = setInterval(() => { sending ??= hosted.sendWaiting().catch(() => undefined).finally(() => { sending = undefined; }); }, REMOTE_REQUEST_POLL_MS);

@@ -8,10 +8,12 @@ export function WorkflowsPage({
   selectedId,
   project,
   canExecute,
+  hosted = false,
 }: {
   selectedId?: string;
   project: StudioProject | null;
   canExecute: boolean;
+  hosted?: boolean;
 }) {
   const [workflows, setWorkflows] = useState<StudioWorkflow[] | null>(null);
   const [detail, setDetail] = useState<StudioWorkflow | null>(null);
@@ -103,7 +105,7 @@ export function WorkflowsPage({
             {!operational ? (
               <div className="empty">{project?.operations.reason ?? "This host is inspection-only. Configure a trusted project host to execute."}</div>
             ) : !canExecute ? (
-              <div className="empty">This session can inspect but cannot start Workflows. Sign in with the host-attested requester token.</div>
+              <div className="empty">{hosted ? "Requester role required. Your organization gives it to you." : "This session can inspect but cannot start Workflows. Sign in with the host-attested requester token."}</div>
             ) : (
               <>
                 <p className="hint">Input is validated as JSON and executed through the trusted host. Approval waitpoints are not bypassed.</p>

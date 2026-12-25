@@ -294,7 +294,7 @@ export function createDurableRuntimeHost(options: DurableRuntimeHostOptions) {
   async function reportResumed(record: ApprovalRecord, trigger: "manual" | "approval", resumedBy: Principal): Promise<void> {
     const actor = { id: resumedBy.id, type: resumedBy.type };
     const channel = record.decision?.provenance?.channel;
-    const facts = { trigger, approvalId: record.approvalId, ...(record.resolvedBy ? { approvedBy: { id: record.resolvedBy.id, type: record.resolvedBy.type } } : {}), ...(channel ? { approvalChannel: channel } : {}) };
+    const facts = { trigger, approvalId: record.approvalId, requesterId: record.requestedBy.id, ...(record.resolvedBy ? { approvedBy: { id: record.resolvedBy.id, type: record.resolvedBy.type } } : {}), ...(channel ? { approvalChannel: channel } : {}) };
     const key = { approvalId: record.approvalId };
     emitAuditSafely(audit, { type: "run.resumed", runId: record.runId, actor, target: { kind: "run", runId: record.runId }, key, payload: facts });
     await emit(record.runId, { type: "run.resumed", span: { kind: "run" }, key, payload: { ...facts, resumedBy: actor } });

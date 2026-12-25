@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, type StudioSession, type StudioSettings } from "../api";
+import { AdminPanel } from "../AdminPanel";
 import { CopyId } from "../copy";
 import { StatusBadge } from "../status";
 
@@ -30,11 +31,13 @@ export function SettingsPage({ session }: { session: StudioSession | null }) {
         <table className="kv">
           <tbody>
             <tr><th>Principal</th><td className="mono">{session?.identity.id ?? "—"}</td></tr>
-            <tr><th>Authority</th><td>{session?.identity.authority ?? "—"}</td></tr>
+            {session?.member ? <tr><th>Tenant</th><td>{session.member.tenant.name} <span className="mono">({session.member.tenant.id})</span></td></tr> : null}
+            {session?.member ? <tr><th>Roles</th><td>{session.member.roles.join(", ")}</td></tr> : <tr><th>Authority</th><td>{session?.identity.authority ?? "—"}</td></tr>}
             <tr><th>Execute</th><td>{session?.capabilities.execute ? "yes" : "no"}</td></tr>
             <tr><th>Review</th><td>{session?.capabilities.resolveApprovals ? "yes" : "no"}</td></tr>
           </tbody>
         </table>
+        {session?.member?.roles.includes("admin") ? <AdminPanel ownId={session.identity.id} /> : null}
       </div>
       <div className="panel">
         <h2>Governance</h2>

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { api, type StudioMutationResult, type StudioRunDetail, type StudioWorkflowNode } from "../api";
+import { api, StudioApiError, type StudioMutationResult, type StudioRunDetail, type StudioWorkflowNode } from "../api";
 import { CaseWorkspace, OutboxRecord } from "../CaseWorkspace";
 import { CopyId } from "../copy";
 import { ExecutionBanner, isActive } from "../Execution";
@@ -21,11 +21,14 @@ function classifyExternal(action: NonNullable<StudioRunDetail["durable"]>["exter
 
 export function RunDetailPage({
   runId,
-  canExecute,
+  canExecute: mayExecute,
+  ownerOnly,
   refreshKey,
 }: {
   runId: string;
   canExecute: boolean;
+  /** Hosted mode: the signed-in person. Only the requester of a Run may continue it. */
+  ownerOnly?: string;
   refreshKey: number;
 }) {
   const [detail, setDetail] = useState<StudioRunDetail | null>(null);
@@ -34,6 +37,7 @@ export function RunDetailPage({
   const [mode, setMode] = useState<GraphMode>("execution");
   const [actionError, setActionError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const canExecute = mayExecute && (ownerOnly === undefined || detail?.durable?.requester?.id === ownerOnly);
 
   useEffect(() => {
     let current = true;
@@ -50,7 +54,10 @@ export function RunDetailPage({
   useEffect(() => {
     if (!working) return;
     // A worker changes the Run in another process, so follow it until it stops.
-    const timer = setInterval(() => { api.run(runId).then(setDetail).catch(() => undefined); }, 2_000);
+    const timer = setInterval(() => { api.run(runId).then(setDetail).catch((err: unknown) => {
+      // A short outage keeps the last state. A refusal means that this session may not see it any more.
+      if (err instanceof StudioApiError && (err.status === 403 || err.status === 404)) { setDetail(null); setError(err.message); }
+    }); }, 2_000);
     return () => clearInterval(timer);
   }, [runId, working]);
 
@@ -163,7 +170,7 @@ export function RunDetailPage({
       </header>
       {execution && execution.state !== "done" ? <ExecutionBanner job={execution} /> : null}
       {continuationBlock ? <div className="banner">{continuationBlock}</div> : null}
-      {!canExecute ? <div className="banner">Resume uses the original requester host. Sign in with that identity; the reviewer is not substituted.</div> : null}
+      {!canExecute ? <div className="banner">{ownerOnly ? "Only the requester of this Run can resume or retry it." : "Resume uses the original requester host. Sign in with that identity; the reviewer is not substituted."}</div> : null}
       {unresolved && !canRetry && !working ? <div className="banner warn">An external outcome is unresolved. Studio will not offer a generic retry. Inspect the journaled action and recover through the canonical host if the provider state is known.</div> : null}
       {actionError ? <div className="error">{actionError}</div> : null}
       <div className="inspector-grid">

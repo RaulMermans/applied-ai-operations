@@ -21,11 +21,13 @@ export function ApprovalsPage({
   canReview,
   canExecute = false,
   sessionId,
+  hosted = false,
 }: {
   selectedId?: string;
   canReview: boolean;
   canExecute?: boolean;
   sessionId?: string;
+  hosted?: boolean;
 }) {
   const [rows, setRows] = useState<StudioApproval[] | null>(null);
   const [detail, setDetail] = useState<StudioApprovalDetail | null>(null);
@@ -104,7 +106,7 @@ export function ApprovalsPage({
       : sessionId === detail.requestedBy.id && !detail.allowSelfApproval
         ? "Self-approval is not permitted. You requested this change; a different reviewer must decide."
         : !canReview
-          ? "Reviewer role required. Sign in with the host-attested reviewer identity to decide."
+          ? hosted ? "Reviewer role required. Your organization gives it to you." : "Reviewer role required. Sign in with the host-attested reviewer identity to decide."
           : undefined;
   // An Outbox decision that departs from the proposal must say why. Other Approvals keep their one-click decision.
   const needsReason = Boolean(detail?.outbox) && !reason.trim();
@@ -176,7 +178,7 @@ export function ApprovalsPage({
             {detail.outbox && detail.status !== "pending" ? <OutboxRecord outbox={detail.outbox} /> : null}
             {detail.outbox && detail.status === "pending" && (detail.outbox.remote || detail.outbox.autoResume) ? (
               <div className="banner">
-                {detail.outbox.remote ? <p><RemoteRequest remote={detail.outbox.remote} />{canExecute ? <> <button className="btn" type="button" disabled={busy} onClick={() => void sendRemote()}>Send new links</button></> : null}</p> : null}
+                {detail.outbox.remote ? <p><RemoteRequest remote={detail.outbox.remote} />{canExecute && (!hosted || sessionId === detail.requestedBy.id) ? <> <button className="btn" type="button" disabled={busy} onClick={() => void sendRemote()}>Send new links</button></> : null}</p> : null}
                 {detail.outbox.autoResume ? <p>This Workflow continues as soon as the change is approved.</p> : null}
               </div>
             ) : null}

@@ -28,7 +28,7 @@ describe("1. crash between approval and resume", () => {
     expect(stack.espo).toMatchObject({ puts: 1, applied: 1, account: { type: "Partner", versionNumber: 5 } });
     const audit = await stack.audit("run.one");
     expect(audit.map((event) => event.type)).toEqual(COMPLETE_AUDIT);
-    expect(audit.find((event) => event.type === "run.resumed")?.payload).toMatchObject({ trigger: "approval" });
+    expect(audit.find((event) => event.type === "run.resumed")).toMatchObject({ actor: { id: "worker:worker.a", type: "service" }, payload: { trigger: "approval" } });
   });
 });
 

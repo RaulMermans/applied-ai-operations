@@ -71,7 +71,7 @@ export const AUDIT_EVENT_PAYLOAD_SCHEMAS = {
   /** Authorization denied the Tool invocation; the handler was never invoked. */
   "tool.access.denied": z.object({ toolExecutionId: identifierSchema, attempt: positive, nodeId: NodeIdSchema.optional(), permissionClasses: PermissionClassesSchema, agentRef: ToolAgentRefSchema.optional(), reasonCode: AuditCodeSchema }).strict(),
   /** A waiting Run continued after approval. The actor resumed it; `approvedBy` decided. For `approval` the actor is AAO's auto-resume service (ADR-049). */
-  "run.resumed": z.object({ trigger: z.enum(["manual", "approval"]), approvalId: ApprovalIdSchema, approvedBy: PrincipalSchema.optional(), approvalChannel: identifierSchema.max(64).optional() }).strict(),
+  "run.resumed": z.object({ trigger: z.enum(["manual", "approval"]), approvalId: ApprovalIdSchema, /** Whose Run it is. Absent in records written before ADR-052. */ requesterId: PrincipalSchema.shape.id.optional(), approvedBy: PrincipalSchema.optional(), approvalChannel: identifierSchema.max(64).optional() }).strict(),
   /** A failed governed external write is retried under its existing Approval. The actor is a person, or AAO's retry service on a leased worker (ADR-051). `basis` is why that cannot repeat a completed write. */
   "run.external_retry.requested": z.object({ nodeId: NodeIdSchema, approvalId: ApprovalIdSchema, retry: positive, basis: ExternalRetryBasisSchema }).strict(),
   /** A worker took over a Run whose previous worker lost its lease (ADR-051). The actor is the new worker. `occurredAt` is when the lease was claimed. */

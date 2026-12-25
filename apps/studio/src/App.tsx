@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react
 import {
   Activity, Boxes, ClipboardCheck, Gauge, LayoutDashboard, LogOut, Plug, RefreshCw, ScrollText, Settings, Shield,
 } from "lucide-react";
-import { api, StudioApiError, type StudioProject, type StudioSession } from "./api";
+import { api, onSessionEnded, StudioApiError, type StudioProject, type StudioSession } from "./api";
 import { ApprovalsPage } from "./pages/ApprovalsPage";
 import { AuditPage } from "./pages/AuditPage";
 import { EvaluationsPage } from "./pages/EvaluationsPage";
@@ -71,6 +71,22 @@ export function App() {
   const [projectError, setProjectError] = useState<string | null>(null);
   const [controlError, setControlError] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [hosted, setHosted] = useState(false);
+
+  const forget = useCallback((error?: unknown) => {
+    // Everything on screen came from the old session, so it goes with it.
+    if (error instanceof StudioApiError) setHosted(error.code === "AUTH_REQUIRED");
+    setAuthed(false);
+    setSession(null);
+    setProject(null);
+    setProjectError(null);
+    setControlError(null);
+  }, []);
+  useEffect(() => {
+    // A refused local token is not the end of a session. It has its own message.
+    onSessionEnded((error) => { if (error.code === "AUTH_REQUIRED") forget(error); });
+    return () => onSessionEnded(undefined);
+  }, [forget]);
 
   useEffect(() => {
     const onHash = () => setRoute(parseRoute(window.location.hash));
@@ -89,22 +105,25 @@ export function App() {
         setProjectError(null);
       } catch (error) {
         if (error instanceof StudioApiError && error.status === 401) {
-          setAuthed(false);
-          setSession(null);
+          forget(error);
           return;
         }
+        if (error instanceof StudioApiError && error.status === 403) setProject(null);
         setProjectError(error instanceof Error ? error.message : "Project unavailable");
       }
     } catch (error) {
       if (error instanceof StudioApiError && error.status === 401) {
-        setAuthed(false);
-        setSession(null);
-        setControlError(null);
+        forget(error);
         return;
+      }
+      if (error instanceof StudioApiError && error.status === 403) {
+        setAuthed(null);
+        setSession(null);
+        setProject(null);
       }
       setControlError(error instanceof Error ? error.message : "Control plane unavailable");
     }
-  }, []);
+  }, [forget]);
 
   useEffect(() => { void loadSession(); }, [loadSession, refreshKey]);
 
@@ -119,6 +138,23 @@ export function App() {
       setProject(await api.project());
     } catch (error) {
       setLoginError(error instanceof Error ? error.message : "Authentication failed");
+    }
+  };
+
+  const signOut = async () => {
+    if (session?.boundHost !== "hosted-oidc") {
+      await api.logout().catch(() => undefined);
+      forget();
+      return;
+    }
+    try {
+      await api.signOut();
+      setHosted(true);
+      forget();
+    } catch (error) {
+      if (error instanceof StudioApiError && error.status === 401) return;
+      // The cookie may still be valid, so do not claim that the person is signed out.
+      setProjectError("Sign out failed. You are still signed in. Try again.");
     }
   };
 
@@ -141,9 +177,25 @@ export function App() {
       <div className="login">
         <div className="login-card">
           <h1>Studio unavailable</h1>
-          <p>The local control plane did not accept this inspection request. This is not treated as a failed login.</p>
+          <p>The control plane did not accept this inspection request. This is not treated as a failed login.</p>
           <div className="error">{controlError}</div>
           <button className="btn" type="button" onClick={() => { setControlError(null); void loadSession(); }}>Retry</button>
+        </div>
+      </div>
+    );
+  }
+
+  if (authed === false && hosted) {
+    return (
+      <div className="login">
+        <div className="login-card">
+          <div className="wordmark" style={{ padding: 0 }}>
+            <img className="mark-icon" src={`${import.meta.env.BASE_URL}aao-icon.png`} alt="" aria-hidden="true" />
+            <div><strong>AAO</strong><small>STUDIO</small></div>
+          </div>
+          <h1>Sign in</h1>
+          <p>Use your organization account. Your organization decides your tenant and roles.</p>
+          <a className="btn btn-primary" href={`/auth/login?returnTo=${encodeURIComponent(`/studio${window.location.hash}`)}`}>Sign in</a>
         </div>
       </div>
     );
@@ -172,7 +224,7 @@ export function App() {
     );
   }
 
-  if (authed === null) return <div className="loading">Connecting to the local control plane…</div>;
+  if (authed === null) return <div className="loading">Connecting to the control plane…</div>;
 
   return (
     <div className="app">
@@ -197,7 +249,13 @@ export function App() {
         <header className="topbar">
           <div className="topbar-meta">
             <span className="workspace">{project?.name ?? "AAO"}</span>
-            <span className="crumb">{session?.identity.id} · {session?.identity.authority}</span>
+            {session?.member ? (
+              <>
+                <span className="crumb" title={session.identity.id}>{session.member.displayName ?? session.identity.id}</span>
+                <span className="crumb">Tenant: {session.member.tenant.name}</span>
+                {session.member.roles.map((role) => <span className="badge badge-neutral" key={role}>{role}</span>)}
+              </>
+            ) : <span className="crumb">{session?.identity.id} · {session?.identity.authority}</span>}
             <span className="banner"><strong>{project?.provenance.label}</strong></span>
           </div>
           <div className="topbar-actions">
@@ -207,7 +265,7 @@ export function App() {
               <RefreshCw size={14} /> Refresh
             </button>
             {session?.boundHost === "hosted-demo" ? <span className="crumb">Public demo · read only</span> : (
-              <button className="btn" type="button" onClick={() => { void api.logout().finally(() => { setAuthed(false); setSession(null); }); }}>
+              <button className="btn" type="button" onClick={() => void signOut()}>
                 <LogOut size={14} /> Sign out
               </button>
             )}
@@ -218,19 +276,19 @@ export function App() {
             <div>
               <h1>{title}</h1>
               {route.name === "overview" ? (
-                <p>{session?.boundHost === "hosted-demo" ? "Explore synthetic workflow, execution and governance evidence. This hosted demonstration cannot execute or approve operations." : project?.operations.enabled ? "Canonical Framework execution through the trusted project host." : "Inspection session. Mutations require a host-attested requester or reviewer token."}</p>
+                <p>{session?.boundHost === "hosted-demo" ? "Explore synthetic workflow, execution and governance evidence. This hosted demonstration cannot execute or approve operations." : project?.operations.enabled ? session?.member ? "Workers run each Workflow for the person who started it." : "Canonical Framework execution through the trusted project host." : "Inspection session. Mutations require a host-attested requester or reviewer token."}</p>
               ) : null}
             </div>
           </div>
           {projectError ? <div className="error">Project source unavailable: {projectError}</div> : null}
           {route.name === "overview" ? <OverviewPage key={refreshKey} /> : null}
-          {route.name === "workflows" ? <WorkflowsPage key={refreshKey} selectedId={route.id} project={project} canExecute={session?.capabilities.execute === true} /> : null}
+          {route.name === "workflows" ? <WorkflowsPage key={refreshKey} selectedId={route.id} project={project} hosted={Boolean(session?.member)} canExecute={session?.capabilities.execute === true} /> : null}
           {route.name === "runs" && !route.id ? <RunsPage key={refreshKey} /> : null}
-          {route.name === "runs" && route.id ? <RunDetailPage key={refreshKey} runId={route.id} canExecute={session?.capabilities.execute === true} refreshKey={refreshKey} /> : null}
-          {route.name === "approvals" ? <ApprovalsPage key={refreshKey} selectedId={route.id} canExecute={session?.capabilities.execute === true} canReview={session?.capabilities.resolveApprovals === true} sessionId={session?.identity.id} /> : null}
+          {route.name === "runs" && route.id ? <RunDetailPage key={refreshKey} runId={route.id} canExecute={session?.capabilities.execute === true} ownerOnly={session?.member ? session.identity.id : undefined} refreshKey={refreshKey} /> : null}
+          {route.name === "approvals" ? <ApprovalsPage key={refreshKey} selectedId={route.id} canExecute={session?.capabilities.execute === true} canReview={session?.capabilities.resolveApprovals === true} sessionId={session?.identity.id} hosted={Boolean(session?.member)} /> : null}
           {route.name === "integrations" ? <IntegrationsPage key={refreshKey} selectedId={route.id} /> : null}
           {route.name === "packs" ? <PacksPage key={refreshKey} selectedId={route.id} companyId={route.companyId} /> : null}
-          {route.name === "evaluations" ? <EvaluationsPage key={refreshKey} selectedId={route.id} caseId={route.caseId} canExecute={session?.capabilities.execute === true} /> : null}
+          {route.name === "evaluations" ? <EvaluationsPage key={refreshKey} selectedId={route.id} caseId={route.caseId} canExecute={session?.capabilities.execute === true && !session.member} /> : null}
           {route.name === "audit" ? <AuditPage key={refreshKey} /> : null}
           {route.name === "settings" ? <SettingsPage key={refreshKey} session={session} /> : null}
         </main>

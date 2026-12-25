@@ -70,7 +70,7 @@ export const TRACE_EVENT_PAYLOAD_SCHEMAS = {
 
   "node.started": z.object({ kind: NodeKindSchema, step: positive, attempt: positive, maxAttempts: positive, stateRevision: count, recoveryReplay: z.boolean() }).strict(),
   /** A waiting Run continued after its Approval was approved. `approval` means the Approval Node's own auto-resume policy continued it (ADR-049). */
-  "run.resumed": z.object({ trigger: z.enum(["manual", "approval"]), resumedBy: PrincipalSchema, approvalId: ApprovalIdSchema, approvedBy: PrincipalSchema.optional(), approvalChannel: identifierSchema.max(64).optional() }).strict(),
+  "run.resumed": z.object({ trigger: z.enum(["manual", "approval"]), resumedBy: PrincipalSchema, approvalId: ApprovalIdSchema, /** Whose Run it is. Absent in records written before ADR-052. */ requesterId: PrincipalSchema.shape.id.optional(), approvedBy: PrincipalSchema.optional(), approvalChannel: identifierSchema.max(64).optional() }).strict(),
   /** A FAILED Run was reopened at its failed governed external write, on a person's request (ADR-049) or by AAO's bounded automatic retry (ADR-051). It supersedes the preceding `run.failed`. */
   "run.reopened": z.object({ failedStep: positive, retry: positive, requestedBy: PrincipalSchema, approvalId: ApprovalIdSchema }).strict(),
   /** Another worker took over this Run after the previous worker lost its lease (ADR-051). */
