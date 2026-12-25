@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import {
   ApprovalRecordSchema,
   RunRecordSchema,
-  TRACE_TERMINAL_EVENT_TYPES,
+  currentTerminalEvent,
   WorkflowSchema,
   canonicalJsonStringify,
   isJsonSafe,
@@ -850,9 +850,7 @@ export function projectTraceInspection(
     workflowId: first.workflowId,
     workflowVersion: first.workflowVersion,
     events: [...events],
-    terminal: events.find((e) =>
-      (TRACE_TERMINAL_EVENT_TYPES as readonly string[]).includes(e.type)
-    ),
+    terminal: currentTerminalEvent(events),
   };
   const boundedEvents = traceRun.events.slice(0, maxEvents).map(projectSingleTraceEvent);
   const truncated = traceRun.events.length > maxEvents;

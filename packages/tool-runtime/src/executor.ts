@@ -221,7 +221,7 @@ export async function executeTool(params: ExecuteToolParams): Promise<ToolExecut
       const reused = ToolResultSchema.safeParse({ schemaVersion: 1, toolExecutionId, toolRef: { ...toolRef }, output: clone(output) });
       if (!reused.success) throw new Error("Tool Runtime produced a result that fails ToolResultSchema.");
       try {
-        await admission.persistOutcome({ proposal, approval, outcome: "confirmed", invocationState: admission.prior?.providerInvocationState ?? "reconciled", recoveryStatus: "reused_result", evidence: output });
+        await admission.persistOutcome({ proposal, approval, outcome: "confirmed", invocationState: admission.prior?.providerInvocationState ?? "reconciled", recoveryStatus: admission.prior?.recoveryStatus === "reconciled" ? "reconciled" : "reused_result", evidence: output });
       } catch { /* reuse does not require a journal rewrite */ }
       if (observer) await notify(observer, "completed", { toolRef, toolExecutionId, permissionClasses });
       return { ok: true, result: reused.data, authorization };

@@ -1,12 +1,12 @@
 import { createAgentNodeExecutor } from "@aao/agent-runtime";
-import { createApprovalEngine, createApprovalNodeExecutor, continueApprovedWorkflow, type ApprovalEditRequest } from "@aao/approval";
+import { createApprovalEngine, createApprovalNodeExecutor, continueApprovedWorkflow, type ApprovalDecisionOptions, type ApprovalEditRequest } from "@aao/approval";
 import { authorizationContextFromAuthority, type AuthorizationContext } from "@aao/authorization";
-import { emitAuditSafely, type ApprovalRecord, type AuditPort, type ExternalActionRecord, type GovernanceConfiguration, type JsonValue, type ModelPolicySpec, type NodeKind, type Principal, type ReliabilityPolicy, type RunState, type Workflow } from "@aao/contracts";
-import { DurabilityError, createDurableRuntimeHost, inspectDurableRun, listDurableApprovals, listDurableRuns, type DurabilityStore, type DurableApprovalInspection, type DurableRunInspection, type DurableRunResult } from "@aao/durability";
+import { emitAuditSafely, type ApprovalProvenance, type ApprovalRecord, type AuditPort, type ExternalActionRecord, type GovernanceConfiguration, type JsonValue, type ModelPolicySpec, type NodeKind, type Principal, type ReliabilityPolicy, type RunState, type Workflow } from "@aao/contracts";
+import { DurabilityError, createDurableRuntimeHost, inspectDurableRun, listDurableApprovals, listDurableRuns, type DurabilityStore, type DurableApprovalInspection, type DurableRunInspection, type DurableRunResult, type ExternalRetryAdmission } from "@aao/durability";
 import { createGovernanceRegistry, resolveAuthority, type GovernanceRegistry } from "@aao/governance";
 import { createModelNodeExecutor, type ModelAdapterDefinition } from "@aao/model-runtime";
 import { createDeterministicNodeExecutor, createNodeRegistry, createSystemClock, executeWorkflow, finalOutputExecutor, type DeterministicExecutor, type NodeExecutor, type RuntimeClock, type RuntimeExecutionState, type RuntimeTracePort, type WorkflowExecutionResult } from "@aao/runtime";
-import { createToolNodeExecutor, createToolRegistry, deriveToolExecutionId, isOpenExternalPrior, type ExternalExecutionAdmission, type ToolAuthorizationTarget, type ToolRegistry } from "@aao/tool-runtime";
+import { createToolNodeExecutor, createToolRegistry, deriveToolExecutionId, isOpenExternalPrior, reconcileExternalAction, type ExternalExecutionAdmission, type ToolAuthorizationTarget, type ToolRegistry } from "@aao/tool-runtime";
 import { compileWorkflow } from "@aao/workflow-dsl";
 import { defineGovernance, defineWorkflow, type ToolDefinition } from "./definitions.js";
 import { asWorkflowResult, fingerprintHostBindings } from "./durable.js";
@@ -95,15 +95,34 @@ export interface PreparedWorkflow {
   /** Continues a Run waiting for Approval through the canonical Approval bridge. A still-pending Approval stays a canonical failure. */
   continue(execution: RuntimeExecutionState): Promise<WorkflowExecutionResult>;
   /** Resumes a durable Run by identity from persisted truth. Unavailable without durability. */
-  resume(runId: string): Promise<WorkflowExecutionResult>;
+  resume(runId: string, options?: ResumeWorkflowOptions): Promise<WorkflowExecutionResult>;
 }
+
+/**
+ * Why the trusted host resumes a Run (ADR-049). Omitted: the original resume,
+ * without resume evidence.
+ *
+ * - `manual`: the requester continues a decided Approval. Recorded in Audit.
+ * - `approval`: AAO continues it because the Approval Node sets
+ *   `autoResumeOnApproval: true`. Refused otherwise. Recorded as the service
+ *   `aao.auto-resume`, separate from the person who approved.
+ * - `retry`: the requester retries the failed external write of a FAILED Run
+ *   under the same Approval. Refused unless it is proven that the write did
+ *   not take effect. If it did, the retry confirms it without writing.
+ */
+export interface ResumeWorkflowOptions {
+  trigger: "manual" | "approval" | "retry";
+}
+
+/** The attributable identity of a policy-driven resume. It holds no authority: the Run still acts as its requester. */
+const AUTO_RESUME_PRINCIPAL: Principal = Object.freeze({ id: "aao.auto-resume", type: "service" });
 
 /** A small façade over the canonical Approval Engine. Records are immutable; there is no direct mutation. */
 export interface AAOApprovals {
   get(approvalId: string): ApprovalRecord | undefined;
   /** `approver` is a host-attested human principal. Eligibility and self-approval rules are the Approval Engine's; its canonical `ApprovalError` (with `code`) is thrown unchanged. */
-  approve(approvalId: string, approver: Principal, options?: { reason?: string }): ApprovalRecord;
-  reject(approvalId: string, approver: Principal, options?: { reason?: string }): ApprovalRecord;
+  approve(approvalId: string, approver: Principal, options?: { reason?: string; provenance?: ApprovalProvenance }): ApprovalRecord;
+  reject(approvalId: string, approver: Principal, options?: { reason?: string; provenance?: ApprovalProvenance }): ApprovalRecord;
   /**
    * Approves a corrected subject (ADR-048). Only fields in the Approval
    * Node's `editPolicy` can change. `proposed` must be the exact subject that
@@ -112,7 +131,7 @@ export interface AAOApprovals {
   approveWithEdits(
     approvalId: string,
     approver: Principal,
-    edit: { revision: number; proposed: JsonValue; changes: readonly { path: string; value: string | number | boolean }[]; reason: string },
+    edit: { revision: number; proposed: JsonValue; changes: readonly { path: string; value: string | number | boolean }[]; reason: string; provenance?: ApprovalProvenance },
   ): ApprovalRecord;
   /** Bounded local listing of persisted Approvals. Empty without durability. */
   list(): readonly DurableApprovalInspection[];
@@ -322,7 +341,8 @@ export function createAAO(options: AAOOptions): AAOApp {
           if (isOpenExternalPrior(current)) {
             throw new Error("unresolved");
           }
-          await write({ ...current, intentStatus: "recorded", providerInvocationState: current.providerInvocationState });
+          // A new attempt starts clean: a stale "rejected" outcome would hide a crash during this one.
+          await write({ ...withoutOutcome(current), intentStatus: "recorded", providerInvocationState: "not_called" });
         },
         persistInvocation: async (proposal, approval) => {
           const current = await base(approval, proposal);
@@ -330,7 +350,7 @@ export function createAAO(options: AAOOptions): AAOApp {
           if (isOpenExternalPrior(current) && current.providerInvocationState === "called") {
             throw new Error("unresolved");
           }
-          await write({ ...current, intentStatus: "invoked", providerInvocationState: "called" });
+          await write({ ...withoutOutcome(current), intentStatus: "invoked", providerInvocationState: "called" });
         },
         persistOutcome: async (input) => {
           const current = await base(input.approval, input.proposal);
@@ -357,6 +377,33 @@ export function createAAO(options: AAOOptions): AAOApp {
       return admission;
     }
     : undefined;
+  /**
+   * Decides whether a failed external write may be retried (ADR-049). It
+   * reads the journal and, only for an unknown outcome, the target system.
+   * It never writes to the target.
+   */
+  const admitExternalRetry = async ({ runId, nodeId }: { runId: string; nodeId: string }): Promise<ExternalRetryAdmission> => {
+    const refuse = (code: Extract<ExternalRetryAdmission, { ok: false }>["code"]): ExternalRetryAdmission => ({ ok: false, code });
+    const toolExecutionId = deriveToolExecutionId(runId, nodeId);
+    const record = (await listExternalActions?.(runId))?.find((item) => item.toolExecutionId === toolExecutionId);
+    if (!record || !persistExternalAction || !eligibleExternal.has(`${record.proposal.toolRef.id}@${record.proposal.toolRef.version}`)) return refuse("DURABILITY_RETRY_NOT_ALLOWED");
+    const approval = approvalEngine.getApproval(record.approvalId);
+    if (!approval || approval.runId !== runId || approval.status !== "approved" || approvalEngine.revalidateApproved(approval) !== undefined) return refuse("DURABILITY_RETRY_APPROVAL_INVALID");
+    const admit = (basis: Extract<ExternalRetryAdmission, { ok: true }>["basis"]): ExternalRetryAdmission => ({ ok: true, approvalId: approval.approvalId, basis });
+    if (record.outcome?.status === "confirmed") return admit("verified_applied");
+    if (record.outcome?.status === "provider_rejected") return record.outcome.reasonCode === "PRECONDITION_FAILED" ? refuse("DURABILITY_RETRY_TARGET_CHANGED") : admit("provider_rejected");
+    if (!isOpenExternalPrior(record)) return admit("not_invoked");
+    const found = await reconcileExternalAction({ tools, record });
+    if (found.status === "indeterminate") return refuse("DURABILITY_RETRY_OUTCOME_UNKNOWN");
+    const settled = { ...withoutOutcome(record), providerInvocationState: "reconciled" as const, recoveryStatus: "reconciled" as const };
+    if (found.status === "applied") {
+      await persistExternalAction({ ...settled, intentStatus: "completed", outcome: { status: "confirmed", verifiedAt: clock.now(), evidence: found.evidence } });
+      return admit("verified_applied");
+    }
+    await persistExternalAction({ ...settled, intentStatus: "blocked", outcome: { status: "provider_rejected", reasonCode: "VERIFIED_NOT_APPLIED" } });
+    return admit("verified_not_applied");
+  };
+
   nodes.register(createToolNodeExecutor({
     tools,
     resolveAuthorizationContext: governedAuthorization(governance, tools, principalForRun),
@@ -403,13 +450,16 @@ export function createAAO(options: AAOOptions): AAOApp {
           requesterForRun: (runId) => principalForRun(Object.freeze({ runId })),
           hostBindingsFingerprint,
         },
+        ...(resolveExternalExecution ? { admitExternalRetry } : {}),
       });
       return Object.freeze({
         workflow,
         planFingerprint: host.planFingerprint,
         execute: async (request: ExecuteWorkflowInput) => asWorkflowResult(await host.execute({ runId: request?.runId, initialState: request?.initialState })),
         continue: async (execution: RuntimeExecutionState) => asWorkflowResult(await host.resume(execution?.run?.runId)),
-        resume: async (runId: string) => asWorkflowResult(await host.resume(runId)),
+        resume: async (runId: string, resumeOptions?: ResumeWorkflowOptions) => asWorkflowResult(await (resumeOptions === undefined
+          ? host.resume(runId)
+          : host.resume(runId, { trigger: resumeOptions.trigger, resumedBy: resumeOptions.trigger === "approval" ? AUTO_RESUME_PRINCIPAL : principalForRun(Object.freeze({ runId })) }))),
       });
     }
     return Object.freeze({
@@ -425,8 +475,8 @@ export function createAAO(options: AAOOptions): AAOApp {
 
   const approvals: AAOApprovals = Object.freeze({
     get: (approvalId: string) => approvalEngine.getApproval(approvalId),
-    approve: (approvalId: string, approver: Principal, options?: { reason?: string }) => approvalEngine.approve(approvalId, approver, options),
-    reject: (approvalId: string, approver: Principal, options?: { reason?: string }) => approvalEngine.reject(approvalId, approver, options),
+    approve: (approvalId: string, approver: Principal, options?: ApprovalDecisionOptions) => approvalEngine.approve(approvalId, approver, options),
+    reject: (approvalId: string, approver: Principal, options?: ApprovalDecisionOptions) => approvalEngine.reject(approvalId, approver, options),
     approveWithEdits: (approvalId: string, approver: Principal, edit: ApprovalEditRequest) => approvalEngine.approveWithEdits(approvalId, approver, edit),
     list: () => (durableStore !== undefined ? listDurableApprovals(durableStore) : []),
   });
@@ -450,4 +500,10 @@ export function createAAO(options: AAOOptions): AAOApp {
   }
 
   return deepFreeze({ apiVersion: AAO_FRAMEWORK_API_VERSION, durable: durableStore !== undefined, prepareWorkflow, approvals, runs, cancel });
+}
+
+/** The journal record without the result of an earlier attempt. */
+function withoutOutcome(record: ExternalActionRecord): ExternalActionRecord {
+  const { outcome: _outcome, failureReason: _failureReason, recoveryStatus: _recoveryStatus, ...rest } = record;
+  return rest;
 }

@@ -41,14 +41,15 @@ export type RecoveryPlan =
  * that contradict the checkpoint (wrong Node, wrong state revision, gaps,
  * an unfinished operation behind the checkpoint) are corruption.
  */
-export function planRecovery(execution: RuntimeExecutionState, operations: readonly DurableOperation[], plan: CompiledWorkflowPlan, registry: NodeRegistry): RecoveryPlan {
+export function planRecovery(execution: RuntimeExecutionState, operations: readonly DurableOperation[], plan: CompiledWorkflowPlan, registry: NodeRegistry, reopenedNodeId?: string): RecoveryPlan {
   const corrupt = () => new DurabilityError("DURABILITY_CORRUPT_STATE");
   const pending: DurableOperation[] = [];
   for (const operation of operations) {
     const node = plan.nodesById[operation.nodeId];
     if (operation.runId !== execution.run.runId || !node || node.kind !== operation.kind) throw corrupt();
     if (operation.step <= execution.step) {
-      // Behind the checkpoint: its Node's outcome was already committed.
+      // Behind the checkpoint: its Node's outcome was already committed. Only a boundary that reopened this Node may hold it READY again.
+      if (operation.nodeId === reopenedNodeId && operation.status === "OUTCOME_RECORDED" && operation.outcome?.kind === "failure" && execution.nodeStatusesById[operation.nodeId] === "READY") continue;
       if (operation.status !== "OUTCOME_RECORDED" || ["PENDING", "READY"].includes(execution.nodeStatusesById[operation.nodeId] ?? "PENDING")) throw corrupt();
       continue;
     }

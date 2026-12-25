@@ -53,6 +53,8 @@ export interface DurableApprovalInspection {
   requestedAt: string;
   resolvedBy?: Principal;
   resolvedAt?: string;
+  /** The channel the decision came through, when the host recorded it. */
+  channel?: string;
 }
 
 export async function inspectDurableRun(store: DurabilityStore, runId: string): Promise<DurableRunInspection | undefined> {
@@ -125,6 +127,7 @@ export function inspectApprovalRecord(record: ApprovalRecord): DurableApprovalIn
     requestedAt: record.requestedAt,
     ...(record.resolvedBy ? { resolvedBy: record.resolvedBy } : {}),
     ...(record.resolvedAt ? { resolvedAt: record.resolvedAt } : {}),
+    ...(record.decision?.provenance ? { channel: record.decision.provenance.channel } : {}),
   };
 }
 

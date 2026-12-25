@@ -1,4 +1,4 @@
-import { RunMetricsSchema, type FailureCategory, type MetricCompleteness, type ModelPricingProfile, type NodeAttemptMetrics, type RunMetrics, type TraceEvent } from "@aao/contracts";
+import { currentTerminalEvent, RunMetricsSchema, type FailureCategory, type MetricCompleteness, type ModelPricingProfile, type NodeAttemptMetrics, type RunMetrics, type TraceEvent } from "@aao/contracts";
 import { checkTraceEvent } from "../content-policy.js";
 import { validateTrace, type TraceDiagnostic } from "../validator.js";
 import { matchPricingProfile, modelCallCostNanos, validatePricingProfiles } from "./pricing.js";
@@ -56,7 +56,7 @@ export function deriveRunMetrics(params: DeriveRunMetricsParams): RunMetricsProj
   const startedPayload = p(started);
 
   // --- Run lifecycle and latency: run.started → terminal event, never checkpoint timing. ---
-  const terminal = events.find((event) => event.type === "run.completed" || event.type === "run.failed" || event.type === "run.cancelled");
+  const terminal = currentTerminalEvent(events);
   const endedAt = terminal?.occurredAt ?? null;
   const durationMs = terminal ? ms(started.occurredAt, terminal.occurredAt) : null;
 

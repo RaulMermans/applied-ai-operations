@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { ApprovalDecisionSchema, ApprovalEditPolicySchema, ApprovalFieldPathSchema, ApprovalFieldValueSchema, ApprovalRecordSchema, PermissionClassesSchema, PrincipalSchema, RunIdSchema, NodeIdSchema, canonicalJsonStringify, emitAuditSafely, identifierSchema, isoTimestampSchema, type ApprovalDecision, type ApprovalEditPolicy, type ApprovalFieldValue, type ApprovalRecord, type ApprovalResolutionDenialCode, type AuditPort, type JsonObject, type JsonValue, type Principal } from "@aao/contracts";
+import { ApprovalDecisionSchema, ApprovalProvenanceSchema, ApprovalEditPolicySchema, ApprovalFieldPathSchema, ApprovalFieldValueSchema, ApprovalRecordSchema, PermissionClassesSchema, PrincipalSchema, RunIdSchema, NodeIdSchema, canonicalJsonStringify, emitAuditSafely, identifierSchema, isoTimestampSchema, type ApprovalDecision, type ApprovalEditPolicy, type ApprovalFieldValue, type ApprovalProvenance, type ApprovalRecord, type ApprovalResolutionDenialCode, type AuditPort, type JsonObject, type JsonValue, type Principal } from "@aao/contracts";
 import { resolveAuthority, resolveRoleMembership, type GovernanceRegistry } from "@aao/governance";
 import { continueWaitingWorkflow, isJsonSafe, type ContinueWaitingWorkflowRequest, type NodeExecutor, type RuntimeClock, type RuntimeTracePort, type WorkflowExecutionResult } from "@aao/runtime";
 
@@ -10,6 +10,12 @@ const ApprovalNodeConfigSchema = z.object({
   requiredApproverRoleIds: z.array(identifierSchema).min(1).refine((ids) => new Set(ids).size === ids.length),
   allowSelfApproval: z.boolean().optional(),
   editPolicy: ApprovalEditPolicySchema.optional(),
+  /**
+   * Lets the trusted host continue the Run as soon as this Approval is
+   * approved (ADR-049). Off by default. It is static Workflow configuration
+   * and part of the plan fingerprint, never a reviewer's or model's choice.
+   */
+  autoResumeOnApproval: z.boolean().optional(),
 }).strict();
 export type ApprovalNodeConfig = z.infer<typeof ApprovalNodeConfigSchema>;
 
@@ -39,7 +45,10 @@ const EditRequestSchema = z.object({
   proposed: z.unknown(),
   changes: z.array(z.object({ path: ApprovalFieldPathSchema, value: ApprovalFieldValueSchema }).strict()).min(1).max(32).refine((changes) => new Set(changes.map((change) => change.path)).size === changes.length),
   reason: z.string().trim().min(1).max(1_000),
+  provenance: ApprovalProvenanceSchema.optional(),
 }).strict();
+/** `provenance` is supplied by the trusted host that received the decision, never by the reviewer. */
+export interface ApprovalDecisionOptions { reason?: string; provenance?: ApprovalProvenance }
 export interface ApprovalEditRequest {
   /** State revision the original request was fingerprinted at. */
   revision: number;
@@ -47,6 +56,7 @@ export interface ApprovalEditRequest {
   proposed: JsonValue;
   changes: readonly { path: string; value: ApprovalFieldValue }[];
   reason: string;
+  provenance?: ApprovalProvenance;
 }
 export interface ApprovalFieldChange { path: string; proposed: JsonValue; approved: JsonValue }
 
@@ -190,14 +200,14 @@ export function createApprovalEngine(dependencies: { governance: GovernanceRegis
   const auditResolved = (record: ApprovalRecord) => {
     if ((record.status !== "approved" && record.status !== "rejected") || !record.resolvedBy || !record.resolvedAt) return;
     const decisionDigest = approvalDecisionDigest(record);
-    emitAuditSafely(audit, { type: "approval.resolved", runId: record.runId, actor: { id: record.resolvedBy.id, type: record.resolvedBy.type }, target: { kind: "approval", approvalId: record.approvalId }, occurredAt: record.resolvedAt, key: { approvalId: record.approvalId }, payload: { approvalId: record.approvalId, nodeId: record.nodeId, decision: record.status, requestFingerprint: record.requestFingerprint, ...(decisionDigest ? { decisionDigest } : {}) } });
+    emitAuditSafely(audit, { type: "approval.resolved", runId: record.runId, actor: { id: record.resolvedBy.id, type: record.resolvedBy.type }, target: { kind: "approval", approvalId: record.approvalId }, occurredAt: record.resolvedAt, key: { approvalId: record.approvalId }, payload: { approvalId: record.approvalId, nodeId: record.nodeId, decision: record.status, requestFingerprint: record.requestFingerprint, ...(decisionDigest ? { decisionDigest } : {}), ...(record.decision?.provenance ? { channel: record.decision.provenance.channel } : {}) } });
   };
   /** Only an attributable attempt (a well-formed principal) is auditable; the actor is the attempted resolver, never fabricated. */
-  const auditDenied = (record: ApprovalRecord, decision: "approved" | "rejected", principal: unknown, reasonCode: ApprovalResolutionDenialCode) => {
+  const auditDenied = (record: ApprovalRecord, decision: "approved" | "rejected", principal: unknown, reasonCode: ApprovalResolutionDenialCode, provenance?: ApprovalProvenance) => {
     const actor = PrincipalSchema.safeParse(principal);
     if (!actor.success) return;
     const occurredAt = dependencies.clock.now();
-    emitAuditSafely(audit, { type: "approval.resolution_denied", runId: record.runId, actor: { id: actor.data.id, type: actor.data.type }, target: { kind: "approval", approvalId: record.approvalId }, occurredAt, key: { approvalId: record.approvalId, resolverId: actor.data.id, decision, reasonCode, at: occurredAt }, payload: { approvalId: record.approvalId, nodeId: record.nodeId, attemptedDecision: decision, reasonCode } });
+    emitAuditSafely(audit, { type: "approval.resolution_denied", runId: record.runId, actor: { id: actor.data.id, type: actor.data.type }, target: { kind: "approval", approvalId: record.approvalId }, occurredAt, key: { approvalId: record.approvalId, resolverId: actor.data.id, decision, reasonCode, at: occurredAt }, payload: { approvalId: record.approvalId, nodeId: record.nodeId, attemptedDecision: decision, reasonCode, ...(ApprovalProvenanceSchema.safeParse(provenance).success ? { channel: provenance!.channel } : {}) } });
   };
   const continued = new Set<string>();
   const getApproval = (id: string) => repository.get(id);
@@ -237,18 +247,18 @@ export function createApprovalEngine(dependencies: { governance: GovernanceRegis
     if (!record.allowSelfApproval && record.requestedBy.id === parsed.data.id) return "APPROVAL_SELF_APPROVAL_FORBIDDEN";
     return undefined;
   };
-  const resolve = (id: string, status: "approved" | "rejected" | "expired" | "cancelled", principal?: Principal, evidence?: (prior: ApprovalRecord) => ApprovalDecision | undefined): ApprovalRecord => {
+  const resolve = (id: string, status: "approved" | "rejected" | "expired" | "cancelled", principal?: Principal, evidence?: (prior: ApprovalRecord) => ApprovalDecision | undefined, provenance?: ApprovalProvenance): ApprovalRecord => {
     const prior = repository.get(id);
     if (!prior) throw new ApprovalError("APPROVAL_NOT_FOUND");
     const human = status === "approved" || status === "rejected";
     if (prior.status !== "pending") {
-      if (human) auditDenied(prior, status, principal, "APPROVAL_ALREADY_RESOLVED");
+      if (human) auditDenied(prior, status, principal, "APPROVAL_ALREADY_RESOLVED", provenance);
       throw new ApprovalError("APPROVAL_ALREADY_RESOLVED");
     }
     if (human) {
       const ineligible = resolverIneligibility(prior, principal);
       if (ineligible) {
-        auditDenied(prior, status, principal, ineligible);
+        auditDenied(prior, status, principal, ineligible, provenance);
         throw new ApprovalError(ineligible);
       }
     }
@@ -260,7 +270,7 @@ export function createApprovalEngine(dependencies: { governance: GovernanceRegis
     if (!parsed.success) throw new ApprovalError("INVALID_APPROVAL_CONTEXT");
     // Atomic pending → terminal: a concurrent resolution that won first makes this one fail, never overwrite.
     if (!repository.compareAndSetResolution(id, parsed.data)) {
-      if (human) auditDenied(prior, status, principal, "APPROVAL_ALREADY_RESOLVED");
+      if (human) auditDenied(prior, status, principal, "APPROVAL_ALREADY_RESOLVED", provenance);
       throw new ApprovalError("APPROVAL_ALREADY_RESOLVED");
     }
     const stored = repository.get(id)!;
@@ -268,9 +278,10 @@ export function createApprovalEngine(dependencies: { governance: GovernanceRegis
     auditResolved(stored);
     return stored;
   };
-  const withReason = (options?: { reason?: string }) => (): ApprovalDecision | undefined => {
-    if (options?.reason === undefined) return undefined;
-    const parsed = ApprovalDecisionSchema.safeParse({ reason: options.reason });
+  const withEvidence = (options?: ApprovalDecisionOptions) => (): ApprovalDecision | undefined => {
+    if (options?.provenance !== undefined && !ApprovalProvenanceSchema.safeParse(options.provenance).success) throw new ApprovalError("INVALID_APPROVAL_CONTEXT");
+    if (options?.reason === undefined && options?.provenance === undefined) return undefined;
+    const parsed = ApprovalDecisionSchema.safeParse({ ...(options.reason !== undefined ? { reason: options.reason } : {}), ...(options.provenance ? { provenance: options.provenance } : {}) });
     if (!parsed.success) throw new ApprovalError("APPROVAL_REASON_INVALID");
     return parsed.data;
   };
@@ -282,13 +293,13 @@ export function createApprovalEngine(dependencies: { governance: GovernanceRegis
   const approveWithEdits = (id: string, principal: Principal, edit: ApprovalEditRequest): ApprovalRecord => resolve(id, "approved", principal, (prior) => {
     const parsed = EditRequestSchema.safeParse(edit);
     if (!parsed.success) throw new ApprovalError("APPROVAL_EDIT_INVALID");
-    const { revision, changes, reason } = parsed.data;
+    const { revision, changes, reason, provenance } = parsed.data;
     const proposed = parsed.data.proposed;
     if (proposed === null || typeof proposed !== "object" || Array.isArray(proposed) || !isJsonSafe(proposed)) throw new ApprovalError("APPROVAL_REQUEST_MISMATCH");
     if (fingerprintApprovalSubject(prior.runId, prior.nodeId, revision, proposed) !== prior.requestFingerprint) throw new ApprovalError("APPROVAL_REQUEST_MISMATCH");
     const approved = applyApprovalEdits(prior.editPolicy, proposed as JsonObject, changes);
-    return { reason, edit: { revision, proposed: structuredClone(proposed) as JsonObject, approved, approvedFingerprint: fingerprintApprovalSubject(prior.runId, prior.nodeId, revision, approved) } };
-  });
+    return { reason, edit: { revision, proposed: structuredClone(proposed) as JsonObject, approved, approvedFingerprint: fingerprintApprovalSubject(prior.runId, prior.nodeId, revision, approved) }, ...(provenance ? { provenance } : {}) };
+  }, edit?.provenance);
   /**
    * A stored approval is evidence, never permanent authority. Before an
    * approved record is consumed, current Governance must still allow the
@@ -302,7 +313,7 @@ export function createApprovalEngine(dependencies: { governance: GovernanceRegis
   };
   const claimContinuation = (id: string): boolean => { if (continued.has(id)) return false; continued.add(id); return true; };
   const releaseContinuation = (id: string): void => { continued.delete(id); };
-  return Object.freeze({ requestApproval, getApproval, claimContinuation, releaseContinuation, revalidateApproved, governanceFingerprint: fingerprintGovernance(dependencies.governance), approve: (id: string, principal: Principal, options?: { reason?: string }) => resolve(id, "approved", principal, withReason(options)), approveWithEdits, reject: (id: string, principal: Principal, options?: { reason?: string }) => resolve(id, "rejected", principal, withReason(options)), expire: (id: string) => resolve(id, "expired"), cancel: (id: string, principal?: Principal) => resolve(id, "cancelled", principal) });
+  return Object.freeze({ requestApproval, getApproval, claimContinuation, releaseContinuation, revalidateApproved, governanceFingerprint: fingerprintGovernance(dependencies.governance), approve: (id: string, principal: Principal, options?: ApprovalDecisionOptions) => resolve(id, "approved", principal, withEvidence(options), options?.provenance), approveWithEdits, reject: (id: string, principal: Principal, options?: ApprovalDecisionOptions) => resolve(id, "rejected", principal, withEvidence(options), options?.provenance), expire: (id: string) => resolve(id, "expired"), cancel: (id: string, principal?: Principal) => resolve(id, "cancelled", principal) });
 }
 export type ApprovalEngine = ReturnType<typeof createApprovalEngine>;
 
@@ -380,7 +391,7 @@ export async function continueApprovedWorkflow(engine: ApprovalEngine, request: 
 export async function traceApprovalResolved(trace: RuntimeTracePort | undefined, run: { runId: string; workflowId: string; workflowVersion: string }, record: ApprovalRecord): Promise<void> {
   if (!trace || record.status === "pending" || record.resolvedAt === undefined) return;
   try {
-    await trace.emit({ type: "approval.resolved", ...run, nodeId: record.nodeId, span: { kind: "run" }, key: { approvalId: record.approvalId }, payload: { approvalId: record.approvalId, status: record.status, ...(record.resolvedBy ? { resolvedBy: { id: record.resolvedBy.id, type: record.resolvedBy.type } } : {}), resolvedAt: record.resolvedAt } });
+    await trace.emit({ type: "approval.resolved", ...run, nodeId: record.nodeId, span: { kind: "run" }, key: { approvalId: record.approvalId }, payload: { approvalId: record.approvalId, status: record.status, ...(record.resolvedBy ? { resolvedBy: { id: record.resolvedBy.id, type: record.resolvedBy.type } } : {}), resolvedAt: record.resolvedAt, ...(record.decision?.provenance ? { channel: record.decision.provenance.channel } : {}) } });
   } catch {
     // Observability failure is never execution truth.
   }

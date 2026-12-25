@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { TRACE_TERMINAL_EVENT_TYPES, type TraceEvent } from "@aao/contracts";
+import { TRACE_TERMINAL_EVENT_TYPES, currentTerminalEvent, type TraceEvent } from "@aao/contracts";
 import { checkTraceEvent, compareTraceWithExecution, validateTrace } from "@aao/observability";
 import { evidenceRefs } from "../evidence.js";
 import { assertion, gradeError, judged, zodConfig, type EvalGrader } from "../grader.js";
@@ -43,8 +43,11 @@ export function createTraceContractGrader(): EvalGrader<Config> {
       const validation = validateTrace(trace, config.expectedRunStatus ? { runStatus: config.expectedRunStatus } : {});
       const assertions = [assertion("trace.valid", validation.valid, { reasonCode: validation.issues[0]?.code, evidenceRefs: validation.valid ? [] : issueRefs(validation.issues) })];
       if (config.requireTerminal) {
+        const terminal = currentTerminalEvent(valid);
         const terminals: TraceEvent[] = valid.filter((event) => TRACE_TERMINAL_EVENT_TYPES.includes(event.type));
-        assertions.push(assertion("trace.terminal", terminals.length === 1, { reasonCode: "TRACE_TERMINAL_EVENT_MISSING", evidenceRefs: terminals.map((event) => evidenceRefs.traceEvent(event.runId, event.sequence)) }));
+        // Exactly one terminal event holds. Each `run.reopened` supersedes one earlier `run.failed`.
+        const superseded = valid.filter((event) => event.type === "run.reopened").length;
+        assertions.push(assertion("trace.terminal", terminal !== undefined && terminals.length - superseded === 1, { reasonCode: "TRACE_TERMINAL_EVENT_MISSING", evidenceRefs: terminals.map((event) => evidenceRefs.traceEvent(event.runId, event.sequence)) }));
       }
       if (config.compareWithExecution) {
         const comparison = compareTraceWithExecution(trace, evidence.execution as unknown as Parameters<typeof compareTraceWithExecution>[1]);

@@ -69,6 +69,10 @@ export const TRACE_EVENT_PAYLOAD_SCHEMAS = {
   "run.cancelled": z.object({ code: TraceCodeSchema, nodeId: NodeIdSchema.optional(), stateRevision: count, steps: count }).strict(),
 
   "node.started": z.object({ kind: NodeKindSchema, step: positive, attempt: positive, maxAttempts: positive, stateRevision: count, recoveryReplay: z.boolean() }).strict(),
+  /** A waiting Run continued after its Approval was approved. `approval` means the Approval Node's own auto-resume policy continued it (ADR-049). */
+  "run.resumed": z.object({ trigger: z.enum(["manual", "approval"]), resumedBy: PrincipalSchema, approvalId: ApprovalIdSchema, approvedBy: PrincipalSchema.optional(), approvalChannel: identifierSchema.max(64).optional() }).strict(),
+  /** A FAILED Run was reopened at its failed governed external write, on a person's request (ADR-049). It supersedes the preceding `run.failed`. */
+  "run.reopened": z.object({ failedStep: positive, retry: positive, requestedBy: PrincipalSchema, approvalId: ApprovalIdSchema }).strict(),
   "node.completed": z.object({ kind: NodeKindSchema, step: positive, attemptCount: positive, stateRevisionBefore: count, stateRevisionAfter: count, outcomeSource: z.enum(["executor", "recovered", "approval_resolution"]) }).strict(),
   "node.failed": z.object({ kind: NodeKindSchema, step: positive, attemptCount: positive, code: TraceCodeSchema, category: FailureCategorySchema.optional(), retryable: z.boolean().optional(), causeCode: TraceCodeSchema.optional(), executorFailure: ExecutorFailureTraceSchema.optional() }).strict(),
   "node.waiting": z.object({ kind: NodeKindSchema, step: positive, waitKind: z.literal("approval"), referenceId: identifierSchema }).strict(),
@@ -98,7 +102,7 @@ export const TRACE_EVENT_PAYLOAD_SCHEMAS = {
 
   /** The approval subject and its payload are never traced; `requestFingerprint` binds the request without copying it. */
   "approval.requested": z.object({ approvalId: ApprovalIdSchema, step: positive, requestedBy: PrincipalSchema, requiredApproverRoleIds: z.array(identifierSchema).min(1).max(64), permissionClasses: PermissionClassesSchema, allowSelfApproval: z.boolean(), requestFingerprint: hex64 }).strict(),
-  "approval.resolved": z.object({ approvalId: ApprovalIdSchema, status: z.enum(["approved", "rejected", "expired", "cancelled"]), resolvedBy: PrincipalSchema.optional(), resolvedAt: isoTimestampSchema }).strict(),
+  "approval.resolved": z.object({ approvalId: ApprovalIdSchema, status: z.enum(["approved", "rejected", "expired", "cancelled"]), resolvedBy: PrincipalSchema.optional(), resolvedAt: isoTimestampSchema, channel: identifierSchema.max(64).optional() }).strict(),
 
   "checkpoint.created": z.object({ checkpointId: CheckpointIdSchema, checkpointSequence: count, runStatus: RunStatusSchema, stateRevision: count, step: count, currentNodeId: NodeIdSchema.optional(), planFingerprint: hex64 }).strict(),
 
@@ -143,8 +147,14 @@ export const TRACE_EVENT_STATUS: Readonly<Partial<Record<TraceEventType, TraceSt
   "recovery.blocked": "blocked",
 });
 
-/** Terminal Run events. At most one per trace. */
+/** Terminal Run events. At most one per trace, unless `run.reopened` supersedes a `run.failed`. */
 export const TRACE_TERMINAL_EVENT_TYPES: readonly TraceEventType[] = Object.freeze(["run.completed", "run.failed", "run.cancelled"]);
+
+/** The terminal event that still holds: none if the Run was reopened after it. */
+export function currentTerminalEvent<T extends { type: string }>(events: readonly T[]): T | undefined {
+  const last = [...events].reverse().find((event) => event.type === "run.reopened" || (TRACE_TERMINAL_EVENT_TYPES as readonly string[]).includes(event.type));
+  return last?.type === "run.reopened" ? undefined : last;
+}
 
 // --- Span references (semantic span identity; the recorder derives span ids) ------------
 

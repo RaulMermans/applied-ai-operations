@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { TRACE_TERMINAL_EVENT_TYPES, ToolIdSchema, entityVersionSchema, type RunStatus, type TraceEvent } from "@aao/contracts";
+import { currentTerminalEvent, ToolIdSchema, entityVersionSchema, type RunStatus, type TraceEvent } from "@aao/contracts";
 import { checkTraceEvent, validateTrace } from "@aao/observability";
 import { evidenceRefs, type DeepReadonly, type EvalEvidenceBundle } from "./evidence.js";
 import { gradeError, type GraderOutcome } from "./grader.js";
@@ -28,7 +28,7 @@ export function readTrace(evidence: DeepReadonly<EvalEvidenceBundle>, options: {
   const validation = validateTrace(raw);
   if (!validation.valid) return { ok: false, outcome: gradeError("EVAL_EVIDENCE_INVALID") };
   const events = raw.map((entry) => (checkTraceEvent(entry) as { ok: true; event: TraceEvent }).event);
-  const terminal = events.find((event) => TRACE_TERMINAL_EVENT_TYPES.includes(event.type));
+  const terminal = currentTerminalEvent(events);
   if (options.requireTerminal && terminal === undefined) return { ok: false, outcome: gradeError("EVAL_REQUIRED_EVIDENCE_INCOMPLETE") };
   const first = events[0]!;
   return { ok: true, view: { runId: first.runId, traceId: first.traceId, events, ...(terminal ? { terminal } : {}) } };
@@ -43,7 +43,7 @@ export const refs = (events: readonly TraceEvent[]) => events.slice(0, 16).map(r
  * unresolved approval wait, else RUNNING (an incomplete Run).
  */
 export function runStatusFromTrace(events: readonly TraceEvent[]): RunStatus {
-  const terminal = events.find((event) => TRACE_TERMINAL_EVENT_TYPES.includes(event.type));
+  const terminal = currentTerminalEvent(events);
   if (terminal) return terminal.type === "run.completed" ? "COMPLETED" : terminal.type === "run.failed" ? "FAILED" : "CANCELLED";
   const resolved = new Set(events.filter((event) => event.type === "approval.resolved").map((event) => payload(event).approvalId as string));
   const waiting = events.some((event) => event.type === "node.waiting" && !resolved.has(payload(event).referenceId as string));

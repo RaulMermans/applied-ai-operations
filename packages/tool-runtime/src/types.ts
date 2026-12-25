@@ -53,9 +53,18 @@ export interface ToolHandlerContext {
  */
 export type ToolHandlerResult = { ok: true; output: JsonValue } | { ok: false; code: string; retryable?: true };
 
+/**
+ * What a read-only check of the target proved about an earlier write whose
+ * outcome was unknown (ADR-049). `applied` carries the same output the write
+ * would have returned. Anything not proven is `indeterminate`.
+ */
+export type ToolReconcileResult = { status: "applied"; output: JsonValue } | { status: "not_applied" } | { status: "indeterminate" };
+
 /** A trusted, provider-neutral Tool implementation. Invoked at most once per Tool execution request. */
 export interface ToolHandler {
   execute(context: ToolHandlerContext): Promise<ToolHandlerResult>;
+  /** Optional, for `external_side_effect` Tools. It must only read. Without it, an unknown outcome stays blocked. */
+  reconcile?(context: ToolHandlerContext): Promise<ToolReconcileResult>;
 }
 
 /**

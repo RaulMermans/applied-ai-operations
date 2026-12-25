@@ -88,6 +88,9 @@ export function validateAuditStream(events: readonly unknown[], options: { strea
       case "approval.resolution_denied":
         if (!requested.has(approvalId!)) add("AUDIT_EVENT_ORDER_VIOLATION", index);
         break;
+      case "run.resumed":
+        if (!resolved.has(approvalId!)) add("AUDIT_EVENT_ORDER_VIOLATION", index);
+        break;
       case "run.cancellation.requested":
         cancellationRequested = true;
         break;

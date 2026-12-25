@@ -61,7 +61,7 @@ export { validateRuntimeInput } from "./runtime-input-validation.js";
 export { validateNodeExecutionResult } from "./node-result-validation.js";
 export { cloneJsonValue, isJsonSafe, JSON_SAFETY_LIMITS } from "./json-safety.js";
 export { RUNTIME_FAILURE_CODES } from "./types.js";
-export { executeWorkflow, continueWaitingWorkflow, resumeWorkflow } from "./engine.js";
+export { executeWorkflow, continueWaitingWorkflow, resumeWorkflow, reopenFailedNode, reopenCount } from "./engine.js";
 export { NodeExecutionRecordSchema, NodeAttemptOutcomeSchema, RuntimeFailureSchema, parseNodeAttemptOutcome, parseExecutionHistory, parseRuntimeFailure, validateExecutionAgainstPlan } from "./execution-records.js";
 
 export { DEFAULT_RELIABILITY_POLICY, createSystemSleeper } from "./reliability.js";

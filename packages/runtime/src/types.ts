@@ -67,6 +67,12 @@ export interface NodeExecutionContext {
   /** Aborted when the Runtime abandons this attempt (timeout). Cooperative and best-effort: a late result is ignored either way. */
   signal: AbortSignal;
   /**
+   * How many times this Run was reopened after a failed external write
+   * (ADR-049). Absent on an ordinary execution. Observational: it separates
+   * the evidence of a retry from the evidence of the execution it follows.
+   */
+  reopened?: number;
+  /**
    * Present only when the host configured `options.trace` (ADR-020). Lets a
    * trusted executor report nested observations (model/agent/tool/approval
    * events) without importing any storage. Emit-only: there is nothing to

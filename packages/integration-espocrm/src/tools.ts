@@ -218,6 +218,17 @@ export function createEspoCrmTools(options: EspoCrmToolsOptions): EspoCrmTools {
             } as unknown as JsonValue,
           };
         },
+        // Reads only. The version proves whether this exact write is still possible, landed, or was overtaken.
+        async reconcile({ input, signal }) {
+          const args = (input as GovernedExternalActionProposal).arguments as { accountId: string; mode: "update" | "abstain"; expectedType: string; newType: string; expectedVersionNumber: number };
+          if (args.mode !== "update") return { status: "not_applied" };
+          const current = await provider.getAccount(args.accountId, { signal });
+          if (current.status === "failed") return { status: "indeterminate" };
+          const { type, versionNumber } = current.value;
+          if (type === args.expectedType && versionNumber === args.expectedVersionNumber) return { status: "not_applied" };
+          if (type !== args.newType || versionNumber <= args.expectedVersionNumber) return { status: "indeterminate" };
+          return { status: "applied", output: { accountId: current.value.id, mode: args.mode, mutated: true, reconciled: true, verified: true, beforeType: args.expectedType, afterType: type, versionNumber } as unknown as JsonValue };
+        },
       },
     }),
   };

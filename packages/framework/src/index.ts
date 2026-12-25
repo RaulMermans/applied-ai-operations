@@ -22,7 +22,7 @@
 export { AAO_FRAMEWORK_API_VERSION } from "./version.js";
 export { AAOFrameworkError, type AAOFrameworkDiagnostic, type AAOFrameworkErrorCode } from "./errors.js";
 export { defineAgent, defineEval, defineGovernance, defineModelPolicy, defineTool, defineWorkflow, type ToolDefinition, type ToolDefinitionInput } from "./definitions.js";
-export { createAAO, type AAOApp, type AAOApprovals, type AAOClock, type AAOOptions, type AAORuns, type ExecuteWorkflowInput, type PreparedWorkflow, type PrepareWorkflowOptions, type PrincipalForRun } from "./app.js";
+export { createAAO, type AAOApp, type AAOApprovals, type AAOClock, type AAOOptions, type AAORuns, type ExecuteWorkflowInput, type PreparedWorkflow, type PrepareWorkflowOptions, type PrincipalForRun, type ResumeWorkflowOptions } from "./app.js";
 export { createFileDurabilityStore } from "@aao/durability";
 export type { DurabilityStore, DurableApprovalInspection, DurableRunInspection, DurableRunResult, ExternalActionInspection } from "@aao/durability";
 export type { AgentDefinition, ModelBindingDefinition } from "./models.js";
@@ -40,6 +40,7 @@ export type { ModelAdapter, ModelAdapterContext, ModelAdapterDefinition, ModelAd
 // types themselves, not Framework copies.
 export type {
   AgentSpec,
+  ApprovalProvenance,
   ApprovalRecord,
   EvalDefinition,
   ExternalActionRecord,
@@ -58,5 +59,5 @@ export type {
   Workflow,
 } from "@aao/contracts";
 export type { DeterministicExecutor, DeterministicExecutorContext, DeterministicExecutorResult, RuntimeExecutionState, RuntimeFailure, RuntimeTracePort, WorkflowExecutionResult } from "@aao/runtime";
-export type { ToolHandler, ToolHandlerContext, ToolHandlerResult } from "@aao/tool-runtime";
+export type { ToolHandler, ToolHandlerContext, ToolHandlerResult, ToolReconcileResult } from "@aao/tool-runtime";
 export type { WorkflowDiagnostic } from "@aao/workflow-dsl";

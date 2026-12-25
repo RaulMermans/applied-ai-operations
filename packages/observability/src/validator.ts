@@ -80,15 +80,21 @@ export function validateTrace(events: readonly unknown[], options: { runId?: str
   const starts = valid.filter((event) => event.type === "run.started");
   if (starts.length !== 1 || valid[0]!.type !== "run.started") add("TRACE_RUN_START_MISSING", starts[1] ?? valid[0]);
 
-  const terminalIndex = valid.findIndex((event) => TRACE_TERMINAL_EVENT_TYPES.includes(event.type));
-  if (terminalIndex >= 0) {
-    valid.slice(terminalIndex + 1).forEach((event) => { if (!TRACE_POST_TERMINAL_EVENT_TYPES.includes(event.type)) add("TRACE_EVENT_AFTER_TERMINAL", event); });
+  // Nothing executes after a terminal event, except that `run.reopened` may supersede a `run.failed` (ADR-049).
+  let terminal: TraceEvent | undefined;
+  for (const event of valid) {
+    if (event.type === "run.reopened") {
+      if (terminal?.type !== "run.failed") add("TRACE_TERMINAL_EVENT_MISMATCH", event);
+      terminal = undefined;
+    } else if (terminal !== undefined) {
+      if (!TRACE_POST_TERMINAL_EVENT_TYPES.includes(event.type)) add("TRACE_EVENT_AFTER_TERMINAL", event);
+    } else if (TRACE_TERMINAL_EVENT_TYPES.includes(event.type)) terminal = event;
   }
   if (options.runStatus !== undefined) {
     const expected = TERMINAL_FOR_STATUS[options.runStatus];
-    const actual = terminalIndex >= 0 ? valid[terminalIndex]!.type : undefined;
+    const actual = terminal?.type;
     if (expected && actual === undefined) add("TRACE_TERMINAL_EVENT_MISSING");
-    else if (expected !== actual) add("TRACE_TERMINAL_EVENT_MISMATCH", terminalIndex >= 0 ? valid[terminalIndex] : undefined);
+    else if (expected !== actual) add("TRACE_TERMINAL_EVENT_MISMATCH", terminal);
   }
 
   checkCausality(valid, add);
@@ -251,7 +257,9 @@ export function compareTraceWithExecution(events: readonly unknown[], execution:
 
   // Node trajectory: every committed history record (except a cancelled approval wait) has exactly its terminal Node event, in order.
   const expected = execution.history.filter((record) => execution.nodeStatusesById[record.nodeId] !== "CANCELLED").map((record) => `${record.nodeId}|${record.step}|${record.status === "SUCCEEDED" ? "node.completed" : "node.failed"}|${record.attemptCount}`);
-  const actual = valid.filter((event) => event.type === "node.completed" || event.type === "node.failed").map((event) => `${event.nodeId}|${p(event).step as number}|${event.type}|${p(event).attemptCount as number}`);
+  // A reopened Node's failed record left the current history, so its traced failure is not expected there.
+  const reopened = new Set(valid.filter((event) => event.type === "run.reopened").map((event) => `${event.nodeId}|${p(event).failedStep as number}`));
+  const actual = valid.filter((event) => event.type === "node.completed" || (event.type === "node.failed" && !reopened.has(`${event.nodeId}|${p(event).step as number}`))).map((event) => `${event.nodeId}|${p(event).step as number}|${event.type}|${p(event).attemptCount as number}`);
   if (expected.join(",") !== actual.join(",")) add("TRACE_NODE_EVENT_MISMATCH");
 
   // Attempts: the traced attempts of each recorded Node execution match the Runtime's attempt count.

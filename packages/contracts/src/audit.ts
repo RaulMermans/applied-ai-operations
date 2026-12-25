@@ -49,6 +49,10 @@ export function auditStreamIdForRun(runId: string): string {
 export const ApprovalResolutionDenialCodeSchema = z.enum(["APPROVAL_HUMAN_REQUIRED", "APPROVAL_RESOLVER_NOT_ELIGIBLE", "APPROVAL_SELF_APPROVAL_FORBIDDEN", "APPROVAL_ALREADY_RESOLVED"]);
 export type ApprovalResolutionDenialCode = z.infer<typeof ApprovalResolutionDenialCodeSchema>;
 
+/** Why retrying a failed external write is safe: it was never sent, the provider refused it, or a read proved whether it took effect. */
+export const ExternalRetryBasisSchema = z.enum(["not_invoked", "provider_rejected", "verified_not_applied", "verified_applied"]);
+export type ExternalRetryBasis = z.infer<typeof ExternalRetryBasisSchema>;
+
 /**
  * The V1 audit catalog: only actions AAO performs today. Policy changes,
  * operator overrides, kill switches, side-effect execution, deployment, and
@@ -59,13 +63,17 @@ export const AUDIT_EVENT_PAYLOAD_SCHEMAS = {
   "approval.requested": z.object({ approvalId: ApprovalIdSchema, nodeId: NodeIdSchema, requiredApproverRoleIds: z.array(identifierSchema).min(1).max(64), permissionClasses: PermissionClassesSchema, allowSelfApproval: z.boolean(), requestFingerprint: hex64 }).strict(),
   /** The authoritative `pending → approved | rejected` transition. `occurredAt` is the record's `resolvedAt`; the actor is `resolvedBy`. */
   /** `decisionDigest` commits to the reason and any edit held in the Approval record. Their content is never recorded here. */
-  "approval.resolved": z.object({ approvalId: ApprovalIdSchema, nodeId: NodeIdSchema, decision: z.enum(["approved", "rejected"]), requestFingerprint: hex64, decisionDigest: hex64.optional() }).strict(),
+  "approval.resolved": z.object({ approvalId: ApprovalIdSchema, nodeId: NodeIdSchema, decision: z.enum(["approved", "rejected"]), requestFingerprint: hex64, decisionDigest: hex64.optional(), channel: identifierSchema.max(64).optional() }).strict(),
   /** A refused resolution attempt. The Approval stays as it was; the actor is the attempted resolver. */
-  "approval.resolution_denied": z.object({ approvalId: ApprovalIdSchema, nodeId: NodeIdSchema, attemptedDecision: z.enum(["approved", "rejected"]), reasonCode: ApprovalResolutionDenialCodeSchema }).strict(),
+  "approval.resolution_denied": z.object({ approvalId: ApprovalIdSchema, nodeId: NodeIdSchema, attemptedDecision: z.enum(["approved", "rejected"]), reasonCode: ApprovalResolutionDenialCodeSchema, channel: identifierSchema.max(64).optional() }).strict(),
   /** Authorization allowed the Tool invocation path to continue. It does not mean the Tool succeeded. */
   "tool.access.allowed": z.object({ toolExecutionId: identifierSchema, attempt: positive, nodeId: NodeIdSchema.optional(), permissionClasses: PermissionClassesSchema, agentRef: ToolAgentRefSchema.optional(), agentCeilingApplied: z.boolean() }).strict(),
   /** Authorization denied the Tool invocation; the handler was never invoked. */
   "tool.access.denied": z.object({ toolExecutionId: identifierSchema, attempt: positive, nodeId: NodeIdSchema.optional(), permissionClasses: PermissionClassesSchema, agentRef: ToolAgentRefSchema.optional(), reasonCode: AuditCodeSchema }).strict(),
+  /** A waiting Run continued after approval. The actor resumed it; `approvedBy` decided. For `approval` the actor is AAO's auto-resume service (ADR-049). */
+  "run.resumed": z.object({ trigger: z.enum(["manual", "approval"]), approvalId: ApprovalIdSchema, approvedBy: PrincipalSchema.optional(), approvalChannel: identifierSchema.max(64).optional() }).strict(),
+  /** A person asked to retry a failed governed external write under its existing Approval. `basis` is why that cannot repeat a completed write. */
+  "run.external_retry.requested": z.object({ nodeId: NodeIdSchema, approvalId: ApprovalIdSchema, retry: positive, basis: ExternalRetryBasisSchema }).strict(),
   /** A durable cancellation request was accepted. `occurredAt` is the record's `requestedAt`. No free-text reason. */
   "run.cancellation.requested": z.object({ reasonCode: AuditCodeSchema.optional() }).strict(),
   /** The Runtime reached the safe boundary and the Run became CANCELLED. The actor is the accountable requester. */
@@ -84,6 +92,8 @@ export const AUDIT_EVENT_ACTION: Readonly<Record<AuditEventType, string>> = Obje
   "approval.resolution_denied": "approval.resolve",
   "tool.access.allowed": "tool.execute",
   "tool.access.denied": "tool.execute",
+  "run.resumed": "run.resume",
+  "run.external_retry.requested": "run.retry",
   "run.cancellation.requested": "run.cancel",
   "run.cancellation.applied": "run.cancel",
 });
@@ -96,6 +106,7 @@ export function auditOutcomeOf(type: AuditEventType, payload: Record<string, unk
   switch (type) {
     case "approval.requested":
     case "run.cancellation.requested":
+    case "run.external_retry.requested":
       return "requested";
     case "approval.resolved":
       return payload.decision === "rejected" ? "rejected" : "approved";
@@ -105,6 +116,7 @@ export function auditOutcomeOf(type: AuditEventType, payload: Record<string, unk
     case "tool.access.allowed":
       return "allowed";
     case "run.cancellation.applied":
+    case "run.resumed":
       return "applied";
   }
 }
@@ -123,6 +135,8 @@ const TARGET_KIND: Readonly<Record<AuditEventType, AuditTarget["kind"]>> = Objec
   "approval.resolution_denied": "approval",
   "tool.access.allowed": "tool",
   "tool.access.denied": "tool",
+  "run.resumed": "run",
+  "run.external_retry.requested": "run",
   "run.cancellation.requested": "run",
   "run.cancellation.applied": "run",
 });

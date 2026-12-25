@@ -5,11 +5,12 @@ import { initializeNodeStatuses, transitionNodeStatus, type NodeStatusMap } from
 import { runPreflight } from "./preflight.js";
 import { executeNodeAttempts, resolveReliability, type ResolvedReliability } from "./reliability.js";
 import { createRunTracer, nodeSpan, runSpan, type RunTracer } from "./tracing.js";
-import { createRunRecord, setCurrentNodeId, transitionRunRecord } from "./run-lifecycle.js";
+import { createRunRecord, reopenRunRecord, setCurrentNodeId, transitionRunRecord } from "./run-lifecycle.js";
 import { validateRuntimeInput } from "./runtime-input-validation.js";
 import { compareIsoInstants } from "./timestamps.js";
 import { applyStatePatch, cloneRunState } from "./state.js";
 import { validateExecutionAgainstPlan } from "./execution-records.js";
+import type { CompiledWorkflowPlan } from "@aao/workflow-dsl";
 import type { ContinueWaitingWorkflowRequest, ExecuteWorkflowRequest, NodeExecutionRecord, NodeRecoveryDirective, ResumeWorkflowRequest, RuntimeDurabilityHooks, RuntimeExecutionState, RuntimeFailure, WorkflowExecutionResult } from "./types.js";
 
 /**
@@ -242,6 +243,39 @@ export async function resumeWorkflow(request: ResumeWorkflowRequest): Promise<Wo
   }
 }
 
+/**
+ * How many times a Run was reopened. A reopened Node drops its failed record
+ * from the current history but keeps its step, so the difference is the count.
+ * Meaningful while the Run is RUNNING or FAILED at a Node.
+ */
+export function reopenCount(execution: RuntimeExecutionState): number {
+  return Math.max(0, execution.step - execution.history.length);
+}
+
+/**
+ * Returns a FAILED execution to the safe boundary before its failed Node
+ * (ADR-049). It executes nothing and decides nothing: the durability host
+ * calls it only after it proved that a retry is allowed. State, earlier
+ * Nodes, and the step counter are unchanged, so the retry is a new step and
+ * the failed attempt stays in the earlier checkpoint and operation ledger.
+ */
+export function reopenFailedNode(request: { execution: RuntimeExecutionState; plan: CompiledWorkflowPlan; nodeId: NodeId; clock: RuntimeClock }): { execution: RuntimeExecutionState; snapshot: RuntimeExecutionSnapshot } | undefined {
+  const { plan, nodeId } = request;
+  if (validateExecutionAgainstPlan(request.execution, plan)) return undefined;
+  const execution = cloneExecution(request.execution);
+  const failed = execution.history[execution.history.length - 1];
+  if (execution.run.status !== "FAILED" || execution.nodeStatusesById[nodeId] !== "FAILED" || failed?.nodeId !== nodeId || failed.status !== "FAILED" || failed.step !== execution.step) return undefined;
+  const now = flooredClock(request.clock, execution.run.updatedAt).now();
+  const reopened: RuntimeExecutionState = {
+    ...execution,
+    run: setCurrentNodeId(reopenRunRecord(execution.run, now), nodeId),
+    nodeStatusesById: { ...execution.nodeStatusesById, [nodeId]: "READY" },
+    history: execution.history.slice(0, -1),
+  };
+  if (validateExecutionAgainstPlan(reopened, plan)) return undefined;
+  return { execution: reopened, snapshot: captureExecutionSnapshot(reopened, now) };
+}
+
 type DurableBoundary = { execution: RuntimeExecutionState; snapshot: RuntimeExecutionSnapshot };
 
 /**
@@ -309,7 +343,8 @@ async function traceTerminalFailure(tracer: RunTracer, execution: RuntimeExecuti
     key: { code: failure.code, step: failure.step ?? execution.step },
     payload: { source: "runtime", code: failure.code, ...(failure.category ? { category: failure.category } : {}), ...(failure.step !== undefined ? { step: failure.step } : {}), ...(failure.attempt !== undefined ? { attempt: failure.attempt } : {}), ...(failure.causeCode ? { causeCode: failure.causeCode } : {}), ...(failure.executorFailure ? { executorFailure: { namespace: failure.executorFailure.namespace, code: failure.executorFailure.code } } : {}) },
   });
-  await tracer.emit({ type: "run.failed", span: runSpan(), key: {}, payload: { code: failure.code, ...(failure.category ? { category: failure.category } : {}), ...(failure.nodeId ? { nodeId: failure.nodeId } : {}), ...totals } });
+  const retry = reopenCount(execution);
+  await tracer.emit({ type: "run.failed", span: runSpan(), key: retry > 0 ? { retry } : {}, payload: { code: failure.code, ...(failure.category ? { category: failure.category } : {}), ...(failure.nodeId ? { nodeId: failure.nodeId } : {}), ...totals } });
 }
 
 /**
@@ -334,6 +369,8 @@ function cloneExecution(execution: RuntimeExecutionState): RuntimeExecutionState
 async function runLoop(params: { runId: ExecuteWorkflowRequest["runId"]; plan: ExecuteWorkflowRequest["plan"]; registry: ExecuteWorkflowRequest["registry"]; clock: RuntimeClock; maxSteps: number; reliability: ResolvedReliability; hooks: RuntimeDurabilityHooks | undefined; tracer: RunTracer; execution: RuntimeExecutionState; latestSnapshot: RuntimeExecutionSnapshot; currentNodeId: NodeId; recovery?: NodeRecoveryDirective }): Promise<WorkflowExecutionResult> {
   const { runId, plan, registry, clock, maxSteps, reliability, hooks, tracer } = params;
   let { execution, latestSnapshot, currentNodeId } = params;
+  // Each reopened Node used one extra step, which must not count against the ceiling.
+  const retry = reopenCount(execution);
   let recovery = params.recovery;
   let { run, state, nodeStatusesById, step, history } = execution;
   const terminalNodeIds = new Set(plan.terminalNodeIds);
@@ -384,7 +421,7 @@ async function runLoop(params: { runId: ExecuteWorkflowRequest["runId"]; plan: E
     }
 
     step += 1;
-    if (step > maxSteps) {
+    if (step > maxSteps + retry) {
       // The defensive step ceiling is a Runtime-level failure, not a
       // specific Node's failure: no Node is attributed FAILED, and the last
       // committed `execution` (the previous safe boundary) is preserved
@@ -416,7 +453,7 @@ async function runLoop(params: { runId: ExecuteWorkflowRequest["runId"]; plan: E
     // bounce, no RETRYING Run status, no snapshot mid-attempt. The controller
     // returns at most one accepted outcome — live, or durably recorded and
     // recovered — and only this loop commits it.
-    const outcome = await executeNodeAttempts({ runId, node, executor, state, step, policy: reliability.policyFor(node.id), sleeper: reliability.sleeper, hooks, ...(tracer.enabled ? { tracer } : {}), ...(recovery ? { recovery } : {}) });
+    const outcome = await executeNodeAttempts({ runId, node, executor, state, step, policy: reliability.policyFor(node.id), sleeper: reliability.sleeper, hooks, ...(tracer.enabled ? { tracer } : {}), ...(recovery ? { recovery } : {}), ...(retry > 0 ? { reopened: retry } : {}) });
     recovery = undefined;
     if (outcome.kind === "durability_failure") return abort(durabilityFailure(durable));
     if (outcome.kind === "invalid_recovery") return abort({ ok: false, failure: { code: "INVALID_RECOVERY_DIRECTIVE", message: outcome.message, nodeId: node.id, step }, execution: cloneExecution(durable.execution), latestSnapshot: durable.snapshot });

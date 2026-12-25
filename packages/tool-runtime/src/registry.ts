@@ -160,7 +160,7 @@ export function toolRecoverySafety(binding: Pick<ToolBinding, "spec" | "retrySaf
  */
 function captureHandler(handler: ToolHandler): Readonly<ToolHandler> {
   const execute = handler.execute.bind(handler);
-  return Object.freeze({ execute });
+  return Object.freeze({ execute, ...(typeof handler.reconcile === "function" ? { reconcile: handler.reconcile.bind(handler) } : {}) });
 }
 
 /** Freezes a private JSON clone all the way down, so the stored spec cannot drift from what was compiled. */

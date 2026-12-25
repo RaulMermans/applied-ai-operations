@@ -9,11 +9,13 @@ export interface ToolAccessAuditBinding {
   runId: string;
   nodeId?: string;
   attempt: number;
+  /** Set when the Run was reopened at this write, so its access decision is a separate event. */
+  reopened?: number;
 }
 
 /** The Tool Node's binding for one Runtime attempt, or none without a configured Audit port. */
 export function toolAccessAuditBinding(port: AuditPort | undefined, context: NodeExecutionContext): ToolAccessAuditBinding | undefined {
-  return port ? { port, runId: context.runId, nodeId: context.node.id, attempt: context.attempt } : undefined;
+  return port ? { port, runId: context.runId, nodeId: context.node.id, attempt: context.attempt, ...(context.reopened ? { reopened: context.reopened } : {}) } : undefined;
 }
 
 /**
@@ -34,10 +36,11 @@ export function auditToolAccess(binding: ToolAccessAuditBinding | undefined, con
   if (!actor.success) return;
   const agent = AgentAuthoritySchema.safeParse((context as { agent?: unknown } | null)?.agent);
   const common = { toolExecutionId, attempt: binding.attempt, ...(binding.nodeId ? { nodeId: binding.nodeId } : {}), permissionClasses: [...permissionClasses], ...(agent.success ? { agentRef: { ...agent.data.agentRef } } : {}) };
+  const reopened: Record<string, number> = binding.reopened ? { reopened: binding.reopened } : {};
   const base = { runId: binding.runId, actor: { id: actor.data.id, type: actor.data.type }, target: { kind: "tool" as const, toolId: toolRef.id, toolVersion: toolRef.version } };
   if (authorization.decision === "ALLOW") {
-    emitAuditSafely(binding.port, { ...base, type: "tool.access.allowed", key: { toolExecutionId, attempt: binding.attempt, decision: "allow" }, payload: { ...common, agentCeilingApplied: authorization.agentCeilingApplied } });
+    emitAuditSafely(binding.port, { ...base, type: "tool.access.allowed", key: { toolExecutionId, attempt: binding.attempt, decision: "allow", ...reopened }, payload: { ...common, agentCeilingApplied: authorization.agentCeilingApplied } });
   } else {
-    emitAuditSafely(binding.port, { ...base, type: "tool.access.denied", key: { toolExecutionId, attempt: binding.attempt, decision: "deny", reasonCode: authorization.reasonCode }, payload: { ...common, reasonCode: authorization.reasonCode } });
+    emitAuditSafely(binding.port, { ...base, type: "tool.access.denied", key: { toolExecutionId, attempt: binding.attempt, decision: "deny", reasonCode: authorization.reasonCode, ...reopened }, payload: { ...common, reasonCode: authorization.reasonCode } });
   }
 }

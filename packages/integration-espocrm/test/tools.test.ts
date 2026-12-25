@@ -58,4 +58,23 @@ describe("EspoCRM Tools", () => {
     expect(result).toMatchObject({ ok: true, output: { verified: true, mutated: true, afterType: "Partner" } });
     expect(store.puts).toBe(1);
   });
+
+  it.each([
+    ["the record is exactly as approved", account(), "not_applied"],
+    ["the approved type landed", account({ type: "Partner", versionNumber: 4 }), "applied"],
+    ["someone else changed another field", account({ versionNumber: 4 }), "indeterminate"],
+    ["someone else set another type", account({ type: "Reseller", versionNumber: 4 }), "indeterminate"],
+    ["the type matches but the version never moved", account({ type: "Partner" }), "indeterminate"],
+    ["the CRM cannot be read", undefined, "indeterminate"],
+  ])("checks an unknown write by reading only: %s", async (_name, current, status) => {
+    const store = { account: account(), puts: 0 };
+    const provider: EspoCrmProvider = { ...fixture(store), getAccount: async () => (current ? { status: "succeeded", value: current } : { status: "failed", reason: "unavailable" }) };
+    const result = await createEspoCrmTools({ provider }).applyQualification.handler.reconcile!({
+      toolExecutionId: "t1",
+      tool: { id: "espocrm.account.apply_qualification", version: "1.0.0" },
+      input: { arguments: { accountId: "acc001", mode: "update", expectedType: "Customer", newType: "Partner", expectedVersionNumber: 3 } },
+    });
+    expect(result.status).toBe(status);
+    expect(store.puts).toBe(0);
+  });
 });

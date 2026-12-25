@@ -122,6 +122,7 @@ export async function executeNodeAttempts(params: {
   recovery?: Pick<NodeRecoveryDirective, "priorOutcomes" | "replayAttempt">;
   /** Optional emit-only tracer (ADR-020). Never read; a failure inside it is swallowed. */
   tracer?: RunTracer;
+  reopened?: number;
 }): Promise<NodeAttemptsOutcome> {
   const { runId, node, executor, state, step, policy, sleeper, hooks, recovery, tracer } = params;
   const maxAttempts = policy.maxAttempts;
@@ -197,7 +198,7 @@ export async function executeNodeAttempts(params: {
       await tracer.emit({ type: "node.started", nodeId: node.id, span: nodeSpan(node.id, step, attempt), parentSpan: runSpan(), key: { step, attempt, replay: intent.recoveryReplay }, payload: { kind: node.kind, step, attempt, maxAttempts, stateRevision: state.revision, recoveryReplay: intent.recoveryReplay } });
       traceContext = createNodeTraceContext(tracer, node, step, attempt, intent.recoveryReplay);
     }
-    const settlement = await runAttempt(executor, sleeper, policy.attemptTimeoutMs, { runId, node: cloneNodeDefinition(node), state: cloneRunState(state), step, attempt, ...(traceContext ? { trace: traceContext.context } : {}) });
+    const settlement = await runAttempt(executor, sleeper, policy.attemptTimeoutMs, { runId, node: cloneNodeDefinition(node), state: cloneRunState(state), step, attempt, ...(params.reopened ? { reopened: params.reopened } : {}), ...(traceContext ? { trace: traceContext.context } : {}) });
     // The Runtime has stopped waiting: anything an abandoned attempt emits later is dropped.
     traceContext?.close();
 
@@ -240,7 +241,7 @@ export async function executeNodeAttempts(params: {
  * so a timed-out invocation that settles later resolves into a value nothing
  * reads — it can never reach validation, state, lifecycle, or output.
  */
-async function runAttempt(executor: NodeExecutor, sleeper: RuntimeSleeper, timeoutMs: number | undefined, context: { runId: RunId; node: NodeDefinition; state: RunState; step: number; attempt: number; trace?: NodeTraceContext }): Promise<AttemptSettlement> {
+async function runAttempt(executor: NodeExecutor, sleeper: RuntimeSleeper, timeoutMs: number | undefined, context: { runId: RunId; node: NodeDefinition; state: RunState; step: number; attempt: number; reopened?: number; trace?: NodeTraceContext }): Promise<AttemptSettlement> {
   const cancellation = new AbortController();
   const invocation: Promise<AttemptSettlement> = (async () => {
     try {

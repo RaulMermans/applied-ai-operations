@@ -115,7 +115,11 @@ export function defineTool(input: ToolDefinitionInput): ToolDefinition {
   const execute = source?.execute;
   if (typeof execute !== "function") throw new AAOFrameworkError("FRAMEWORK_INVALID_DEFINITION", `tool "${spec.id}" version "${spec.version}" has no handler.execute function`);
   // Captured once: replacing the caller's handler.execute later cannot change the defined Tool.
-  const handler: ToolHandler = Object.freeze({ execute: (context: Parameters<ToolHandler["execute"]>[0]) => execute.call(source, context) });
+  const reconcile = source.reconcile;
+  const handler: ToolHandler = Object.freeze({
+    execute: (context: Parameters<ToolHandler["execute"]>[0]) => execute.call(source, context),
+    ...(typeof reconcile === "function" ? { reconcile: (context: Parameters<ToolHandler["execute"]>[0]) => reconcile.call(source, context) } : {}),
+  });
   const definition = {
     spec,
     handler,

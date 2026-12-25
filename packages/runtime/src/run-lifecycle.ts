@@ -86,6 +86,18 @@ export function transitionRunRecord(run: RunRecord, nextStatus: RunStatus, times
 }
 
 /**
+ * The one way out of a terminal status (ADR-049): `FAILED → RUNNING`, used
+ * only by `reopenFailedNode`. It is separate from the transition table on
+ * purpose, so ordinary execution still treats FAILED as final.
+ */
+export function reopenRunRecord(run: RunRecord, timestamp: string): RunRecord {
+  if (run.status !== "FAILED") throw new IllegalRunTransitionError(run.status, "RUNNING");
+  assertValidTimestamp(timestamp, "reopenRunRecord");
+  if (compareIsoInstants(timestamp, run.updatedAt) < 0) throw new Error("reopenRunRecord: Run lifecycle time must not move backwards.");
+  return { ...run, status: "RUNNING", updatedAt: timestamp };
+}
+
+/**
  * Sets or clears `RunRecord.currentNodeId`, immutably. Kept separate from
  * `transitionRunRecord` because cursor movement (see
  * `docs/architecture/runtime-state-management.md`) is not itself a

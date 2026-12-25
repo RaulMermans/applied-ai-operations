@@ -44,6 +44,18 @@ export const ApprovalEditPolicySchema = z
 export type ApprovalEditPolicy = z.infer<typeof ApprovalEditPolicySchema>;
 
 /**
+ * How a decision reached AAO (ADR-049): the channel, and what was checked
+ * there. Evidence recorded by the trusted host. It never grants authority.
+ */
+export const ApprovalProvenanceSchema = z
+  .object({
+    channel: identifierSchema.max(64),
+    verification: z.object({ method: identifierSchema.max(64), evidenceId: identifierSchema.max(128), issuedAt: isoTimestampSchema, expiresAt: isoTimestampSchema }).strict().optional(),
+  })
+  .strict();
+export type ApprovalProvenance = z.infer<typeof ApprovalProvenanceSchema>;
+
+/**
  * Evidence of the human decision. `edit` exists only for an edited approval
  * and holds both payloads, so the exact change is provable from the record.
  */
@@ -60,6 +72,7 @@ export const ApprovalDecisionSchema = z
       })
       .strict()
       .optional(),
+    provenance: ApprovalProvenanceSchema.optional(),
   })
   .strict();
 export type ApprovalDecision = z.infer<typeof ApprovalDecisionSchema>;

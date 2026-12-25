@@ -60,6 +60,7 @@ describe("@aao/tool-runtime dependency boundary", () => {
       "execution-id.ts",
       "executor.ts",
       "external-gate.ts",
+      "external-reconcile.ts",
       "index.ts",
       "permissions.ts",
       "registry.ts",

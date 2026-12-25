@@ -25,6 +25,7 @@ export type {
   ToolRef,
   ToolHandlerContext,
   ToolHandlerResult,
+  ToolReconcileResult,
   ToolHandler,
   ToolExternalRegistration,
   RegisteredTool,
@@ -40,6 +41,7 @@ export { SUPPORTED_TOOL_PERMISSION_CLASSES, checkToolPermissionSupport } from ".
 export type { ExternalExecutionAdmission } from "./external-gate.js";
 export { isExternalConfirmationEvidence, isOpenExternalPrior, matchingApprovedRecord } from "./external-gate.js";
 export { createToolRegistry, type ToolRegistry } from "./registry.js";
+export { reconcileExternalAction, type ExternalReconciliation } from "./external-reconcile.js";
 export { executeTool, type ToolRuntimeDependencies, type ExecuteToolParams, type ToolExecutionObserver } from "./executor.js";
 export type { ToolAccessAuditBinding } from "./tool-audit.js";
 export { deriveToolExecutionId } from "./execution-id.js";

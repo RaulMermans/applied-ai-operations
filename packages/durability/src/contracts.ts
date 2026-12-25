@@ -13,6 +13,9 @@ import { NodeAttemptOutcomeSchema, NodeExecutionRecordSchema, RuntimeExecutionSn
 /** Hard bound on crash replays of one ambiguous attempt: replay once, then fail closed. */
 export const MAX_RECOVERY_REPLAYS = 1;
 
+/** Hard bound on person-requested retries of one Run's failed external write (ADR-049). */
+export const MAX_EXTERNAL_RETRIES = 5;
+
 const sha256Hex = z.string().regex(/^[a-f0-9]{64}$/);
 
 /** Persistent Run identity, written once with checkpoint 0. Lifecycle status lives only in checkpoints (`RunRecord.status`). */
@@ -54,12 +57,15 @@ export const DurableCheckpointSchema = z
     failure: RuntimeFailureSchema.optional(),
     /** Evidence of the Governance configuration in force at an approval wait. Never authority. */
     governanceFingerprint: sha256Hex.optional(),
+    /** Present only on the boundary that reopened a FAILED Run at its failed external write (ADR-049). */
+    reopened: z.object({ fromSequence: z.number().int().nonnegative(), nodeId: NodeIdSchema, retry: z.number().int().min(1).max(MAX_EXTERNAL_RETRIES), requestedBy: PrincipalSchema }).strict().optional(),
   })
   .strict()
   .superRefine((checkpoint, ctx) => {
     const issue = (message: string) => ctx.addIssue({ code: z.ZodIssueCode.custom, message });
     const { run, stateSnapshot } = checkpoint.executionSnapshot;
     if (checkpoint.checkpointId !== checkpointIdFor(checkpoint.sequence)) issue("checkpointId must match sequence");
+    if (checkpoint.reopened && (run.status !== "RUNNING" || run.currentNodeId !== checkpoint.reopened.nodeId || checkpoint.reopened.fromSequence !== checkpoint.sequence - 1)) issue("a reopened boundary must directly follow the failed one and be RUNNING at that Node");
     if (run.runId !== checkpoint.runId || stateSnapshot.runId !== checkpoint.runId) issue("snapshot run identity must match checkpoint runId");
     if (run.workflowId !== checkpoint.workflowId || run.workflowVersion !== checkpoint.workflowVersion) issue("snapshot workflow identity must match checkpoint");
   });
@@ -129,6 +135,12 @@ export const DURABILITY_FAILURE_CODES = [
   "DURABILITY_UNSAFE_REPLAY",
   "DURABILITY_RECOVERY_REPLAY_EXHAUSTED",
   "DURABILITY_CONCURRENT_WRITER",
+  "DURABILITY_AUTO_RESUME_NOT_ALLOWED",
+  "DURABILITY_RETRY_NOT_ALLOWED",
+  "DURABILITY_RETRY_APPROVAL_INVALID",
+  "DURABILITY_RETRY_TARGET_CHANGED",
+  "DURABILITY_RETRY_OUTCOME_UNKNOWN",
+  "DURABILITY_RETRY_EXHAUSTED",
 ] as const;
 export type DurabilityFailureCode = (typeof DURABILITY_FAILURE_CODES)[number];
 
