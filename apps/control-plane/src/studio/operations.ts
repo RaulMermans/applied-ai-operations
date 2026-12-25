@@ -1,7 +1,7 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { fingerprintApprovalSubject } from "@aao/approval";
 import { createFileDurabilityStore, type DurabilityStore, type DurableBackend, type DurableJobPayload, type DurableTransaction } from "@aao/durability";
-import { inspectProject, projectFile } from "@aao/framework/project";
+import { inspectProject, projectFile, type ProjectManifest } from "@aao/framework/project";
 import { compileWorkflowSource } from "@aao/workflow-dsl";
 import { RunIdSchema, type ApprovalProvenance, type JsonValue, type Principal } from "@aao/contracts";
 import { FRAMEWORK_PIN } from "./pin.js";
@@ -25,7 +25,7 @@ export interface StudioOperationRuntime {
   /** Ends the database connections of both hosts. */
   close?(): Promise<void>;
   describe(): OperationalCapability;
-  startRun(identity: StudioBoundIdentity, input: { workflowId: string; runId?: string; values: Record<string, unknown> }): Promise<unknown>;
+  startRun(identity: StudioBoundIdentity, input: { workflowId: string; runId?: string; values: Record<string, unknown>; idempotencyKey?: string }): Promise<unknown>;
   resumeRun(identity: StudioBoundIdentity, runId: string): Promise<unknown>;
   /** Retries the failed external write of a FAILED Run under its existing Approval (ADR-049). */
   retryRun(identity: StudioBoundIdentity, runId: string): Promise<unknown>;
@@ -121,7 +121,7 @@ export async function createStudioOperationRuntime(projectRoot: string): Promise
   if (!manifest) {
     return disabled("Project manifest is unreadable. Operational controls stay disabled.");
   }
-  let requester: TrustedHost | undefined;
+  let requester: TrustedHost;
   let reviewer: TrustedHost | undefined;
   try {
     requester = await loadTrustedHost(projectRoot, manifest.host.entry);
@@ -159,11 +159,33 @@ export async function createStudioOperationRuntime(projectRoot: string): Promise
       : {}),
   };
 
-  const hostFor = (identity: StudioBoundIdentity): TrustedHost => {
-    if (identity.authority === "execute" && identity.hostEntry === manifest.host.entry) return requester!;
+  const hostFor = async (identity: StudioBoundIdentity): Promise<TrustedHost> => {
+    if (identity.authority === "execute" && identity.hostEntry === manifest.host.entry) return requester;
     if (identity.authority === "review" && reviewer && identity.hostEntry === manifest.host.reviewEntry) return reviewer;
     throw Object.assign(new Error("This session is not bound to a trusted operational host."), { code: "STUDIO_FORBIDDEN" });
   };
+  return createOperations({
+    projectRoot, manifest, capability, hostFor, requester, storeRoot,
+    ...(backend ? { backend, close: async () => { await Promise.all([...new Set([backend, reviewer?.durability])].map((item) => item?.close())); } } : {}),
+  });
+}
+
+export interface OperationSetup {
+  readonly projectRoot: string;
+  readonly manifest: ProjectManifest;
+  readonly capability: OperationalCapability;
+  /** The trusted host that acts as this identity. It throws `STUDIO_FORBIDDEN` if there is none. `involves` names others that the work is about. */
+  readonly hostFor: (identity: StudioBoundIdentity, involves?: readonly string[]) => Promise<TrustedHost>;
+  readonly backend?: DurableBackend;
+  readonly close?: () => Promise<void>;
+  /** File mode only: this process executes too, always on the one requester host. */
+  readonly requester?: TrustedHost;
+  readonly storeRoot?: () => string | undefined;
+}
+
+/** The Studio operations over any source of trusted hosts: the two fixed local ones, or one per request in hosted mode (ADR-052). */
+export function createOperations(setup: OperationSetup): StudioOperationRuntime {
+  const { projectRoot, manifest, capability, hostFor, backend, requester, storeRoot = () => undefined } = setup;
 
   const requirePrincipal = (identity: StudioBoundIdentity, host: TrustedHost): Principal => {
     if (!host.attestedPrincipal) throw Object.assign(new Error("Trusted host has no attested principal."), { code: "STUDIO_FORBIDDEN" });
@@ -218,16 +240,25 @@ export async function createStudioOperationRuntime(projectRoot: string): Promise
     }
   };
 
+  /** Only the person or key that started a Run may continue, retry, or cancel it. The stored Run says who that is. */
+  const requireOwner = async (shared: DurableBackend, host: TrustedHost, runId: string) => {
+    const owner = (await shared.store.getRun(runId))?.requester;
+    if (owner?.id !== host.attestedPrincipal?.id || owner?.type !== host.attestedPrincipal?.type) {
+      throw Object.assign(new Error("Only the requester of this Run can do that."), { code: "STUDIO_FORBIDDEN" });
+    }
+  };
+
   /**
    * Queues the next step of an existing Run for a worker (ADR-051). One
    * transaction reads the Run and adds the job, so two requests cannot both
    * add one. A Run that already has a job, or nothing to continue, gets none.
    */
-  const queueStep = (shared: DurableBackend, runId: string, step: (current: { status: string; sequence: number; approval?: string }) => DurableJobPayload | undefined) =>
+  const queueStep = (shared: DurableBackend, host: TrustedHost, runId: string, step: (current: { status: string; sequence: number; approval?: string }) => DurableJobPayload | undefined) =>
     shared.transact({ runId }, async (transaction) => {
       const checkpoint = await shared.store.getLatestCheckpoint(runId);
       const { item, workflow } = registered(checkpoint);
-      const planFingerprint = requester!.app.prepareWorkflow(workflow).planFingerprint;
+      await requireOwner(shared, host, runId);
+      const planFingerprint = host.app.prepareWorkflow(workflow).planFingerprint;
       const snapshot = checkpoint!.executionSnapshot;
       const answer = (status: string) => ({ runId, workflow: { id: item.id, version: item.version }, planFingerprint, status, failureCode: null as string | null });
       if ((await transaction.activeJobs()).length > 0) return answer("QUEUED");
@@ -240,13 +271,14 @@ export async function createStudioOperationRuntime(projectRoot: string): Promise
 
   return {
     capability,
-    ...(backend ? { backend, close: async () => { await Promise.all([...new Set([backend, reviewer?.durability])].map((item) => item?.close())); } } : {}),
+    ...(backend ? { backend } : {}),
+    ...(setup.close ? { close: setup.close } : {}),
     get durabilityRoot() { return backend ? undefined : storeRoot(); },
     describe: () => capability,
     async startRun(identity, input) {
       if (identity.authority !== "execute") throw Object.assign(new Error("Inspection sessions cannot start Workflows."), { code: "STUDIO_FORBIDDEN" });
-      const host = hostFor(identity);
-      requirePrincipal(identity, host);
+      const host = await hostFor(identity);
+      const principal = requirePrincipal(identity, host);
       const matches = manifest.workflows.filter((item) => item.id === input.workflowId);
       if (matches.length !== 1) throw Object.assign(new Error("Select one registered workflow."), { code: "STUDIO_INVALID_REQUEST" });
       const item = matches[0]!;
@@ -262,8 +294,13 @@ export async function createStudioOperationRuntime(projectRoot: string): Promise
         const { planFingerprint } = host.app.prepareWorkflow(compiled.plan.workflow);
         const answer = { runId, workflow: { id: item.id, version: item.version }, planFingerprint };
         return backend.transact({ runId }, async (transaction) => {
+          if (input.idempotencyKey !== undefined) {
+            const hash = (value: string) => createHash("sha256").update(value).digest("hex");
+            const { first, runId: earlier } = await transaction.startOnce({ requesterId: principal.id, keyHash: hash(input.idempotencyKey), digest: hash(JSON.stringify([item.id, item.version, input.values])) });
+            if (!first) return { ...answer, runId: earlier, status: "REPEATED", failureCode: null };
+          }
           if (await backend.store.getRun(runId)) return { ...answer, status: "UNKNOWN", failureCode: "DURABLE_RUN_ALREADY_EXISTS" };
-          await transaction.enqueue({ runId, workflowId: item.id, workflowVersion: item.version, payload: { kind: "start", values: input.values as never } });
+          await transaction.enqueue({ runId, workflowId: item.id, workflowVersion: item.version, requester: principal, payload: { kind: "start", values: input.values as never } });
           return { ...answer, status: "QUEUED", failureCode: null };
         });
       }
@@ -278,19 +315,21 @@ export async function createStudioOperationRuntime(projectRoot: string): Promise
     },
     async resumeRun(identity, runId) {
       if (identity.authority !== "execute") throw Object.assign(new Error("Resume requires the original requester host identity."), { code: "STUDIO_FORBIDDEN" });
-      requirePrincipal(identity, hostFor(identity));
+      const host = await hostFor(identity);
+      requirePrincipal(identity, host);
       if (backend) {
-        return queueStep(backend, runId, ({ status, approval }) =>
+        return queueStep(backend, host, runId, ({ status, approval }) =>
           ["COMPLETED", "FAILED", "CANCELLED"].includes(status) || approval === "pending" ? undefined : { kind: "resume", trigger: "manual" });
       }
       return resumeWith(runId, "manual");
     },
     async retryRun(identity, runId) {
       if (identity.authority !== "execute") throw Object.assign(new Error("Retry requires the original requester host identity."), { code: "STUDIO_FORBIDDEN" });
-      requirePrincipal(identity, hostFor(identity));
+      const host = await hostFor(identity);
+      requirePrincipal(identity, host);
       if (backend) {
         // The worker proves whether the write may run again. A refusal parks the job, and Studio shows its code.
-        return queueStep(backend, runId, ({ status, sequence }) => {
+        return queueStep(backend, host, runId, ({ status, sequence }) => {
           if (status !== "FAILED") throw Object.assign(new Error(RETRY_REFUSALS.DURABILITY_RETRY_NOT_ALLOWED), { code: "DURABILITY_RETRY_NOT_ALLOWED" });
           return { kind: "retry", fromSequence: sequence };
         });
@@ -303,14 +342,15 @@ export async function createStudioOperationRuntime(projectRoot: string): Promise
     },
     async cancelRun(identity, runId) {
       if (identity.authority !== "execute") throw Object.assign(new Error("Cancellation requires the requester host identity."), { code: "STUDIO_FORBIDDEN" });
-      const host = hostFor(identity);
+      const host = await hostFor(identity);
       requirePrincipal(identity, host);
       if (backend) {
         return backend.transact({ runId }, async (transaction) => {
-          const result = await host.app.cancel(runId);
-          if (!result.ok) throw Object.assign(new Error(result.failure.message), { code: result.failure.code });
           const checkpoint = await backend.store.getLatestCheckpoint(runId);
           const { item } = registered(checkpoint);
+          await requireOwner(backend, host, runId);
+          const result = await host.app.cancel(runId);
+          if (!result.ok) throw Object.assign(new Error(result.failure.message), { code: result.failure.code });
           // A running worker sees the request at its next step. Without one, a job applies it.
           if (!["COMPLETED", "FAILED", "CANCELLED"].includes(checkpoint!.executionSnapshot.run.status) && (await transaction.activeJobs()).length === 0) {
             await transaction.enqueue({ runId, workflowId: item.id, workflowVersion: item.version, payload: { kind: "resume", trigger: "manual" } });
@@ -327,8 +367,8 @@ export async function createStudioOperationRuntime(projectRoot: string): Promise
     // The one decision path. Studio and remote links both use it; `provenance` only records which one did.
     async resolveApproval(identity, input, provenance = { channel: "studio" }, link) {
       if (identity.authority !== "review") throw Object.assign(new Error("Approval resolution requires the reviewer host identity."), { code: "STUDIO_FORBIDDEN" });
-      const host = reviewer ? hostFor(identity) : undefined;
-      if (!host) throw Object.assign(new Error("This project has no trusted reviewer host."), { code: "STUDIO_FORBIDDEN" });
+      const requestedBy = backend ? (await backend.snapshot()).approvals.get(input.approvalId)?.requestedBy : undefined;
+      const host = await hostFor(identity, requestedBy ? [requestedBy.id] : []);
       const principal = requirePrincipal(identity, host);
       /** Checks what the reviewer saw against the stored Run, then decides. Refusals of the decision itself are returned, so their Audit is kept. */
       const decide = async (store: DurabilityStore | undefined) => {

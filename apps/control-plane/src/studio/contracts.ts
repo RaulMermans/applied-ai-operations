@@ -134,7 +134,13 @@ export const StudioSessionSchema = z
         resolveApprovals: z.boolean(),
       })
       .strict(),
-    boundHost: z.enum(["loopback", "hosted-demo"]),
+    boundHost: z.enum(["loopback", "hosted-demo", "hosted-oidc"]),
+    /** Hosted sign-in only: the verified tenant and the roles from the identity provider. */
+    member: z.object({
+      tenant: z.object({ id: bounded, name: bounded }).strict(),
+      roles: z.array(z.enum(["viewer", "requester", "reviewer", "admin"])).min(1),
+      displayName: bounded.optional(),
+    }).strict().optional(),
     expiresAt: z.string().min(1),
     dataClass: StudioDataClassSchema,
   })

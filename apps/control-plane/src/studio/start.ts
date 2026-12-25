@@ -1,15 +1,13 @@
 import { randomBytes } from "node:crypto";
-import { existsSync } from "node:fs";
-import { createRequire } from "node:module";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
-import { isLoopbackHost, loadControlPlaneConfig } from "@aao/config";
+import { resolve } from "node:path";
+import { isLoopbackHost, loadAuthMode, loadControlPlaneConfig } from "@aao/config";
 import { createCanonicalDemoInspectionSource } from "@aao/operator-inspection";
 import { buildApp } from "../app.js";
 import { createProjectInspectionSource, createProjectStudioAggregation, createStudioHost } from "./project-source.js";
 import { createStudioSessionStore } from "./session.js";
 import { studioOrigin } from "./origin.js";
 import { createStudioOperationRuntime, demoOperationRuntime } from "./operations.js";
+import { studioDistRoot } from "./dist-root.js";
 import { resolveEvalRoot } from "./evaluations.js";
 import { loadRemoteApprovalConfig } from "../remote/config.js";
 import { buildRemoteApprovalApp } from "../remote/listener.js";
@@ -25,26 +23,6 @@ export interface StartStudioOptions {
   readonly host?: string;
 }
 
-function packagedStudioDist(paths: string[]): string | undefined {
-  try {
-    const pkg = dirname(createRequire(import.meta.url).resolve("@aao/studio/package.json", { paths }));
-    const dist = join(pkg, "dist");
-    return existsSync(join(dist, "index.html")) ? dist : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-function studioDistRoot(cwd?: string): string | undefined {
-  const here = dirname(fileURLToPath(import.meta.url));
-  const candidates = [
-    ...(cwd ? [packagedStudioDist([cwd])] : []),
-    packagedStudioDist([here]),
-    resolve(here, "../../../studio/dist"),
-  ];
-  return candidates.find((candidate) => candidate !== undefined && existsSync(join(candidate, "index.html")));
-}
-
 export async function startStudio(options: StartStudioOptions): Promise<{
   close: () => Promise<void>;
   port: number;
@@ -52,6 +30,8 @@ export async function startStudio(options: StartStudioOptions): Promise<{
   bootstrapToken: string;
   url: string;
 }> {
+  // Local tokens must never answer for an installation that was set up for sign-in.
+  if (loadAuthMode(process.env) === "hosted-oidc") throw new Error("AAO_AUTH_MODE=hosted-oidc needs the hosted server. Studio does not start with local tokens.");
   const config = loadControlPlaneConfig({
     ...process.env,
     ...(options.host ? { AAO_CONTROL_PLANE_HOST: options.host } : {}),

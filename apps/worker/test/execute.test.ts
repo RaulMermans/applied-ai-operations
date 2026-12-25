@@ -21,7 +21,7 @@ async function run(item: DurableJob, states: (DurableCheckpoint | undefined)[], 
     app: { prepareWorkflow: () => ({ execute: () => step("execute"), resume: (_run: string, { trigger }: { trigger: string }) => step(trigger) }) },
     backend: { store: { getLatestCheckpoint: async () => states[Math.min(read++, states.length - 1)], listExternalActions: async () => options.actions ?? [] } },
     workflow: () => (options.known === false ? undefined : {}),
-    maxRetries: options.maxRetries ?? 5, retryBaseMs: 100, retryMaxMs: 1_000, spread: () => 0,
+    executor: { id: "worker:worker.a", type: "service" }, maxRetries: options.maxRetries ?? 5, retryBaseMs: 100, retryMaxMs: 1_000, spread: () => 0,
   } as unknown as ExecutionContext;
   return { settlement: await executeJob(item, context), steps };
 }

@@ -1,4 +1,6 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import type { Principal } from "@aao/contracts";
+import type { MemberRole } from "@aao/durability";
 
 const COOKIE = "aao_studio_sid";
 const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
@@ -6,7 +8,7 @@ const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
 export type StudioAuthority = "inspect" | "execute" | "review";
 
 export interface StudioBoundIdentity {
-  readonly principal: { readonly id: string; readonly type: "user" };
+  readonly principal: Principal;
   readonly authority: StudioAuthority;
   readonly hostEntry?: string;
 }
@@ -16,6 +18,19 @@ export interface StudioSessionRecord {
   readonly expiresAt: number;
   readonly csrfToken: string;
   readonly identity: StudioBoundIdentity;
+  /** Hosted sessions only (ADR-052). One person can hold several authorities there, and `identity` shows the highest. */
+  readonly member?: {
+    readonly tenant: { readonly id: string; readonly name: string };
+    readonly roles: readonly MemberRole[];
+    readonly displayName?: string;
+    readonly authorities: readonly StudioAuthority[];
+  };
+}
+
+/** The identity this session uses for one kind of work, or nothing if it may not do it. */
+export function identityAs(session: StudioSessionRecord, authority: StudioAuthority): StudioBoundIdentity | undefined {
+  if (session.member) return session.member.authorities.includes(authority) ? { principal: session.identity.principal, authority } : undefined;
+  return session.identity.authority === authority ? session.identity : undefined;
 }
 
 export interface StudioLoginCredential {

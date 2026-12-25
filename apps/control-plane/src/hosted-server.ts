@@ -4,6 +4,7 @@ import { buildHostedDemoApp, hostedPort } from "./studio/hosted-demo.js";
 
 async function main(): Promise<void> {
   if (process.env.AAO_HOSTED_DEMO !== "1") throw new Error("Explicit AAO_HOSTED_DEMO=1 is required.");
+  if (process.env.AAO_AUTH_MODE && process.env.AAO_AUTH_MODE !== "hosted-demo") throw new Error("This server runs only the public demonstration.");
   const cwd = process.cwd();
   if (!existsSync(resolve(cwd, "apps/studio/dist/index.html"))) throw new Error("Studio assets have not been built.");
   const app = await buildHostedDemoApp(cwd);

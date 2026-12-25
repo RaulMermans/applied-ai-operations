@@ -1,4 +1,5 @@
 import { isIP } from "node:net";
+import { requiredVariable, type EnvRecord, type HostedTenant } from "@aao/config";
 
 export type RemoteApprovalFormat = "webhook" | "slack";
 
@@ -63,5 +64,16 @@ export function loadRemoteApprovalConfig(env: NodeJS.ProcessEnv): RemoteApproval
     webhookUrl: safeUrl(env, "AAO_REMOTE_APPROVAL_WEBHOOK_URL").href,
     format,
     ...(webhookSecret ? { webhookSecret } : {}),
+  };
+}
+
+/** The remote approval settings of one hosted tenant (ADR-052). Links open on the installation's own origin. */
+export function tenantRemoteConfig(tenant: HostedTenant, env: EnvRecord, shared: { tokenSecret: string; publicOrigin: string }): RemoteApprovalConfig | undefined {
+  const settings = tenant.remoteApprovals;
+  if (!settings) return undefined;
+  return {
+    ...shared, port: 0, format: settings.format, ttlMinutes: settings.ttlMinutes,
+    webhookUrl: safeUrl(env, settings.webhookUrl).href,
+    ...(settings.format === "webhook" ? { webhookSecret: requiredVariable(env, settings.webhookSecret!, MIN_SECRET_BYTES) } : {}),
   };
 }

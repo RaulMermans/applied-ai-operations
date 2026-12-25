@@ -57,6 +57,8 @@ export interface StudioHostContext {
   readonly remote?: RemoteApprovals;
   readonly allowedOrigin: string;
   readonly protectInspection: boolean;
+  /** How the tenant's host runs. Without it, the process environment says so. */
+  readonly executionMode?: string;
 }
 
 export interface StudioAggregation {
@@ -293,7 +295,7 @@ export function createProjectStudioAggregation(projectRoot: string, storeRootOve
           store: await backend.snapshot(),
           trace: (runId) => loadBackendTrace(backend, runId),
           audit: (runIds) => loadBackendAudit(backend, runIds),
-          delivery: (approvalId) => backend.remote.readDelivery(approvalId),
+          delivery: async (approvalId) => (await backend.remote.readDeliveries(approvalId))[0],
           jobs: (runIds) => backend.queue.latest(runIds),
         };
       } catch {
@@ -613,6 +615,7 @@ export function createStudioHost(options: {
   operations?: StudioOperationRuntime;
   remote?: RemoteApprovals;
   allowedOrigin?: string;
+  executionMode?: string;
 }): StudioHostContext {
   const allowedOrigin = options.allowedOrigin ?? "http://127.0.0.1:4000";
   const inspection = createOperatorInspectionService(options.inspectionSource);
@@ -629,6 +632,7 @@ export function createStudioHost(options: {
       ...(options.remote ? { remote: options.remote } : {}),
       allowedOrigin,
       protectInspection: true,
+      ...(options.executionMode ? { executionMode: options.executionMode } : {}),
     };
   }
   return {

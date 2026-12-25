@@ -119,6 +119,12 @@ export interface PreparedWorkflow {
  */
 export interface ResumeWorkflowOptions {
   trigger: "manual" | "approval" | "retry" | "recovery" | "auto_retry";
+  /**
+   * The service that continues the Run by itself, such as `worker:<id>`
+   * (ADR-052). It replaces the `aao.*` names above in Trace and Audit and
+   * holds no authority. A resume that a person asked for keeps that person.
+   */
+  executor?: Principal;
 }
 
 /** The attributable identity of a policy-driven resume. It holds no authority: the Run still acts as its requester. */
@@ -485,9 +491,10 @@ export function createAAO(options: AAOOptions): AAOApp {
         continue: async (execution: RuntimeExecutionState) => asWorkflowResult(await host.resume(execution?.run?.runId)),
         resume: async (runId: string, resumeOptions?: ResumeWorkflowOptions) => {
           if (resumeOptions === undefined) return asWorkflowResult(await host.resume(runId));
-          const { trigger } = resumeOptions;
-          if (trigger === "auto_retry") return asWorkflowResult(await host.resume(runId, { trigger: "retry", automatic: true, resumedBy: AUTO_RETRY_PRINCIPAL }));
-          return asWorkflowResult(await host.resume(runId, { trigger, resumedBy: trigger === "approval" ? AUTO_RESUME_PRINCIPAL : trigger === "recovery" ? RECOVERY_PRINCIPAL : principalForRun(Object.freeze({ runId })) }));
+          const { trigger, executor } = resumeOptions;
+          if (executor !== undefined && executor.type !== "service") throw new AAOFrameworkError("FRAMEWORK_INVALID_CONFIGURATION", "resume executor must be a service principal");
+          if (trigger === "auto_retry") return asWorkflowResult(await host.resume(runId, { trigger: "retry", automatic: true, resumedBy: executor ?? AUTO_RETRY_PRINCIPAL }));
+          return asWorkflowResult(await host.resume(runId, { trigger, resumedBy: trigger === "approval" ? executor ?? AUTO_RESUME_PRINCIPAL : trigger === "recovery" ? executor ?? RECOVERY_PRINCIPAL : principalForRun(Object.freeze({ runId })) }));
         },
       });
     }

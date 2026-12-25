@@ -1,4 +1,5 @@
 import { createAAO, createFileDurabilityStore, defineGovernance, defineModelPolicy, type DurableBackend, type Principal } from "@aao/framework";
+import type { ProjectHostContext, ProjectParticipant } from "@aao/framework/project";
 import { createEspoCrmHttpProvider, createEspoCrmTools } from "@aao/integration-espocrm";
 import { createAuditRecorder, createFileAuditStore, createFileTraceStore, createTraceRecorder } from "@aao/observability";
 import { join } from "node:path";
@@ -21,18 +22,20 @@ export const registrations = [
   { id: "account-qualification-auto-resume", version: "1.0.0", source: "workflows/account-qualification-auto-resume.yaml" },
 ];
 
-const governance = defineGovernance({
-  actors: [ANALYST, MANAGER],
-  roles: [
-    { id: "analyst", version: "1.0.0", permissionClasses: ["read_only", "write_draft", "external_side_effect"] },
-    { id: "manager", version: "1.0.0", permissionClasses: ["read_only"] },
-  ],
-  bindings: [
-    { id: "analyst.binding", actorId: ANALYST.id, roleId: "analyst", status: "active" },
-    { id: "manager.binding", actorId: MANAGER.id, roleId: "manager", status: "active" },
-  ],
+const ROLES = [
+  { id: "analyst", version: "1.0.0", permissionClasses: ["read_only", "write_draft", "external_side_effect"] },
+  { id: "manager", version: "1.0.0", permissionClasses: ["read_only"] },
+] as const;
+const ROLE_OF = { requester: "analyst", reviewer: "manager" } as const;
+
+/** AAO says who takes part and in which role. What a role may do is decided here. */
+const governanceFor = (participants: readonly ProjectParticipant[]) => defineGovernance({
+  actors: participants.map((item) => item.principal),
+  roles: ROLES.map((role) => ({ ...role, permissionClasses: [...role.permissionClasses] })),
+  bindings: participants.flatMap(({ principal, roles }) => roles.map((role) => ({ id: `${principal.id}.${ROLE_OF[role]}`, actorId: principal.id, roleId: ROLE_OF[role], status: "active" }))),
   policies: [],
 });
+const LOCAL_PARTICIPANTS: readonly ProjectParticipant[] = [{ principal: ANALYST, roles: ["requester"] }, { principal: MANAGER, roles: ["reviewer"] }];
 
 export interface QualificationHostOptions {
   principal: Principal;
@@ -42,6 +45,8 @@ export interface QualificationHostOptions {
   env?: NodeJS.ProcessEnv;
   /** A shared backend replaces the local files for Run state, Approvals, Trace, and Audit. */
   backend?: DurableBackend;
+  /** Who takes part. Without it, the two local demonstration identities. */
+  participants?: readonly ProjectParticipant[];
 }
 
 function persistence(stateRoot: string, backend: DurableBackend | undefined) {
@@ -55,6 +60,7 @@ function persistence(stateRoot: string, backend: DurableBackend | undefined) {
 
 export function createQualificationApp(options: QualificationHostOptions) {
   const env = options.env ?? process.env;
+  const governance = governanceFor(options.participants ?? LOCAL_PARTICIPANTS);
   const scenario = options.scenario ?? "well_supported";
   const stateRoot = options.stateRoot ?? join(process.env.AAO_PROJECT_ROOT ?? process.cwd(), ".aao", "state");
   const mode = resolveQualificationExecutionMode(env);
@@ -130,4 +136,14 @@ export function createQualificationApp(options: QualificationHostOptions) {
     })],
   });
   return { app, fixture, tools, executionMode: mode, providerIdentity: undefined };
+}
+
+/** Hosted mode (ADR-052): acts as the verified person or key, with this tenant's credentials and database scope only. */
+export function createTenantHost({ tenantId, principal, participants, environment, durability }: ProjectHostContext) {
+  const { app } = createQualificationApp({
+    principal, participants, env: { ...environment }, backend: durability,
+    // Only the record of which live providers this tenant uses. All Run state is in `durability`.
+    stateRoot: join(process.env.AAO_PROJECT_ROOT ?? process.cwd(), ".aao", "state", "tenants", tenantId),
+  });
+  return { app, registrations, attestedPrincipal: principal, durability };
 }

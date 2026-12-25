@@ -35,3 +35,16 @@ export {
   validateCompanyManifest,
   type ValidatedCompanyManifestResult,
 } from "./company-validation.js";
+
+export {
+  AUTH_MODES,
+  loadAuthMode,
+  loadHostedInstallation,
+  parseHostedConfig,
+  requiredVariable,
+  tenantEnvironment,
+  type AuthMode,
+  type HostedConfig,
+  type HostedInstallation,
+  type HostedTenant,
+} from "./hosted.js";

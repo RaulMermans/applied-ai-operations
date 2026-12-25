@@ -5,6 +5,8 @@ import { z } from "zod";
 const ClaimsSchema = z.object({
   v: z.literal(1),
   id: z.string().regex(/^[a-f0-9]{32}$/),
+  /** Set in hosted mode only, and required there (ADR-052). */
+  tenantId: z.string().min(1).max(63).optional(),
   runId: z.string().min(1).max(256),
   approvalId: z.string().min(1).max(256),
   reviewerId: z.string().min(1).max(256),

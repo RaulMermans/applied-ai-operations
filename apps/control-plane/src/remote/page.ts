@@ -43,13 +43,22 @@ button:disabled{opacity:.55}
 
 export const REMOTE_JS = `"use strict";
 (function () {
-  var token = location.hash.slice(1);
+  // Only hosted mode asks for a sign-in. The token then waits in this tab, where it proves nothing without the reviewer's session.
+  var WAITING = "aao.approval.link";
+  var token = location.hash.slice(1), returned = false;
+  if (!token) { token = sessionStorage.getItem(WAITING) || ""; returned = Boolean(token); }
+  sessionStorage.removeItem(WAITING);
   history.replaceState(null, "", location.pathname);
   var el = function (id) { return document.getElementById(id); };
   var show = function (value) { return typeof value === "string" ? value : JSON.stringify(value); };
   function post(path, body) {
     return fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).then(function (response) {
       return response.json().then(function (data) {
+        if (response.status === 401 && data.error && data.error.code === "AUTH_REQUIRED" && !returned) {
+          sessionStorage.setItem(WAITING, token);
+          location.assign("/auth/login?returnTo=%2Fapprove");
+          return new Promise(function () {});
+        }
         if (!response.ok) throw new Error(data.error && data.error.message || "The request failed.");
         return data;
       });

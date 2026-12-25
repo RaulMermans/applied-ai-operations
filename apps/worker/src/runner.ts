@@ -1,8 +1,11 @@
 import { durabilityCodeOf, type DurableBackend, type DurableJob, type JobSettlement } from "@aao/durability";
 
+export type JobBackend = Pick<DurableBackend, "tenantId" | "queue" | "runLeased">;
+
 export interface JobRunnerOptions {
-  readonly backend: Pick<DurableBackend, "queue" | "runLeased">;
-  readonly execute: (job: DurableJob) => Promise<JobSettlement>;
+  /** One per tenant. The worker claims from them in turn, so a tenant with many jobs cannot hold back the others. */
+  readonly backends: readonly JobBackend[];
+  readonly execute: (job: DurableJob, tenantId: string) => Promise<JobSettlement>;
   readonly workerId: string;
   readonly concurrency: number;
   readonly pollMs: number;
@@ -19,9 +22,10 @@ const MAX_CLAIM_BACKOFF_MS = 10_000;
  * refuses its writes. The runner only notices and stops caring.
  */
 export function createJobRunner(options: JobRunnerOptions) {
-  const { backend, workerId, log } = options;
-  const active = new Map<string, { job: DurableJob; finished: Promise<void> }>();
+  const { backends, workerId, log } = options;
+  const active = new Map<string, { job: DurableJob; backend: JobBackend; finished: Promise<void> }>();
   let stopping = false;
+  let turn = 0;
   let claimFailures = 0;
   let lastPollAt = Date.now();
   let wake: () => void = () => undefined;
@@ -32,8 +36,8 @@ export function createJobRunner(options: JobRunnerOptions) {
     wake = () => { clearTimeout(timer); resolve(); };
   });
 
-  async function runJob(job: DurableJob): Promise<void> {
-    const facts = { job_id: job.jobId, run_id: job.runId, kind: job.payload.kind, attempt: job.attempt, lease_epoch: job.leaseEpoch };
+  async function runJob(backend: JobBackend, job: DurableJob): Promise<void> {
+    const facts = { tenant_id: backend.tenantId, job_id: job.jobId, run_id: job.runId, kind: job.payload.kind, attempt: job.attempt, lease_epoch: job.leaseEpoch };
     const lease = { jobId: job.jobId, workerId, leaseEpoch: job.leaseEpoch };
     log(job.reclaimedFromWorkerId ? "job_reclaimed" : "job_claimed", { ...facts, ...(job.reclaimedFromWorkerId ? { reclaimed_from: job.reclaimedFromWorkerId } : {}) });
     let beating = false;
@@ -45,7 +49,7 @@ export function createJobRunner(options: JobRunnerOptions) {
         .finally(() => { beating = false; });
     }, options.heartbeatMs);
     try {
-      const settlement = await backend.runLeased(job, () => options.execute(job));
+      const settlement = await backend.runLeased(job, () => options.execute(job, backend.tenantId));
       log("job_settled", { ...facts, state: settlement.state, ...("code" in settlement ? { code: settlement.code } : {}), ...(settlement.state === "retry" ? { delay_ms: settlement.delayMs } : {}) });
     } catch (error) {
       // Not settled. The lease runs out, and a worker continues from the stored state.
@@ -55,12 +59,23 @@ export function createJobRunner(options: JobRunnerOptions) {
     }
   }
 
+  async function claimNext(): Promise<{ backend: JobBackend; job: DurableJob } | undefined> {
+    for (let offset = 0; offset < backends.length; offset += 1) {
+      const index = (turn + offset) % backends.length;
+      const backend = backends[index]!;
+      const job = await backend.queue.claim({ workerId, leaseMs: options.leaseMs });
+      if (job) { turn = (index + 1) % backends.length; return { backend, job }; }
+    }
+    return undefined;
+  }
+
   async function claimAll(): Promise<void> {
     while (!stopping && active.size < options.concurrency) {
-      const job = await backend.queue.claim({ workerId, leaseMs: options.leaseMs });
-      if (!job) return;
-      const finished = runJob(job).finally(() => { active.delete(job.jobId); wake(); });
-      active.set(job.jobId, { job, finished });
+      const claimed = await claimNext();
+      if (!claimed) return;
+      const { backend, job } = claimed;
+      const finished = runJob(backend, job).finally(() => { active.delete(job.jobId); wake(); });
+      active.set(job.jobId, { job, backend, finished });
     }
   }
 
@@ -97,7 +112,7 @@ export function createJobRunner(options: JobRunnerOptions) {
       ]);
       clearTimeout(timer);
       let released = 0;
-      for (const { job } of [...active.values()]) {
+      for (const { job, backend } of [...active.values()]) {
         try {
           if (await backend.queue.release({ jobId: job.jobId, workerId, leaseEpoch: job.leaseEpoch })) released += 1;
         } catch (error) {

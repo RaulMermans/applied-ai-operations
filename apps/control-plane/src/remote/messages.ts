@@ -3,6 +3,7 @@ import { createHmac } from "node:crypto";
 /** One approval request, independent of where it is sent. */
 export interface RemoteApprovalRequest {
   readonly project: { id: string; name: string };
+  readonly tenant?: { id: string; name: string };
   readonly runId: string;
   readonly approvalId: string;
   readonly payloadDigest: string;
@@ -13,7 +14,8 @@ export interface RemoteApprovalRequest {
   readonly summary: string;
   readonly change: { operation: string; target: { system: string; resourceType: string; resourceId: string }; before: unknown; after: unknown; payload: unknown };
   readonly links: { approve: string; reject: string; studio: string };
-  readonly callback: { url: string; approveToken: string; rejectToken: string };
+  /** Absent in hosted mode: a receiver that holds a token cannot prove which person decided. */
+  readonly callback?: { url: string; approveToken: string; rejectToken: string };
 }
 export interface OutboundMessage { readonly body: string; readonly headers: Record<string, string> }
 

@@ -131,5 +131,5 @@ export function inspectProject(root: string, installedFrameworkVersion: string):
   return { status: "NOT_VERIFIED", manifest, diagnostics, workflows };
 }
 
-export { checkHost, loadTrustedHost, readWorkflowSource, type TrustedHost } from "./host.js";
+export { checkHost, loadTenantHost, loadTrustedHost, probeTenantHost, readWorkflowSource, type ProjectHostContext, type ProjectParticipant, type TrustedHost } from "./host.js";
 export { AAO_SDK_PRERELEASE } from "../sdk-identity.js";

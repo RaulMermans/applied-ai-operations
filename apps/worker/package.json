@@ -13,6 +13,7 @@
     "@aao/config": "workspace:*",
     "@aao/contracts": "workspace:*",
     "@aao/durability": "workspace:*",
+    "@aao/durability-postgres": "workspace:*",
     "@aao/framework": "workspace:*",
     "@aao/tool-runtime": "workspace:*",
     "@aao/workflow-dsl": "workspace:*"
@@ -32,8 +33,5 @@
   },
   "exports": {
     "./package.json": "./package.json"
-  },
-  "devDependencies": {
-    "@aao/durability-postgres": "workspace:*"
   }
 }

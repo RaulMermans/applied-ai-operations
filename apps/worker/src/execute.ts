@@ -1,5 +1,5 @@
 import type { Workflow } from "@aao/contracts";
-import { isRetryableFailureCategory } from "@aao/contracts";
+import { isRetryableFailureCategory, type Principal } from "@aao/contracts";
 import { DurabilityError, retryDelayMs, type DurableBackend, type DurableCheckpoint, type DurableJob, type JobSettlement } from "@aao/durability";
 import type { TrustedHost } from "@aao/framework/project";
 import { deriveToolExecutionId } from "@aao/tool-runtime";
@@ -11,6 +11,8 @@ export interface ExecutionContext {
   readonly app: TrustedHost["app"];
   readonly backend: DurableBackend;
   readonly workflow: (id: string, version: string) => Workflow | undefined;
+  /** This worker. Trace and Audit name it as the one that continued the Run, next to the requester and the approver. */
+  readonly executor: Principal;
   readonly maxRetries: number;
   readonly retryBaseMs: number;
   readonly retryMaxMs: number;
@@ -38,7 +40,7 @@ export async function executeJob(job: DurableJob, context: ExecutionContext): Pr
 
   let result: RunResult | undefined;
   if (before) {
-    result = await advance(job, before, (trigger) => prepared.resume(job.runId, { trigger }));
+    result = await advance(job, before, (trigger) => prepared.resume(job.runId, { trigger, executor: context.executor }));
   } else if (job.payload.kind === "start") {
     result = await prepared.execute({ runId: job.runId, initialState: { runId: job.runId, revision: 0, values: { request: job.payload.values } } });
   } else {

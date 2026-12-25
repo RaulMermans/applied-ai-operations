@@ -16,7 +16,7 @@ function world(options: { jobs?: DurableJob[]; execute?: (job: DurableJob) => Pr
   const claim = vi.fn(options.claim ?? (async () => waiting.shift()));
   const heartbeat = vi.fn(options.heartbeat ?? (async () => true));
   const runner = createJobRunner({
-    backend: { queue: { claim, heartbeat, release: async (lease) => { released.push(lease); return true; }, latest: async () => new Map() }, runLeased: (_job, work) => work() },
+    backends: [{ tenantId: "default", queue: { claim, heartbeat, release: async (lease) => { released.push(lease); return true; }, latest: async () => new Map() }, runLeased: (_job, work) => work() }],
     execute: options.execute ?? (async () => DONE), workerId: "worker.a", concurrency: options.concurrency ?? 2, pollMs: 100, leaseMs: 1_000, heartbeatMs: 300,
     log: (event, extra) => { logged.push({ event, ...extra }); },
   });
@@ -100,5 +100,22 @@ describe("job runner", () => {
     await tick(500);
     expect(await stopped).toEqual({ released: 1 });
     expect(released).toEqual([{ jobId: "job.1", workerId: "worker.a", leaseEpoch: 7 }]);
+  });
+
+  it("takes jobs from its tenants in turn, and runs each one as its own tenant", async () => {
+    vi.useFakeTimers();
+    const waiting: Record<string, DurableJob[]> = { "tenant-a": [job(1), job(2), job(3)], "tenant-b": [job(4)], "tenant-c": [] };
+    const order: string[] = [];
+    const runner = createJobRunner({
+      backends: Object.entries(waiting).map(([tenantId, jobs]) => ({
+        tenantId, runLeased: (_job: DurableJob, work: () => Promise<JobSettlement>) => work(),
+        queue: { claim: async () => jobs.shift(), heartbeat: async () => true, release: async () => true, latest: async () => new Map() },
+      })),
+      execute: async (item, tenantId) => { order.push(`${tenantId}:${item.jobId}`); return DONE; },
+      workerId: "worker.a", concurrency: 1, pollMs: 100, leaseMs: 1_000, heartbeatMs: 300, log: () => undefined,
+    });
+    runner.start();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(order).toEqual(["tenant-a:job.1", "tenant-b:job.4", "tenant-a:job.2", "tenant-a:job.3"]);
   });
 });
