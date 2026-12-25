@@ -15,8 +15,8 @@ function settled(outcome: "appended" | "duplicate" | Error): "appended" | "dupli
  * transaction.
  */
 export function createPostgresAuditStore(database: Database): AuditStore {
-  const { projectId } = database;
-  const load = async (tx: Tx, streamId: string) => (await tx.query<{ event: unknown }>("SELECT event FROM aao.audit_events WHERE project_id = $1 AND stream_id = $2 ORDER BY sequence", [projectId, streamId])).rows.map((row) => row.event);
+  const { tenantId, projectId } = database;
+  const load = async (tx: Tx, streamId: string) => (await tx.query<{ event: unknown }>("SELECT event FROM aao.audit_events WHERE tenant_id = $1 AND project_id = $2 AND stream_id = $3 ORDER BY sequence", [tenantId, projectId, streamId])).rows.map((row) => row.event);
   const verified = async (streamId: string): Promise<AuditEvent[]> => {
     const events = await load(database.read(), streamId);
     if (!validateAuditStream(events, { streamId, integrityOnly: true }).valid) throw new AuditStoreError("AUDIT_STORE_CORRUPT");
@@ -28,14 +28,14 @@ export function createPostgresAuditStore(database: Database): AuditStore {
       if (!checked.ok) throw new AuditStoreError(checked.code);
       const event = checked.event;
       return settled(await database.write(event.runId, "evidence", async (tx) => {
-        const { rows: [same] } = await tx.query<{ event: AuditEvent }>("SELECT event FROM aao.audit_events WHERE project_id = $1 AND stream_id = $2 AND event_id = $3", [projectId, event.streamId, event.eventId]);
+        const { rows: [same] } = await tx.query<{ event: AuditEvent }>("SELECT event FROM aao.audit_events WHERE tenant_id = $1 AND project_id = $2 AND stream_id = $3 AND event_id = $4", [tenantId, projectId, event.streamId, event.eventId]);
         if (same) {
           if (serializeAuditEvent(same.event) === serializeAuditEvent(event)) return "duplicate" as const;
           return new AuditStoreError("AUDIT_EVENT_CONFLICT");
         }
-        const { rows: [last] } = await tx.query<{ event: AuditEvent }>("SELECT event FROM aao.audit_events WHERE project_id = $1 AND stream_id = $2 ORDER BY sequence DESC LIMIT 1", [projectId, event.streamId]);
+        const { rows: [last] } = await tx.query<{ event: AuditEvent }>("SELECT event FROM aao.audit_events WHERE tenant_id = $1 AND project_id = $2 AND stream_id = $3 ORDER BY sequence DESC LIMIT 1", [tenantId, projectId, event.streamId]);
         if (event.sequence !== (last ? last.event.sequence + 1 : 0) || event.previousHash !== (last?.event.eventHash ?? AUDIT_GENESIS_HASH)) return new AuditStoreError("AUDIT_SEQUENCE_CONFLICT");
-        await tx.query("INSERT INTO aao.audit_events (project_id, stream_id, sequence, event_id, event) VALUES ($1, $2, $3, $4, $5)", [projectId, event.streamId, event.sequence, event.eventId, JSON.stringify(event)]);
+        await tx.query("INSERT INTO aao.audit_events (tenant_id, project_id, stream_id, sequence, event_id, event) VALUES ($1, $2, $3, $4, $5, $6)", [tenantId, projectId, event.streamId, event.sequence, event.eventId, JSON.stringify(event)]);
         return "appended" as const;
       }));
     },
@@ -46,8 +46,8 @@ export function createPostgresAuditStore(database: Database): AuditStore {
 }
 
 export function createPostgresTraceStore(database: Database): TraceStore {
-  const { projectId } = database;
-  const read = async (runId: string): Promise<TraceEvent[]> => (await database.read().query<{ event: unknown }>("SELECT event FROM aao.trace_events WHERE project_id = $1 AND run_id = $2 ORDER BY sequence", [projectId, runId])).rows.map((row, index) => {
+  const { tenantId, projectId } = database;
+  const read = async (runId: string): Promise<TraceEvent[]> => (await database.read().query<{ event: unknown }>("SELECT event FROM aao.trace_events WHERE tenant_id = $1 AND project_id = $2 AND run_id = $3 ORDER BY sequence", [tenantId, projectId, runId])).rows.map((row, index) => {
     const checked = checkTraceEvent(row.event);
     if (!checked.ok || checked.event.runId !== runId || checked.event.sequence !== index) throw new TraceStoreError("TRACE_STORE_CORRUPT");
     return checked.event;
@@ -58,15 +58,15 @@ export function createPostgresTraceStore(database: Database): TraceStore {
       if (!checked.ok) throw new TraceStoreError(checked.code);
       const event = checked.event;
       return settled(await database.write(event.runId, "evidence", async (tx) => {
-        const { rows: [same] } = await tx.query<{ event: TraceEvent }>("SELECT event FROM aao.trace_events WHERE project_id = $1 AND run_id = $2 AND event_id = $3", [projectId, event.runId, event.eventId]);
+        const { rows: [same] } = await tx.query<{ event: TraceEvent }>("SELECT event FROM aao.trace_events WHERE tenant_id = $1 AND project_id = $2 AND run_id = $3 AND event_id = $4", [tenantId, projectId, event.runId, event.eventId]);
         if (same) {
           if (serializeTraceEvent(same.event) === serializeTraceEvent(event)) return "duplicate" as const;
           return new TraceStoreError("TRACE_EVENT_CONFLICT");
         }
-        const { rows: [last] } = await tx.query<{ event: TraceEvent }>("SELECT event FROM aao.trace_events WHERE project_id = $1 AND run_id = $2 ORDER BY sequence DESC LIMIT 1", [projectId, event.runId]);
+        const { rows: [last] } = await tx.query<{ event: TraceEvent }>("SELECT event FROM aao.trace_events WHERE tenant_id = $1 AND project_id = $2 AND run_id = $3 ORDER BY sequence DESC LIMIT 1", [tenantId, projectId, event.runId]);
         if (last && (last.event.traceId !== event.traceId || last.event.workflowId !== event.workflowId || last.event.workflowVersion !== event.workflowVersion)) return new TraceStoreError("TRACE_EVENT_CONFLICT");
         if (event.sequence !== (last ? last.event.sequence + 1 : 0)) return new TraceStoreError("TRACE_SEQUENCE_CONFLICT");
-        await tx.query("INSERT INTO aao.trace_events (project_id, run_id, sequence, event_id, event) VALUES ($1, $2, $3, $4, $5)", [projectId, event.runId, event.sequence, event.eventId, JSON.stringify(event)]);
+        await tx.query("INSERT INTO aao.trace_events (tenant_id, project_id, run_id, sequence, event_id, event) VALUES ($1, $2, $3, $4, $5, $6)", [tenantId, projectId, event.runId, event.sequence, event.eventId, JSON.stringify(event)]);
         return "appended" as const;
       }));
     },

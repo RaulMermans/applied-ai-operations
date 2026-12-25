@@ -5,4 +5,5 @@
 // the hosted demo never load it.
 export { createPostgresBackend, type PostgresBackendOptions } from "./backend.js";
 export { createPool } from "./database.js";
-export { assertSchema, loadMigrations, migrate, type Migration } from "./migrate.js";
+export { apiKeyActorId, assertTenantIsolation, createPostgresTenancy } from "./tenancy.js";
+export { assertSchema, grantRuntime, loadMigrations, migrate, type Migration } from "./migrate.js";

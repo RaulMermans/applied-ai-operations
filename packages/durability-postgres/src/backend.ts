@@ -1,8 +1,8 @@
 import { emitAuditSafely, type AuditEvent, type AuditEventDraft, type TraceEventDraft } from "@aao/contracts";
-import { DurabilityError, jobCode, type DurabilityStore, type DurableBackend, type DurableJob, type DurableTransaction, type JobLease, type JobSettlement, type RemoteDeliveryRecord } from "@aao/durability";
+import { DurabilityError, LOCAL_TENANT, jobCode, type DurabilityStore, type DurableBackend, type DurableJob, type DurableTransaction, type JobLease, type JobSettlement, type RemoteDeliveryRecord } from "@aao/durability";
 import { createAuditRecorder, createTraceRecorder } from "@aao/observability";
 import { ApprovalBuffer } from "./approvals.js";
-import { createDatabase, createPool, dbJobId, type PoolOptions, type Scope, type Tx } from "./database.js";
+import { createDatabase, createPool, dbJobId, type Database, type PoolOptions, type Scope, type Tx } from "./database.js";
 import { createPostgresAuditStore, createPostgresTraceStore } from "./evidence.js";
 import { assertSchema } from "./migrate.js";
 import { activeJobs, createPostgresQueue, enqueue, recordJobEvent } from "./queue.js";
@@ -16,11 +16,15 @@ export interface PostgresBackendOptions extends PoolOptions {
 /** How long to wait before another attempt when the job's own last evidence could not be stored. */
 const EVIDENCE_RETRY_MS = 1_000;
 
-/** The shared Postgres backend (ADR-051): one database for Run state, Approvals, evidence, and jobs. */
+/** The shared Postgres backend (ADR-051) of a single-operator installation. It uses the tenant `default`. */
 export function createPostgresBackend(options: PostgresBackendOptions): DurableBackend {
-  const { projectId } = options;
   const pool = createPool(options);
-  const database = createDatabase(pool, projectId, options.onDatabaseError);
+  return backendOn(createDatabase(pool, LOCAL_TENANT, options.projectId, options.onDatabaseError), { check: () => assertSchema(pool), close: () => pool.end() });
+}
+
+/** One database for Run state, Approvals, evidence, and jobs, seen as one tenant. */
+export function backendOn(database: Database, { check, close }: Pick<DurableBackend, "check" | "close">): DurableBackend {
+  const { tenantId, projectId } = database;
   const auditStore = createPostgresAuditStore(database);
   const traceStore = createPostgresTraceStore(database);
 
@@ -28,7 +32,7 @@ export function createPostgresBackend(options: PostgresBackendOptions): DurableB
   const scopeFor = (runId: string, lease?: JobLease): Scope => ({
     runId,
     ...(lease ? { lease } : {}),
-    approvals: new ApprovalBuffer(projectId, (tx) => loadApprovals(tx, projectId, runId)),
+    approvals: new ApprovalBuffer(tenantId, projectId, (tx) => loadApprovals(tx, tenantId, projectId, runId)),
     audit: createAuditRecorder({ store: auditStore }),
     trace: createTraceRecorder({ store: traceStore }),
     pending: new Set(),
@@ -50,10 +54,10 @@ export function createPostgresBackend(options: PostgresBackendOptions): DurableB
   /** Reports every takeover of this job so far. Reporting one again changes nothing, so a crash here loses none. */
   async function reportTakeovers(tx: Tx, job: DurableJob): Promise<void> {
     const { rows } = await tx.query<{ worker_id: string; attempt: number; lease_epoch: string; reclaimed_from_worker_id: string; occurred_at: Date }>(
-      "SELECT worker_id, attempt, lease_epoch, reclaimed_from_worker_id, occurred_at FROM aao.job_events WHERE job_id = $1 AND type = 'reclaimed' ORDER BY job_event_id", [dbJobId(job.jobId)]);
+      "SELECT worker_id, attempt, lease_epoch, reclaimed_from_worker_id, occurred_at FROM aao.job_events WHERE tenant_id = $1 AND job_id = $2 AND type = 'reclaimed' ORDER BY job_event_id", [tenantId, dbJobId(job.jobId)]);
     if (rows.length === 0) return;
     // A Trace starts with `run.started`. If the lost worker never got that far, only Audit reports the takeover.
-    const traced = (await tx.query("SELECT 1 FROM aao.trace_events WHERE project_id = $1 AND run_id = $2 LIMIT 1", [projectId, job.runId])).rowCount === 1;
+    const traced = (await tx.query("SELECT 1 FROM aao.trace_events WHERE tenant_id = $1 AND project_id = $2 AND run_id = $3 LIMIT 1", [tenantId, projectId, job.runId])).rowCount === 1;
     for (const row of rows) {
       const payload = { jobId: job.jobId, workerId: row.worker_id, reclaimedFromWorkerId: row.reclaimed_from_worker_id, attempt: row.attempt, leaseEpoch: Number(row.lease_epoch) };
       const key = { jobId: job.jobId, leaseEpoch: payload.leaseEpoch };
@@ -66,10 +70,10 @@ export function createPostgresBackend(options: PostgresBackendOptions): DurableB
     const id = dbJobId(job.jobId);
     const code = "code" in settlement ? jobCode(settlement.code) : null;
     const state = settlement.state === "retry" || settlement.state === "release" ? "queued" : settlement.state;
-    await tx.query(`UPDATE aao.jobs SET state = $2, lease_expires_at = NULL, retry_count = retry_count + $3, last_error_code = CASE WHEN $6 THEN last_error_code ELSE $4 END,
-      available_at = clock_timestamp() + $5 * interval '1 millisecond', updated_at = clock_timestamp() WHERE job_id = $1`,
-      [id, state, settlement.state === "retry" ? 1 : 0, code, settlement.state === "retry" ? settlement.delayMs : 0, settlement.state === "release"]);
-    await recordJobEvent(tx, settlement.state === "release" ? "released" : settlement.state, id, code);
+    await tx.query(`UPDATE aao.jobs SET state = $3, lease_expires_at = NULL, retry_count = retry_count + $4, last_error_code = CASE WHEN $7 THEN last_error_code ELSE $5 END,
+      available_at = clock_timestamp() + $6 * interval '1 millisecond', updated_at = clock_timestamp() WHERE tenant_id = $1 AND job_id = $2`,
+      [tenantId, id, state, settlement.state === "retry" ? 1 : 0, code, settlement.state === "retry" ? settlement.delayMs : 0, settlement.state === "release"]);
+    await recordJobEvent(tx, tenantId, settlement.state === "release" ? "released" : settlement.state, id, code);
     if (settlement.state === "parked") {
       emitAuditSafely(audit, { type: "run.execution.parked", runId: job.runId, actor: { id: job.workerId!, type: "service" }, target: { kind: "run", runId: job.runId }, key: { jobId: job.jobId, leaseEpoch: job.leaseEpoch }, payload: { jobId: job.jobId, workerId: job.workerId!, attempt: job.attempt, leaseEpoch: job.leaseEpoch, code: code! } });
     }
@@ -78,33 +82,40 @@ export function createPostgresBackend(options: PostgresBackendOptions): DurableB
   const transactionFor = (runId: string, tx: Tx): DurableTransaction => ({
     enqueue: async (job) => {
       if (job.runId !== runId) throw new DurabilityError("DURABILITY_INVALID_INPUT");
-      return enqueue(tx, projectId, job);
+      return enqueue(tx, tenantId, projectId, job);
     },
-    activeJobs: () => activeJobs(tx, projectId, runId),
+    activeJobs: () => activeJobs(tx, tenantId, projectId, runId),
+    startOnce: async ({ requesterId, keyHash, digest }) => {
+      if ((await tx.query("INSERT INTO aao.run_requests (tenant_id, project_id, requester_id, key_hash, digest, run_id) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT DO NOTHING", [tenantId, projectId, requesterId, keyHash, digest, runId])).rowCount === 1) return { runId, first: true };
+      const { rows: [earlier] } = await tx.query<{ digest: string; run_id: string }>("SELECT digest, run_id FROM aao.run_requests WHERE tenant_id = $1 AND project_id = $2 AND requester_id = $3 AND key_hash = $4", [tenantId, projectId, requesterId, keyHash]);
+      if (earlier?.digest !== digest) throw new DurabilityError("DURABILITY_CONFLICT");
+      return { runId: earlier.run_id, first: false };
+    },
     consumeRemoteToken: async (tokenId, expiresAt) => {
       // An expired link is refused by its own expiry, so its marker is no longer needed.
-      await tx.query("DELETE FROM aao.remote_tokens WHERE project_id = $1 AND expires_at < clock_timestamp() - interval '1 day'", [projectId]);
-      return (await tx.query("INSERT INTO aao.remote_tokens (project_id, token_id, expires_at) VALUES ($1, $2, to_timestamp($3::double precision / 1000)) ON CONFLICT DO NOTHING", [projectId, tokenId, expiresAt])).rowCount === 1;
+      await tx.query("DELETE FROM aao.remote_tokens WHERE tenant_id = $1 AND project_id = $2 AND expires_at < clock_timestamp() - interval '1 day'", [tenantId, projectId]);
+      return (await tx.query("INSERT INTO aao.remote_tokens (tenant_id, project_id, token_id, expires_at) VALUES ($1, $2, $3, to_timestamp($4::double precision / 1000)) ON CONFLICT DO NOTHING", [tenantId, projectId, tokenId, expiresAt])).rowCount === 1;
     },
   });
 
   return Object.freeze<DurableBackend>({
     kind: "postgres",
+    tenantId,
     store: createPostgresStore(database, scopedApprovals(database)),
     trace,
     audit,
     queue: createPostgresQueue(database),
     remote: Object.freeze({
-      isTokenUsed: async (tokenId: string) => (await database.read().query("SELECT 1 FROM aao.remote_tokens WHERE project_id = $1 AND token_id = $2", [projectId, tokenId])).rowCount === 1,
+      isTokenUsed: async (tokenId: string) => (await database.read().query("SELECT 1 FROM aao.remote_tokens WHERE tenant_id = $1 AND project_id = $2 AND token_id = $3", [tenantId, projectId, tokenId])).rowCount === 1,
       recordDelivery: async (delivery: RemoteDeliveryRecord) => {
-        await database.read().query("INSERT INTO aao.remote_deliveries (project_id, approval_id, delivery) VALUES ($1, $2, $3) ON CONFLICT (project_id, approval_id) DO UPDATE SET delivery = EXCLUDED.delivery, updated_at = clock_timestamp()", [projectId, delivery.approvalId, JSON.stringify(delivery)]);
+        await database.read().query("INSERT INTO aao.remote_deliveries (tenant_id, project_id, approval_id, delivery, reviewer_id) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (tenant_id, project_id, approval_id, reviewer_id) DO UPDATE SET delivery = EXCLUDED.delivery, updated_at = clock_timestamp()", [tenantId, projectId, delivery.approvalId, JSON.stringify(delivery), delivery.reviewerId]);
       },
-      readDelivery: async (approvalId: string) => (await database.read().query<{ delivery: RemoteDeliveryRecord }>("SELECT delivery FROM aao.remote_deliveries WHERE project_id = $1 AND approval_id = $2", [projectId, approvalId])).rows[0]?.delivery,
+      readDeliveries: async (approvalId: string) => (await database.read().query<{ delivery: RemoteDeliveryRecord }>("SELECT delivery FROM aao.remote_deliveries WHERE tenant_id = $1 AND project_id = $2 AND approval_id = $3 ORDER BY updated_at DESC", [tenantId, projectId, approvalId])).rows.map((row) => row.delivery),
     }),
-    check: () => assertSchema(pool),
+    check,
 
     async snapshot(): Promise<DurabilityStore> {
-      const buffer = new ApprovalBuffer(projectId, (tx) => loadApprovals(tx, projectId));
+      const buffer = new ApprovalBuffer(tenantId, projectId, (tx) => loadApprovals(tx, tenantId, projectId));
       await buffer.load(database.read());
       const refuse = (): never => { throw new DurabilityError("DURABILITY_INVALID_INPUT"); };
       return createPostgresStore(database, Object.freeze({ get: (id: string) => buffer.get(id), list: () => buffer.list(), create: refuse, compareAndSetResolution: refuse }));
@@ -126,7 +137,7 @@ export function createPostgresBackend(options: PostgresBackendOptions): DurableB
     async transact(target, work) {
       let runId = "runId" in target ? target.runId : undefined;
       if (runId === undefined) {
-        const { rows: [row] } = await database.read().query<{ run_id: string }>("SELECT run_id FROM aao.approvals WHERE project_id = $1 AND approval_id = $2", [projectId, (target as { approvalId: string }).approvalId]);
+        const { rows: [row] } = await database.read().query<{ run_id: string }>("SELECT run_id FROM aao.approvals WHERE tenant_id = $1 AND project_id = $2 AND approval_id = $3", [tenantId, projectId, (target as { approvalId: string }).approvalId]);
         if (!row) throw new DurabilityError("DURABLE_RUN_NOT_FOUND");
         runId = row.run_id;
       }
@@ -155,6 +166,6 @@ export function createPostgresBackend(options: PostgresBackendOptions): DurableB
       await database.open(scopeFor(job.runId, lease), (tx) => settle(tx, job, settlement), true);
       return settlement;
     },
-    close: () => pool.end(),
+    close,
   });
 }

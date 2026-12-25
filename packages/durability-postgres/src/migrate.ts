@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { Pool, PoolClient } from "pg";
+import pg from "pg";
 import { DurabilityError } from "@aao/durability";
 
 export interface Migration { version: number; name: string; checksum: string; sql: string }
@@ -74,4 +75,20 @@ export async function assertSchema(pool: Pool, migrations = loadMigrations()): P
   try { done = await applied(pool as unknown as PoolClient); } catch { throw new DurabilityError("DURABILITY_IO_FAILED"); }
   assertPrefix(done, migrations);
   if (done.length !== migrations.length) throw new Error(`The database is at schema version ${done.length}, but AAO needs ${migrations.length}. Run \`aao-postgres migrate\`.`);
+}
+
+/** Tables whose rows expire or end, so the runtime may remove them. Everything else can only be added or updated. */
+const REMOVABLE = ["remote_tokens", "sessions", "login_attempts"];
+
+/**
+ * Gives the runtime role what AAO needs and nothing that changes the schema.
+ * The role must exist. Run it again after each migration: new tables are not included.
+ */
+export async function grantRuntime(pool: Pool, role: string): Promise<void> {
+  const name = pg.escapeIdentifier(role);
+  await assertSchema(pool);
+  await pool.query(`GRANT USAGE ON SCHEMA aao TO ${name}`);
+  await pool.query(`GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA aao TO ${name}`);
+  await pool.query(`REVOKE INSERT, UPDATE ON aao.schema_migrations FROM ${name}`);
+  await pool.query(`GRANT DELETE ON ${REMOVABLE.map((table) => `aao.${table}`).join(", ")} TO ${name}`);
 }

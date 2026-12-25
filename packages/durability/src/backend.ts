@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ApprovalIdSchema, AuditCodeSchema, JsonObjectSchema, type AuditEvent, type AuditPort, type TraceEvent } from "@aao/contracts";
+import { ApprovalIdSchema, AuditCodeSchema, JsonObjectSchema, type AuditEvent, type AuditPort, type Principal, type TraceEvent } from "@aao/contracts";
 import type { RuntimeTracePort } from "@aao/runtime";
 import type { DurabilityStore } from "./store.js";
 
@@ -27,6 +27,11 @@ export interface DurableJobRequest {
   workflowId: string;
   workflowVersion: string;
   payload: DurableJobPayload;
+  /**
+   * Who asked for the Run. Required for the first job of a Run. For later
+   * jobs the backend takes it from the stored Run, whoever queued them.
+   */
+  requester?: Principal;
 }
 
 export interface DurableJob extends DurableJobRequest {
@@ -82,6 +87,12 @@ export interface DurableTransaction {
   enqueue(job: DurableJobRequest): Promise<DurableJob>;
   /** The Run's queued or leased jobs, oldest first. */
   activeJobs(): Promise<readonly DurableJob[]>;
+  /**
+   * Remembers which Run a caller's own request key started (ADR-052). If the
+   * same requester used the key before, returns that Run. Rejects
+   * `DURABILITY_CONFLICT` if the request itself was different.
+   */
+  startOnce(request: { requesterId: string; keyHash: string; digest: string }): Promise<{ runId: string; first: boolean }>;
   /** Marks a remote link as used. `false` means it already was. */
   consumeRemoteToken(tokenId: string, expiresAt: number): Promise<boolean>;
 }
@@ -99,11 +110,14 @@ export interface RemoteDeliveryRecord {
 export interface RemoteApprovalLedger {
   isTokenUsed(tokenId: string): Promise<boolean>;
   recordDelivery(delivery: RemoteDeliveryRecord): Promise<void>;
-  readDelivery(approvalId: string): Promise<RemoteDeliveryRecord | undefined>;
+  /** The last delivery to each reviewer, newest first. */
+  readDeliveries(approvalId: string): Promise<readonly RemoteDeliveryRecord[]>;
 }
 
 export interface DurableBackend {
   readonly kind: string;
+  /** Every read and write of this backend is confined to this tenant (ADR-052). */
+  readonly tenantId: string;
   /** For `createAAO({ durability: { store } })`. It accepts Run writes only inside `runLeased`. */
   readonly store: DurabilityStore;
   /** For `createAAO({ trace, audit })`. Inside `transact` and `runLeased`, Audit events join the current transaction. */

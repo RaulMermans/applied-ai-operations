@@ -1,9 +1,9 @@
 import { randomBytes } from "node:crypto";
 import type { TestProject } from "vitest/node";
-import { createPool, migrate } from "../src/index.js";
+import { createPool, grantRuntime, migrate } from "../src/index.js";
 
 declare module "vitest" {
-  export interface ProvidedContext { databaseUrl: string }
+  export interface ProvidedContext { databaseUrl: string; runtimeDatabaseUrl: string }
 }
 
 /** Creates one throwaway database for this test run and removes it afterwards. */
@@ -17,10 +17,18 @@ export default async function setup(project: TestProject) {
   url.pathname = `/${name}`;
   const pool = createPool({ connectionString: url.href, poolSize: 1 });
   await migrate(pool);
+  // Hosted mode runs as this role. It is no superuser and owns nothing, so row-level security binds it.
+  const password = randomBytes(16).toString("hex");
+  await admin.query(`CREATE ROLE ${name} LOGIN PASSWORD '${password}'`);
+  await grantRuntime(pool, name);
   await pool.end();
   project.provide("databaseUrl", url.href);
+  url.username = name;
+  url.password = password;
+  project.provide("runtimeDatabaseUrl", url.href);
   return async () => {
     await admin.query(`DROP DATABASE ${name} WITH (FORCE)`);
+    await admin.query(`DROP ROLE ${name}`);
     await admin.end();
   };
 }

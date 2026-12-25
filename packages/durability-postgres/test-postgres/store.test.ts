@@ -112,7 +112,7 @@ describe("Postgres store: what a database adds", () => {
     await leased(backend, "run.a", async () => { await waitingRun(backend.store, "run.a"); });
     for (const table of ["checkpoints", "audit_events", "trace_events"]) {
       await enqueue(backend, `run.${table}`);
-      await sql.query(`INSERT INTO aao.${table} ${table === "checkpoints" ? "(project_id, run_id, sequence, checkpoint) VALUES ($1, 'run.a', 3, '{}')" : `(project_id, ${table === "audit_events" ? "stream_id" : "run_id"}, sequence, event_id, event) VALUES ($1, 'x', 0, 'e', '{}')`}`, [projectId]);
+      await sql.query(`INSERT INTO aao.${table} ${table === "checkpoints" ? "(tenant_id, project_id, run_id, sequence, checkpoint) VALUES ('default', $1, 'run.a', 3, '{}')" : `(tenant_id, project_id, ${table === "audit_events" ? "stream_id" : "run_id"}, sequence, event_id, event) VALUES ('default', $1, 'x', 0, 'e', '{}')`}`, [projectId]);
       await expect(sql.query(`UPDATE aao.${table} SET sequence = 9 WHERE project_id = $1`, [projectId])).rejects.toThrow("append-only");
       await expect(sql.query(`DELETE FROM aao.${table} WHERE project_id = $1`, [projectId])).rejects.toThrow("append-only");
     }

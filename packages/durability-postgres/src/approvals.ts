@@ -15,7 +15,7 @@ export class ApprovalBuffer implements ApprovalRepository {
 
   private loaded = false;
 
-  constructor(private readonly projectId: string, private readonly loadRecords: (tx: Tx) => Promise<readonly ApprovalRecord[]>) {}
+  constructor(private readonly tenantId: string, private readonly projectId: string, private readonly loadRecords: (tx: Tx) => Promise<readonly ApprovalRecord[]>) {}
 
   /** Loads the records once, in the first transaction of the unit of work and under its lock. */
   async load(tx: Tx): Promise<void> {
@@ -52,8 +52,8 @@ export class ApprovalBuffer implements ApprovalRepository {
       const { record, change } = entry;
       if (!change) continue;
       const result = change === "create"
-        ? await tx.query("INSERT INTO aao.approvals (project_id, approval_id, run_id, status, approval) VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING", [this.projectId, record.approvalId, record.runId, record.status, JSON.stringify(record)])
-        : await tx.query("UPDATE aao.approvals SET status = $3, approval = $4, updated_at = clock_timestamp() WHERE project_id = $1 AND approval_id = $2 AND status = 'pending'", [this.projectId, record.approvalId, record.status, JSON.stringify(record)]);
+        ? await tx.query("INSERT INTO aao.approvals (tenant_id, project_id, approval_id, run_id, status, approval, requester_id) VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT DO NOTHING", [this.tenantId, this.projectId, record.approvalId, record.runId, record.status, JSON.stringify(record), record.requestedBy.id])
+        : await tx.query("UPDATE aao.approvals SET status = $4, approval = $5, updated_at = clock_timestamp() WHERE tenant_id = $1 AND project_id = $2 AND approval_id = $3 AND status = 'pending'", [this.tenantId, this.projectId, record.approvalId, record.status, JSON.stringify(record)]);
       if (result.rowCount !== 1) throw new DurabilityError("DURABILITY_CONFLICT");
       stored = true;
       delete entry.change;

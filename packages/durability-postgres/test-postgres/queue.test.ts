@@ -146,7 +146,7 @@ describe("decisions", () => {
       throw new Error("process died");
     }))).toBe("Error: process died");
     // Audit cannot be stored: another writer already used the next sequence with foreign content.
-    await sql.query("INSERT INTO aao.audit_events (project_id, stream_id, sequence, event_id, event) VALUES ($1, 'run:run.a', 0, 'foreign', '{}')", [projectId]);
+    await sql.query("INSERT INTO aao.audit_events (tenant_id, project_id, stream_id, sequence, event_id, event) VALUES ('default', $1, 'run:run.a', 0, 'foreign', '{}')", [projectId]);
     expect(await codeOf(backend.transact({ approvalId }, async (transaction) => {
       await transaction.consumeRemoteToken("token.1", Date.now() + 60_000);
       w.approvals.approve(approvalId, bob);

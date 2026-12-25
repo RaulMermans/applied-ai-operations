@@ -55,8 +55,8 @@ export const sqlStateOf = (error: unknown): string => {
   return typeof code === "string" && /^[A-Z0-9_]{1,32}$/.test(code) ? code : "UNKNOWN";
 };
 
-const ACTIVE_LEASE = "job_id = $1 AND worker_id = $2 AND lease_epoch = $3 AND state = 'leased' AND lease_expires_at > clock_timestamp()";
-export const leaseValues = (lease: JobLease): unknown[] => [dbJobId(lease.jobId), lease.workerId, lease.leaseEpoch];
+const ACTIVE_LEASE = "tenant_id = $1 AND job_id = $2 AND worker_id = $3 AND lease_epoch = $4 AND state = 'leased' AND lease_expires_at > clock_timestamp()";
+export const leaseValues = (tenantId: string, lease: JobLease): unknown[] => [tenantId, dbJobId(lease.jobId), lease.workerId, lease.leaseEpoch];
 export { ACTIVE_LEASE };
 
 export const jobIdOf = (id: string): string => `job.${id}`;
@@ -67,7 +67,7 @@ export function dbJobId(jobId: string): string {
 }
 
 /** Transactions, Run locks, and fencing. Everything that writes goes through here. */
-export function createDatabase(pool: Pool, projectId: string, onDatabaseError: (sqlState: string) => void = () => undefined) {
+export function createDatabase(pool: Pool, tenantId: string, projectId: string, onDatabaseError: (sqlState: string) => void = () => undefined) {
   const scopes = new AsyncLocalStorage<Scope>();
 
   /** No driver text leaves this module: a database failure becomes a redacted `DurabilityError`. */
@@ -94,14 +94,17 @@ export function createDatabase(pool: Pool, projectId: string, onDatabaseError: (
       close() { open = false; },
     };
   }
-  const reader: Tx = { query: <R extends QueryResultRow>(text: string, values?: readonly unknown[]) => guarded(() => pool.query<R>(text, values as unknown[])) };
+  // A read outside a unit of work is a transaction too, because the tenant is set per transaction.
+  const reader: Tx = { query: <R extends QueryResultRow>(text: string, values?: readonly unknown[]) => transaction((tx) => tx.query<R>(text, values)) };
 
+  /** The one place where a connection gets a tenant. The setting ends with the transaction, so a pooled connection never keeps it. */
   async function transaction<T>(work: (tx: Tx) => Promise<T>): Promise<T> {
     const client = await guarded(() => pool.connect());
     const tx = serial(client);
     let broken = true;
     try {
       await tx.query("BEGIN");
+      await tx.query("SELECT set_config('app.current_tenant', $1, true)", [tenantId]);
       const result = await work(tx);
       // Postgres answers COMMIT with ROLLBACK when a statement failed earlier.
       if ((await tx.query("COMMIT")).command !== "COMMIT") throw new DurabilityError("DURABILITY_IO_FAILED");
@@ -131,8 +134,8 @@ export function createDatabase(pool: Pool, projectId: string, onDatabaseError: (
     const touched = { value: false };
     try {
       return await transaction(async (tx) => {
-        await tx.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [JSON.stringify(["aao.run", projectId, scope.runId])]);
-        if (scope.lease && (await tx.query(`SELECT 1 FROM aao.jobs WHERE ${ACTIVE_LEASE} FOR UPDATE`, leaseValues(scope.lease))).rowCount !== 1) throw new DurabilityError("DURABILITY_LEASE_LOST");
+        await tx.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [JSON.stringify(["aao.run", tenantId, projectId, scope.runId])]);
+        if (scope.lease && (await tx.query(`SELECT 1 FROM aao.jobs WHERE ${ACTIVE_LEASE} FOR UPDATE`, leaseValues(tenantId, scope.lease))).rowCount !== 1) throw new DurabilityError("DURABILITY_LEASE_LOST");
         const inner: Scope = { ...scope, tx, pending: new Set(), touched };
         return scopes.run(inner, async () => {
           await scope.approvals.load(tx);
@@ -168,6 +171,7 @@ export function createDatabase(pool: Pool, projectId: string, onDatabaseError: (
   }
 
   return {
+    tenantId,
     projectId,
     scope: () => scopes.getStore(),
     run: <T>(scope: Scope, work: () => Promise<T>): Promise<T> => scopes.run(scope, work),
