@@ -34,6 +34,7 @@ export const StudioProjectSchema = z
     frameworkVersion: z.string().max(64).nullable(),
     readiness: z.enum(["READY", "BLOCKED", "NOT_VERIFIED", "UNAVAILABLE"]),
     durabilityRoot: z.string().max(240).nullable(),
+    durabilityBackend: z.string().min(1).max(32),
     registeredWorkflows: z.array(
       z
         .object({
@@ -71,6 +72,26 @@ export const StudioMetricSchema = z
   .strict();
 export type StudioMetric = z.infer<typeof StudioMetricSchema>;
 
+/** What the job queue knows about a Run: who works on it, or why nobody does (ADR-051). */
+export const StudioExecutionSchema = z
+  .object({
+    runId: bounded,
+    workflowId: bounded,
+    kind: z.enum(["start", "resume", "retry"]),
+    state: z.enum(["queued", "leased", "lease_expired", "done", "parked"]),
+    attempt: z.number().int().nonnegative(),
+    retryCount: z.number().int().nonnegative(),
+    leaseEpoch: z.number().int().nonnegative(),
+    workerId: bounded.optional(),
+    leaseExpiresAt: z.string().optional(),
+    reclaimedFromWorkerId: bounded.optional(),
+    availableAt: z.string(),
+    lastErrorCode: bounded.optional(),
+    updatedAt: z.string(),
+  })
+  .strict();
+export type StudioExecution = z.infer<typeof StudioExecutionSchema>;
+
 export const StudioOverviewSchema = z
   .object({
     project: StudioProjectSchema,
@@ -89,6 +110,7 @@ export const StudioOverviewSchema = z
         })
         .strict(),
     ),
+    execution: z.array(StudioExecutionSchema).optional(),
     emptyGuidance: bounded.optional(),
   })
   .strict();

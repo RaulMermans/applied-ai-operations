@@ -180,7 +180,7 @@ export function registerStudioRoutes(
         return reply.header("cache-control", "no-store").send(await handler(request, session));
       } catch (err) {
         const exposed = publicOperationError(err);
-        const status = exposed.code === "STUDIO_NOT_FOUND" ? 404 : UNPROCESSABLE.has(exposed.code) ? 422 : exposed.code === "STUDIO_FORBIDDEN" || exposed.code.startsWith("APPROVAL_") ? 403 : exposed.code === "STUDIO_INVALID_REQUEST" || exposed.code === "STUDIO_STALE_PROPOSAL" || exposed.code === "STUDIO_SUBJECT_UNAVAILABLE" || exposed.code.startsWith("DURABILITY_RETRY_") ? 409 : 400;
+        const status = exposed.code === "STUDIO_NOT_FOUND" ? 404 : UNPROCESSABLE.has(exposed.code) ? 422 : exposed.code === "STUDIO_FORBIDDEN" || exposed.code.startsWith("APPROVAL_") ? 403 : exposed.code === "STUDIO_INVALID_REQUEST" || exposed.code === "STUDIO_STALE_PROPOSAL" || exposed.code === "STUDIO_SUBJECT_UNAVAILABLE" || exposed.code.startsWith("DURABILITY_RETRY_") || exposed.code === "DURABLE_RUN_ALREADY_EXISTS" ? 409 : 400;
         return studioError(reply, status, exposed.code, exposed.message);
       }
     };
@@ -224,6 +224,7 @@ export function registerStudioRoutes(
       workflow: detail.workflow ?? null,
       workspace: detail.workspace ?? null,
       outbox: detail.outbox ?? [],
+      execution: detail.execution ?? null,
     };
   }));
   app.get("/api/v1/studio/runs/:id/workspace", read(async (request) => {
@@ -334,7 +335,7 @@ export function registerStudioRoutes(
         frameworkVersion: project.frameworkVersion,
         readiness: project.readiness,
         executionMode: hostedDemo ? "demonstration" : process.env.AAO_EXECUTION_MODE === "live" ? "live" : host.mode === "demo" ? "demonstration" : "fixture",
-        durabilityBackend: project.durabilityRoot ? "file" : "none",
+        durabilityBackend: project.durabilityBackend,
         durabilityRoot: project.durabilityRoot,
       },
       operations: project.operations,

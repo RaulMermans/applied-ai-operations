@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { fingerprintApprovalSubject } from "@aao/approval";
-import { createFileDurabilityStore } from "@aao/durability";
+import { createFileDurabilityStore, type DurabilityStore, type DurableBackend, type DurableJobPayload, type DurableTransaction } from "@aao/durability";
 import { inspectProject, projectFile } from "@aao/framework/project";
 import { compileWorkflowSource } from "@aao/workflow-dsl";
-import type { ApprovalProvenance, JsonValue, Principal } from "@aao/contracts";
+import { RunIdSchema, type ApprovalProvenance, type JsonValue, type Principal } from "@aao/contracts";
 import { FRAMEWORK_PIN } from "./pin.js";
+import { consumeToken } from "../remote/ledger.js";
 import { releaseLocalWriterLock } from "./lock-release.js";
 import { loadTrustedHost, readWorkflowSource, type TrustedHost } from "./trusted-host.js";
 import type { StudioBoundIdentity } from "./session.js";
@@ -19,14 +20,21 @@ export interface OperationalCapability {
 export interface StudioOperationRuntime {
   readonly capability: OperationalCapability;
   readonly durabilityRoot?: string;
+  /** The project's shared backend (ADR-051). With it, Studio only decides and queues. Workers execute. */
+  readonly backend?: DurableBackend;
+  /** Ends the database connections of both hosts. */
+  close?(): Promise<void>;
   describe(): OperationalCapability;
   startRun(identity: StudioBoundIdentity, input: { workflowId: string; runId?: string; values: Record<string, unknown> }): Promise<unknown>;
   resumeRun(identity: StudioBoundIdentity, runId: string): Promise<unknown>;
   /** Retries the failed external write of a FAILED Run under its existing Approval (ADR-049). */
   retryRun(identity: StudioBoundIdentity, runId: string): Promise<unknown>;
   cancelRun(identity: StudioBoundIdentity, runId: string): Promise<unknown>;
-  resolveApproval(identity: StudioBoundIdentity, input: { approvalId: string; decision: "approved" | "rejected"; expectedFingerprint: string; reason?: string; changes?: readonly { path: string; value: string | number | boolean }[] }, provenance?: ApprovalProvenance): Promise<unknown>;
+  resolveApproval(identity: StudioBoundIdentity, input: { approvalId: string; decision: "approved" | "rejected"; expectedFingerprint: string; reason?: string; changes?: readonly { path: string; value: string | number | boolean }[] }, provenance?: ApprovalProvenance, link?: RemoteLink): Promise<unknown>;
 }
+
+/** A remote link that this decision uses up. With a shared backend, both commit together. */
+export interface RemoteLink { readonly tokenId: string; readonly expiresAt: number; readonly usedAt: number }
 
 function durabilityAbsolute(projectRoot: string): string | undefined {
   const inspected = inspectProject(projectRoot, FRAMEWORK_PIN);
@@ -84,6 +92,8 @@ const EDIT_REFUSALS: Record<string, string> = {
   APPROVAL_REASON_INVALID: "The reason must be 1 to 1000 characters. The Approval is still pending.",
 };
 
+const linkUsed = () => Object.assign(new Error("This link was already used. Nothing was done."), { code: "REMOTE_APPROVAL_USED" });
+
 const RETRY_REFUSALS: Record<string, string> = {
   DURABILITY_RETRY_NOT_ALLOWED: "This Run did not fail at an external write that can be retried. Nothing was sent.",
   DURABILITY_RETRY_APPROVAL_INVALID: "The Approval behind this write is no longer valid. Nothing was sent.",
@@ -128,6 +138,18 @@ export async function createStudioOperationRuntime(projectRoot: string): Promise
   if (!requester.attestedPrincipal || requester.attestedPrincipal.type !== "user") {
     return disabled("Trusted requester host did not attest a user principal.");
   }
+  const backend = requester.durability;
+  if (reviewer && Boolean(backend) !== Boolean(reviewer.durability)) {
+    return { ...disabled("The requester and reviewer hosts must use the same durable backend."), ...(backend ? { backend } : {}) };
+  }
+  if (backend) {
+    try { await backend.check(); } catch (error) {
+      // The backend stays attached, so inspection reports it as unavailable and never falls back to local files.
+      // Only a schema mismatch is a plain error. A driver error has a code, and its text is never shown.
+      const reason = error instanceof Error && !("code" in error) ? error.message.slice(0, 200) : "The durable backend is not reachable. Start the database, then start Studio again.";
+      return { ...disabled(reason), backend };
+    }
+  }
   const capability: OperationalCapability = {
     enabled: true,
     reason: "Mutations delegate to the project-selected trusted host and the canonical Framework API.",
@@ -151,8 +173,7 @@ export async function createStudioOperationRuntime(projectRoot: string): Promise
     return host.attestedPrincipal;
   };
 
-  const prepareRegistered = async (host: TrustedHost, runId: string) => {
-    const view = await host.app.runs.inspect(runId);
+  const registered = (view: { workflowId: string; workflowVersion: string } | undefined) => {
     if (!view) throw Object.assign(new Error("Unknown run."), { code: "STUDIO_NOT_FOUND" });
     const item = manifest.workflows.find((entry) => entry.id === view.workflowId && entry.version === view.workflowVersion);
     if (!item) throw Object.assign(new Error("Resume requires the original registered workflow identity."), { code: "STUDIO_INVALID_REQUEST" });
@@ -161,12 +182,25 @@ export async function createStudioOperationRuntime(projectRoot: string): Promise
     if (!compiled.ok) throw Object.assign(new Error("Registered workflow failed canonical compilation."), { code: "STUDIO_INVALID_REQUEST" });
     return { item, workflow: compiled.plan.workflow };
   };
+  const prepareRegistered = async (host: TrustedHost, runId: string) => registered(await host.app.runs.inspect(runId));
+  const allowsAutoResume = (workflow: { nodes: readonly { id: string; config: unknown }[] }, nodeId: string) =>
+    (workflow.nodes.find((candidate) => candidate.id === nodeId)?.config as { autoResumeOnApproval?: unknown } | undefined)?.autoResumeOnApproval === true;
   const resumeWith = async (runId: string, trigger: "manual" | "approval" | "retry") => {
     const { item, workflow } = await prepareRegistered(requester!, runId);
     return withWriter(storeRoot, async () => {
       const prepared = requester!.app.prepareWorkflow(workflow);
       return executionResult(runId, item.id, item.version, prepared.planFingerprint, await prepared.resume(runId, { trigger }));
     });
+  };
+  /**
+   * Queues the approved Run in the transaction that records the approval, so
+   * "approved, but nobody resumes it" cannot be stored (ADR-051).
+   */
+  const queueApproved = async (shared: DurableBackend, transaction: DurableTransaction, approval: { runId: string; approvalId: string }, nodeId: string) => {
+    const { item, workflow } = registered(await shared.store.getRun(approval.runId));
+    if (!allowsAutoResume(workflow, nodeId)) return undefined;
+    await transaction.enqueue({ runId: approval.runId, workflowId: item.id, workflowVersion: item.version, payload: { kind: "resume", trigger: "approval", approvalId: approval.approvalId } });
+    return { status: "QUEUED", failureCode: null };
   };
   /**
    * Continues a Run whose Approval Node allows it (ADR-049). The decision is
@@ -176,8 +210,7 @@ export async function createStudioOperationRuntime(projectRoot: string): Promise
   const continueAfterApproval = async (runId: string, nodeId: string): Promise<{ status: string; failureCode: string | null } | undefined> => {
     try {
       const { workflow } = await prepareRegistered(requester!, runId);
-      const node = workflow.nodes.find((candidate) => candidate.id === nodeId);
-      if ((node?.config as { autoResumeOnApproval?: unknown } | undefined)?.autoResumeOnApproval !== true) return undefined;
+      if (!allowsAutoResume(workflow, nodeId)) return undefined;
       const { status, failureCode } = await resumeWith(runId, "approval");
       return { status, failureCode };
     } catch (error) {
@@ -185,9 +218,30 @@ export async function createStudioOperationRuntime(projectRoot: string): Promise
     }
   };
 
+  /**
+   * Queues the next step of an existing Run for a worker (ADR-051). One
+   * transaction reads the Run and adds the job, so two requests cannot both
+   * add one. A Run that already has a job, or nothing to continue, gets none.
+   */
+  const queueStep = (shared: DurableBackend, runId: string, step: (current: { status: string; sequence: number; approval?: string }) => DurableJobPayload | undefined) =>
+    shared.transact({ runId }, async (transaction) => {
+      const checkpoint = await shared.store.getLatestCheckpoint(runId);
+      const { item, workflow } = registered(checkpoint);
+      const planFingerprint = requester!.app.prepareWorkflow(workflow).planFingerprint;
+      const snapshot = checkpoint!.executionSnapshot;
+      const answer = (status: string) => ({ runId, workflow: { id: item.id, version: item.version }, planFingerprint, status, failureCode: null as string | null });
+      if ((await transaction.activeJobs()).length > 0) return answer("QUEUED");
+      const approval = snapshot.wait ? shared.store.approvals.get(snapshot.wait.referenceId)?.status : undefined;
+      const payload = step({ status: snapshot.run.status, sequence: checkpoint!.sequence, ...(approval ? { approval } : {}) });
+      if (!payload) return { ...answer(snapshot.run.status), failureCode: checkpoint!.failure?.executorFailure?.code ?? checkpoint!.failure?.code ?? null };
+      await transaction.enqueue({ runId, workflowId: item.id, workflowVersion: item.version, payload });
+      return answer("QUEUED");
+    });
+
   return {
     capability,
-    get durabilityRoot() { return storeRoot(); },
+    ...(backend ? { backend, close: async () => { await Promise.all([...new Set([backend, reviewer?.durability])].map((item) => item?.close())); } } : {}),
+    get durabilityRoot() { return backend ? undefined : storeRoot(); },
     describe: () => capability,
     async startRun(identity, input) {
       if (identity.authority !== "execute") throw Object.assign(new Error("Inspection sessions cannot start Workflows."), { code: "STUDIO_FORBIDDEN" });
@@ -202,9 +256,19 @@ export async function createStudioOperationRuntime(projectRoot: string): Promise
       if (input.values === null || typeof input.values !== "object" || Array.isArray(input.values)) {
         throw Object.assign(new Error("Workflow input must be a JSON object."), { code: "STUDIO_INVALID_REQUEST" });
       }
+      const runId = input.runId ?? randomUUID();
+      if (backend) {
+        if (!RunIdSchema.safeParse(runId).success) throw Object.assign(new Error("The Run ID is not valid."), { code: "STUDIO_INVALID_REQUEST" });
+        const { planFingerprint } = host.app.prepareWorkflow(compiled.plan.workflow);
+        const answer = { runId, workflow: { id: item.id, version: item.version }, planFingerprint };
+        return backend.transact({ runId }, async (transaction) => {
+          if (await backend.store.getRun(runId)) return { ...answer, status: "UNKNOWN", failureCode: "DURABLE_RUN_ALREADY_EXISTS" };
+          await transaction.enqueue({ runId, workflowId: item.id, workflowVersion: item.version, payload: { kind: "start", values: input.values as never } });
+          return { ...answer, status: "QUEUED", failureCode: null };
+        });
+      }
       return withWriter(storeRoot, async () => {
         const prepared = host.app.prepareWorkflow(compiled.plan.workflow);
-        const runId = input.runId ?? randomUUID();
         const result = await prepared.execute({
           runId,
           initialState: { runId, revision: 0, values: { request: input.values as never } },
@@ -215,11 +279,22 @@ export async function createStudioOperationRuntime(projectRoot: string): Promise
     async resumeRun(identity, runId) {
       if (identity.authority !== "execute") throw Object.assign(new Error("Resume requires the original requester host identity."), { code: "STUDIO_FORBIDDEN" });
       requirePrincipal(identity, hostFor(identity));
+      if (backend) {
+        return queueStep(backend, runId, ({ status, approval }) =>
+          ["COMPLETED", "FAILED", "CANCELLED"].includes(status) || approval === "pending" ? undefined : { kind: "resume", trigger: "manual" });
+      }
       return resumeWith(runId, "manual");
     },
     async retryRun(identity, runId) {
       if (identity.authority !== "execute") throw Object.assign(new Error("Retry requires the original requester host identity."), { code: "STUDIO_FORBIDDEN" });
       requirePrincipal(identity, hostFor(identity));
+      if (backend) {
+        // The worker proves whether the write may run again. A refusal parks the job, and Studio shows its code.
+        return queueStep(backend, runId, ({ status, sequence }) => {
+          if (status !== "FAILED") throw Object.assign(new Error(RETRY_REFUSALS.DURABILITY_RETRY_NOT_ALLOWED), { code: "DURABILITY_RETRY_NOT_ALLOWED" });
+          return { kind: "retry", fromSequence: sequence };
+        });
+      }
       const result = await resumeWith(runId, "retry");
       if (result.failureCode?.startsWith("DURABILITY_RETRY_")) {
         throw Object.assign(new Error(RETRY_REFUSALS[result.failureCode] ?? "This write cannot be retried. Nothing was sent."), { code: result.failureCode });
@@ -230,6 +305,19 @@ export async function createStudioOperationRuntime(projectRoot: string): Promise
       if (identity.authority !== "execute") throw Object.assign(new Error("Cancellation requires the requester host identity."), { code: "STUDIO_FORBIDDEN" });
       const host = hostFor(identity);
       requirePrincipal(identity, host);
+      if (backend) {
+        return backend.transact({ runId }, async (transaction) => {
+          const result = await host.app.cancel(runId);
+          if (!result.ok) throw Object.assign(new Error(result.failure.message), { code: result.failure.code });
+          const checkpoint = await backend.store.getLatestCheckpoint(runId);
+          const { item } = registered(checkpoint);
+          // A running worker sees the request at its next step. Without one, a job applies it.
+          if (!["COMPLETED", "FAILED", "CANCELLED"].includes(checkpoint!.executionSnapshot.run.status) && (await transaction.activeJobs()).length === 0) {
+            await transaction.enqueue({ runId, workflowId: item.id, workflowVersion: item.version, payload: { kind: "resume", trigger: "manual" } });
+          }
+          return { runId, cancelled: true };
+        });
+      }
       return withWriter(storeRoot, async () => {
         const result = await host.app.cancel(runId);
         if (!result.ok) throw Object.assign(new Error(result.failure.message), { code: result.failure.code });
@@ -237,21 +325,20 @@ export async function createStudioOperationRuntime(projectRoot: string): Promise
       });
     },
     // The one decision path. Studio and remote links both use it; `provenance` only records which one did.
-    async resolveApproval(identity, input, provenance = { channel: "studio" }) {
+    async resolveApproval(identity, input, provenance = { channel: "studio" }, link) {
       if (identity.authority !== "review") throw Object.assign(new Error("Approval resolution requires the reviewer host identity."), { code: "STUDIO_FORBIDDEN" });
       const host = reviewer ? hostFor(identity) : undefined;
       if (!host) throw Object.assign(new Error("This project has no trusted reviewer host."), { code: "STUDIO_FORBIDDEN" });
       const principal = requirePrincipal(identity, host);
-      const decided = await withWriter(storeRoot, async () => {
+      /** Checks what the reviewer saw against the stored Run, then decides. Refusals of the decision itself are returned, so their Audit is kept. */
+      const decide = async (store: DurabilityStore | undefined) => {
       const current = host.app.approvals.get(input.approvalId);
       if (!current) throw Object.assign(new Error("Unknown approval."), { code: "STUDIO_NOT_FOUND" });
       if (current.requestFingerprint !== input.expectedFingerprint) {
         throw Object.assign(new Error("The reviewed fingerprint does not match the current Approval record."), { code: "STUDIO_STALE_PROPOSAL" });
       }
       let reviewed: { revision: number; subject: JsonValue } | undefined;
-      const root = storeRoot();
-      if (root) {
-        const store = createFileDurabilityStore({ root, access: "readonly" });
+      if (store) {
         const checkpoint = await store.getLatestCheckpoint(current.runId);
         const item = manifest.workflows.find((entry) => entry.id === checkpoint?.workflowId);
         if (checkpoint && item) {
@@ -283,22 +370,45 @@ export async function createStudioOperationRuntime(projectRoot: string): Promise
             ? host.app.approvals.approve(input.approvalId, principal, options)
             : host.app.approvals.reject(input.approvalId, principal, options);
         return {
+          ok: true as const,
           nodeId: record.nodeId,
-          runId: record.runId,
-          approvalId: record.approvalId,
-          status: record.status,
-          requestFingerprint: record.requestFingerprint,
-          resolvedBy: record.resolvedBy,
-          resolvedAt: record.resolvedAt,
+          decided: {
+            runId: record.runId,
+            approvalId: record.approvalId,
+            status: record.status,
+            requestFingerprint: record.requestFingerprint,
+            resolvedBy: record.resolvedBy,
+            resolvedAt: record.resolvedAt,
+          },
         };
       } catch (error) {
         const code = error && typeof error === "object" && "code" in error ? String((error as { code: string }).code) : "APPROVAL_RESOLUTION_FAILED";
-        throw Object.assign(new Error(EDIT_REFUSALS[code] ?? "Approval decision was refused by canonical Governance."), { code });
+        return { ok: false as const, error: Object.assign(new Error(EDIT_REFUSALS[code] ?? "Approval decision was refused by canonical Governance."), { code }) };
       }
+      };
+
+      if (host.durability) {
+        const shared = host.durability;
+        const outcome = await shared.transact({ approvalId: input.approvalId }, async (transaction) => {
+          if (link && !(await transaction.consumeRemoteToken(link.tokenId, link.expiresAt))) throw linkUsed();
+          const answer = await decide(shared.store);
+          return { answer, resumed: answer.ok && answer.decided.status === "approved" ? await queueApproved(shared, transaction, answer.decided, answer.nodeId) : undefined };
+        }).catch((error: unknown) => {
+          throw (error as { code?: string }).code === "DURABLE_RUN_NOT_FOUND" ? Object.assign(new Error("Unknown approval."), { code: "STUDIO_NOT_FOUND" }) : error;
+        });
+        if (!outcome.answer.ok) throw outcome.answer.error;
+        return { ...outcome.answer.decided, ...(outcome.resumed ? { resumed: outcome.resumed } : {}) };
+      }
+
+      const answer = await withWriter(storeRoot, () => {
+        const root = storeRoot();
+        // Used up before the decision: a crash in between costs the link, never a second decision.
+        if (link && (!root || !consumeToken(root, link.tokenId, link.expiresAt, link.usedAt))) throw linkUsed();
+        return decide(root ? createFileDurabilityStore({ root, access: "readonly" }) : undefined);
       });
-      const { nodeId, ...result } = decided;
-      const resumed = result.status === "approved" ? await continueAfterApproval(result.runId, nodeId) : undefined;
-      return { ...result, ...(resumed ? { resumed } : {}) };
+      if (!answer.ok) throw answer.error;
+      const resumed = answer.decided.status === "approved" ? await continueAfterApproval(answer.decided.runId, answer.nodeId) : undefined;
+      return { ...answer.decided, ...(resumed ? { resumed } : {}) };
     },
   };
 }

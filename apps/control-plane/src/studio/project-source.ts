@@ -5,8 +5,11 @@ import {
   inspectDurableRun,
   listDurableApprovals,
   listDurableRuns,
+  type DurabilityStore,
   type DurableApprovalInspection,
+  type DurableBackend,
   type DurableCheckpoint,
+  type DurableJob,
   type DurableRunInspection,
   type ExternalActionInspection,
 } from "@aao/durability";
@@ -16,7 +19,7 @@ import {
   projectRunInspection,
   type AdvancedRunInspection,
 } from "@aao/operator-inspection";
-import { beforeAfter, loadAuditEvents, loadTraceEvents, proposalFromCheckpoint, redactRecord } from "./evidence.js";
+import { beforeAfter, loadAuditEvents, loadBackendAudit, loadBackendTrace, loadTraceEvents, proposalFromCheckpoint, redactRecord } from "./evidence.js";
 import { projectOutbox, projectWorkspace, type StudioOutbox, type StudioWorkspace } from "./case-workspace.js";
 import { inspectProject, projectFile } from "@aao/framework/project";
 import {
@@ -33,10 +36,10 @@ import {
   type WorkflowSummary,
 } from "@aao/operator-inspection";
 import { compileWorkflowSource } from "@aao/workflow-dsl";
-import type { StudioDataClass, StudioEvidenceKind, StudioOverview, StudioProject } from "./contracts.js";
+import type { StudioDataClass, StudioEvidenceKind, StudioExecution, StudioOverview, StudioProject } from "./contracts.js";
 import { FRAMEWORK_PIN } from "./pin.js";
 import type { StudioOperationRuntime } from "./operations.js";
-import { readDelivery } from "../remote/ledger.js";
+import { readDelivery, type RemoteDelivery } from "../remote/ledger.js";
 import type { RemoteApprovals } from "../remote/service.js";
 import { createDemoStudioAggregation } from "./demo-aggregation.js";
 import { projectIntegrations } from "./hub.js";
@@ -79,6 +82,8 @@ export interface StudioRunDetail {
   readonly workflow?: WorkflowSummary;
   readonly workspace?: StudioWorkspace;
   readonly outbox?: StudioOutbox[];
+  /** The Run's latest worker job. Present only with a shared backend (ADR-051). */
+  readonly execution?: StudioExecution;
 }
 
 export interface StudioApprovalRow extends ApprovalSummary {
@@ -156,8 +161,26 @@ function subjectOf(
 const autoResumes = (workflow: Workflow | undefined, nodeId: string): boolean =>
   (workflow?.nodes.find((item) => item.id === nodeId)?.config as { autoResumeOnApproval?: unknown } | undefined)?.autoResumeOnApproval === true;
 
-function withRemote(storeRoot: string | undefined, outbox: StudioOutbox): StudioOutbox {
-  const delivery = storeRoot ? readDelivery(storeRoot, outbox.approvalId) : undefined;
+function executionOf(job: DurableJob): StudioExecution {
+  return {
+    runId: job.runId,
+    workflowId: job.workflowId,
+    kind: job.payload.kind,
+    // An expired lease means that its worker stopped answering. Any worker takes the job over next.
+    state: job.state === "leased" && job.leaseExpiresAt !== undefined && Date.parse(job.leaseExpiresAt) <= Date.now() ? "lease_expired" : job.state,
+    attempt: job.attempt,
+    retryCount: job.retryCount,
+    leaseEpoch: job.leaseEpoch,
+    ...(job.workerId ? { workerId: job.workerId } : {}),
+    ...(job.leaseExpiresAt ? { leaseExpiresAt: job.leaseExpiresAt } : {}),
+    ...(job.reclaimedFromWorkerId ? { reclaimedFromWorkerId: job.reclaimedFromWorkerId } : {}),
+    availableAt: job.availableAt,
+    ...(job.lastErrorCode ? { lastErrorCode: job.lastErrorCode } : {}),
+    updatedAt: job.updatedAt,
+  };
+}
+
+function withRemote(delivery: RemoteDelivery | undefined, outbox: StudioOutbox): StudioOutbox {
   if (!delivery) return outbox;
   const { status, reviewerId, attemptedAt, expiresAt } = delivery;
   return { ...outbox, remote: { status, reviewerId, attemptedAt, expiresAt } };
@@ -221,7 +244,16 @@ function unresolved(actions: readonly ExternalActionInspection[] | undefined, ru
     }));
 }
 
-export function createProjectStudioAggregation(projectRoot: string, storeRootOverride?: string): StudioAggregation {
+/** One consistent way to read a project's evidence, from local files or from the shared backend. */
+interface OpenedStore {
+  readonly store: DurabilityStore;
+  trace(runId: string): ReturnType<typeof loadTraceEvents>;
+  audit(runIds: readonly string[]): ReturnType<typeof loadAuditEvents>;
+  delivery(approvalId: string): Promise<RemoteDelivery | undefined>;
+  jobs(runIds?: readonly string[]): Promise<ReadonlyMap<string, DurableJob>>;
+}
+
+export function createProjectStudioAggregation(projectRoot: string, storeRootOverride?: string, backend?: DurableBackend): StudioAggregation {
   const sdkVersion = FRAMEWORK_PIN;
   const loadCompiled = (workflowId: string): Workflow | undefined => {
     const inspected = inspectProject(projectRoot, sdkVersion);
@@ -254,25 +286,45 @@ export function createProjectStudioAggregation(projectRoot: string, storeRootOve
     return out;
   };
 
-  const openStore = () => {
+  const openStore = async (): Promise<OpenedStore | undefined> => {
+    if (backend) {
+      try {
+        return {
+          store: await backend.snapshot(),
+          trace: (runId) => loadBackendTrace(backend, runId),
+          audit: (runIds) => loadBackendAudit(backend, runIds),
+          delivery: (approvalId) => backend.remote.readDelivery(approvalId),
+          jobs: (runIds) => backend.queue.latest(runIds),
+        };
+      } catch {
+        return undefined;
+      }
+    }
     const inspected = inspectProject(projectRoot, sdkVersion);
     const relative = inspected.manifest?.durability?.store.root;
     if (!relative && !storeRootOverride) return undefined;
     try {
       const absolute = storeRootOverride ?? projectFile(projectRoot, relative!);
       if (!existsSync(absolute) || !lstatSync(absolute).isDirectory()) return undefined;
-      return { store: createFileDurabilityStore({ root: absolute, access: "readonly" as const }), durabilityRoot: relative, durabilityAbsolute: absolute, inspected };
+      return {
+        store: createFileDurabilityStore({ root: absolute, access: "readonly" as const }),
+        trace: (runId) => loadTraceEvents(absolute, runId),
+        audit: (runIds) => loadAuditEvents(absolute, runIds),
+        delivery: async (approvalId) => readDelivery(absolute, approvalId),
+        jobs: async () => new Map(),
+      };
     } catch {
-      return { store: undefined, durabilityRoot: relative, durabilityAbsolute: undefined, inspected };
+      return undefined;
     }
   };
 
   return {
     async project() {
       const inspected = inspectProject(projectRoot, sdkVersion);
-      const opened = openStore();
+      const opened = await openStore();
       const workflowSource = inspected.manifest !== undefined;
-      const runSource = opened?.store !== undefined;
+      const runSource = opened !== undefined;
+      const missing = backend ? "The durable backend is not reachable." : undefined;
       return {
         readOnly: true,
         dataClass: "persisted_local",
@@ -281,7 +333,8 @@ export function createProjectStudioAggregation(projectRoot: string, storeRootOve
         projectId: inspected.manifest?.id ?? "unavailable",
         frameworkVersion: inspected.manifest?.framework.version ?? null,
         readiness: inspected.status,
-        durabilityRoot: inspected.manifest?.durability?.store.root ?? null,
+        durabilityRoot: backend ? null : inspected.manifest?.durability?.store.root ?? null,
+        durabilityBackend: backend ? backend.kind : inspected.manifest?.durability?.store.root ? "file" : "none",
         registeredWorkflows: (inspected.workflows ?? []).map((item) => ({
           id: item.id,
           version: item.version,
@@ -291,9 +344,9 @@ export function createProjectStudioAggregation(projectRoot: string, storeRootOve
         })),
         inspectionSources: [
           source("workflows", workflowSource),
-          source("runs", runSource, runSource ? undefined : "Declared durability root is missing or unreadable."),
-          source("approvals", runSource, runSource ? undefined : "Approval inspection requires the project durability store."),
-          source("traces", opened?.store !== undefined, opened?.store ? "Trace events are read from the project Trace store when present; missing traces are not fabricated." : "No durability root is configured."),
+          source("runs", runSource, runSource ? undefined : missing ?? "Declared durability root is missing or unreadable."),
+          source("approvals", runSource, runSource ? undefined : missing ?? "Approval inspection requires the project durability store."),
+          source("traces", runSource, runSource ? "Trace events are read from the project Trace store when present; missing traces are not fabricated." : missing ?? "No durability root is configured."),
           source("evaluations", true, "Evaluation Lab inspects version-controlled evals/ and optional Studio-executed offline suites."),
           source("companies", false, "This project is not a CompanyManifest host."),
           source("capabilityPacks", true, "Canonical catalog is available. READY requires trusted registration evidence."),
@@ -306,9 +359,11 @@ export function createProjectStudioAggregation(projectRoot: string, storeRootOve
     },
     async overview() {
       const project = await this.project();
-      const opened = openStore();
-      const runs = opened?.store ? await listDurableRuns(opened.store) : undefined;
-      const approvals = opened?.store ? listDurableApprovals(opened.store) : undefined;
+      const opened = await openStore();
+      const runs = opened ? await listDurableRuns(opened.store) : undefined;
+      const approvals = opened ? listDurableApprovals(opened.store) : undefined;
+      const jobs = opened && backend ? [...(await opened.jobs()).values()].map(executionOf) : undefined;
+      const inState = (...states: StudioExecution["state"][]) => jobs!.filter((job) => states.includes(job.state)).length;
       const metric = (id: string, label: string, value: number | null, scope: string, unavailableReason?: string) => ({
         id,
         label,
@@ -329,12 +384,18 @@ export function createProjectStudioAggregation(projectRoot: string, storeRootOve
           metric("failedRuns", "Failed", failed, "Persisted Runs with authoritative FAILED status", failed === null ? "Durability store unavailable" : undefined),
           metric("pendingApprovals", "Pending Approvals", pending, "Durable Approval records currently pending", pending === null ? "Durability store unavailable" : undefined),
           metric("unresolvedExternal", "Unresolved external actions", runs ? unresolvedActions.length : null, "Journaled outcomes that are unknown or unconfirmed", runs ? undefined : "Durability store unavailable"),
+          ...(jobs ? [
+            metric("queuedJobs", "Queued for a worker", inState("queued", "lease_expired"), "Runs that wait for a worker, or for their next retry"),
+            metric("leasedJobs", "Running on a worker", inState("leased"), "Runs that a worker holds now"),
+            metric("parkedJobs", "Parked", inState("parked"), "Runs that no worker continues by itself. A person must look at them"),
+          ] : []),
         ],
+        ...(jobs ? { execution: jobs.filter((job) => job.state !== "done").sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 25) } : {}),
         recentRuns: runs ? runs.slice().sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 25).map(runSummaryFromDurable) : [],
         pendingApprovals: approvals ? approvals.filter((item) => item.status === "pending").map((item) => approvalSummary(item)) : [],
         unresolvedExternalActions: unresolvedActions,
-        ...(known === 0
-          ? { emptyGuidance: "No persisted Runs. From the project directory run: aao run <workflow-id> --input <file> --host <entry> --trust-host" }
+        ...(known === 0 && !jobs?.length
+          ? backend ? { emptyGuidance: "No persisted Runs. Open Workflows and start one. A worker process must be running to execute it." } : { emptyGuidance: "No persisted Runs. From the project directory run: aao run <workflow-id> --input <file> --host <entry> --trust-host" }
           : {}),
       };
     },
@@ -345,8 +406,8 @@ export function createProjectStudioAggregation(projectRoot: string, storeRootOve
       return loadWorkflows().find((item) => item.workflowId === id);
     },
     async runs(query) {
-      const opened = openStore();
-      if (!opened?.store) return [];
+      const opened = await openStore();
+      if (!opened) return [];
       let items = (await listDurableRuns(opened.store)).map(runSummaryFromDurable);
       if (query.search) {
         const needle = query.search.toLowerCase();
@@ -359,10 +420,20 @@ export function createProjectStudioAggregation(projectRoot: string, storeRootOve
       return items.slice(0, 100);
     },
     async run(id) {
-      const opened = openStore();
-      if (!opened?.store) return undefined;
+      const opened = await openStore();
+      if (!opened) return undefined;
       const durable = await inspectDurableRun(opened.store, id);
-      if (!durable) return undefined;
+      const job = (await opened.jobs([id])).get(id);
+      if (!durable) {
+        // Accepted and queued, but no worker has started it yet. There is a job and no Run state, so no status is claimed.
+        return job ? {
+          summary: { runId: id, workflowId: job.workflowId, workflowVersion: job.workflowVersion, status: "UNKNOWN", statusSource: "unavailable", statusReason: job.state === "parked" ? "START_PARKED" : "QUEUED_TO_START", traceAvailable: false, traceHealth: "unavailable", approvalIds: [] },
+          operations: [],
+          evidenceKind: "persisted_local_record",
+          execution: executionOf(job),
+          ...(loadWorkflows().find((item) => item.workflowId === job.workflowId) ? { workflow: loadWorkflows().find((item) => item.workflowId === job.workflowId) } : {}),
+        } : undefined;
+      }
       const compiled = loadCompiled(durable.workflowId);
       const checkpoint = await opened.store.getLatestCheckpoint(id);
       const ledger = await opened.store.getOperationsForRun(id);
@@ -377,18 +448,19 @@ export function createProjectStudioAggregation(projectRoot: string, storeRootOve
         ...(item.completedAt ? { completedAt: item.completedAt } : {}),
         ...(item.outcome ? { outcome: item.outcome.kind === "failure" ? item.outcome.code : item.outcome.kind } : {}),
       }));
-      const trace = await loadTraceEvents(opened.durabilityAbsolute, id);
+      const trace = await opened.trace(id);
       const summary: RunSummary = {
         ...runSummaryFromDurable(durable),
         traceAvailable: trace.health === "healthy",
         traceHealth: trace.health === "healthy" ? "healthy" : trace.health === "corrupt" ? "corrupt" : "unavailable",
       };
       const records = (opened.store.approvals.list?.() ?? []).filter((item) => item.runId === id);
-      const audit = await loadAuditEvents(opened.durabilityAbsolute, [id]);
+      const audit = await opened.audit([id]);
       const actions = await opened.store.listExternalActions?.(id);
+      const deliveries = new Map(await Promise.all(records.map(async (record) => [record.approvalId, await opened.delivery(record.approvalId)] as const)));
       const outbox = records.flatMap((record) => {
         const subject = subjectOf(record, checkpoint, compiled, actions);
-        return subject ? [withRemote(opened.durabilityAbsolute, projectOutbox(record, subject, audit, autoResumes(compiled, record.nodeId)))] : [];
+        return subject ? [withRemote(deliveries.get(record.approvalId), projectOutbox(record, subject, audit, autoResumes(compiled, record.nodeId)))] : [];
       });
       const workspace = projectWorkspace(checkpoint, ledger);
       const evidence = {
@@ -413,6 +485,7 @@ export function createProjectStudioAggregation(projectRoot: string, storeRootOve
         advanced,
         operations,
         evidenceKind: "persisted_local_record",
+        ...(job ? { execution: executionOf(job) } : {}),
         ...(workspace ? { workspace } : {}),
         ...(outbox.length > 0 ? { outbox } : {}),
         ...(compiled && loadWorkflows().find((item) => item.workflowId === durable.workflowId)
@@ -421,8 +494,8 @@ export function createProjectStudioAggregation(projectRoot: string, storeRootOve
       };
     },
     async approvals() {
-      const opened = openStore();
-      if (!opened?.store) return [];
+      const opened = await openStore();
+      if (!opened) return [];
       const runs = await listDurableRuns(opened.store);
       const byRun = new Map(runs.map((item) => [item.runId, item]));
       return listDurableApprovals(opened.store).map((item) => {
@@ -438,14 +511,14 @@ export function createProjectStudioAggregation(projectRoot: string, storeRootOve
       const rows = await this.approvals();
       const row = rows.find((item) => item.approvalId === id);
       if (!row) return undefined;
-      const opened = openStore();
-      if (!opened?.store) return { ...row, subjectAvailable: false, resolutionEnabled: false, resolutionBlockReason: "Durability store is unavailable." };
+      const opened = await openStore();
+      if (!opened) return { ...row, subjectAvailable: false, resolutionEnabled: false, resolutionBlockReason: "Durability store is unavailable." };
       const record = opened.store.approvals.get(id);
       const checkpoint = await opened.store.getLatestCheckpoint(row.runId);
       const compiled = loadCompiled(row.associatedWorkflowId ?? "");
       const actions = await opened.store.listExternalActions?.(row.runId);
       const proposal = record ? subjectOf(record, checkpoint, compiled, actions) : undefined;
-      const outbox = record && proposal ? withRemote(opened.durabilityAbsolute, projectOutbox(record, proposal, await loadAuditEvents(opened.durabilityAbsolute, [row.runId]), autoResumes(compiled, record.nodeId))) : undefined;
+      const outbox = record && proposal ? withRemote(await opened.delivery(id), projectOutbox(record, proposal, await opened.audit([row.runId]), autoResumes(compiled, record.nodeId))) : undefined;
       const workspace = projectWorkspace(checkpoint, await opened.store.getOperationsForRun(row.runId));
       const subjectAvailable = proposal !== undefined;
       return {
@@ -459,10 +532,10 @@ export function createProjectStudioAggregation(projectRoot: string, storeRootOve
       };
     },
     async audit(query) {
-      const opened = openStore();
-      if (!opened?.store || !opened.durabilityAbsolute) return [];
+      const opened = await openStore();
+      if (!opened) return [];
       const ids = query?.runId ? [query.runId] : await opened.store.listRunIds();
-      const loaded = await loadAuditEvents(opened.durabilityAbsolute, ids);
+      const loaded = await opened.audit(ids);
       return loaded.events
         .filter((event) => !query?.type || event.type === query.type)
         .map((event) => ({
@@ -493,8 +566,8 @@ export function createProjectStudioAggregation(projectRoot: string, storeRootOve
   };
 }
 
-export function createProjectInspectionSource(projectRoot: string, storeRootOverride?: string): OperatorInspectionSource {
-  const aggregation = createProjectStudioAggregation(projectRoot, storeRootOverride);
+export function createProjectInspectionSource(projectRoot: string, storeRootOverride?: string, backend?: DurableBackend): OperatorInspectionSource {
+  const aggregation = createProjectStudioAggregation(projectRoot, storeRootOverride, backend);
   return {
     getProvenance: async () => provenanceFor("project"),
     getSourceStatuses: async () => (await aggregation.project()).inspectionSources,
@@ -551,7 +624,7 @@ export function createStudioHost(options: {
       dataClass: "persisted_local",
       evidenceKind: "persisted_local_record",
       inspection,
-      studio: createProjectStudioAggregation(options.projectRoot, options.storeRoot),
+      studio: createProjectStudioAggregation(options.projectRoot, options.storeRoot, options.operations?.backend),
       operations: options.operations,
       ...(options.remote ? { remote: options.remote } : {}),
       allowedOrigin,

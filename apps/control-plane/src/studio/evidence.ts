@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { createFileAuditStore, createFileTraceStore } from "@aao/observability";
 import { parseGovernedExternalActionProposal, type AuditEvent, type GovernedExternalActionProposal, type TraceEvent } from "@aao/contracts";
-import type { DurableCheckpoint } from "@aao/durability";
+import type { DurableBackend, DurableCheckpoint } from "@aao/durability";
 
 const SENSITIVE = /secret|password|token|apikey|authorization|credential/i;
 
@@ -45,6 +45,23 @@ export async function loadAuditEvents(durabilityRoot: string | undefined, runIds
     available: true,
     integrity: invalid ? "invalid" : "verified",
   };
+}
+
+type LoadedTrace = Awaited<ReturnType<typeof loadTraceEvents>>;
+type LoadedAudit = Awaited<ReturnType<typeof loadAuditEvents>>;
+
+export async function loadBackendTrace(backend: DurableBackend, runId: string): Promise<LoadedTrace> {
+  try {
+    const events = await backend.readTrace(runId);
+    return events.length === 0 ? { health: "unavailable" } : { events, health: "healthy" };
+  } catch {
+    return { health: "corrupt" };
+  }
+}
+
+export async function loadBackendAudit(backend: DurableBackend, runIds: readonly string[]): Promise<LoadedAudit> {
+  const { events, valid } = await backend.readAudit(runIds);
+  return { events: events.sort((a, b) => a.occurredAt.localeCompare(b.occurredAt)), available: true, integrity: valid ? "verified" : "invalid" };
 }
 
 export function redactRecord(value: unknown): unknown {

@@ -40,6 +40,7 @@ export function createDemoStudioAggregation(inspection: OperatorInspectionServic
         frameworkVersion: FRAMEWORK_PIN,
         readiness: "NOT_VERIFIED",
         durabilityRoot: null,
+        durabilityBackend: "none",
         registeredWorkflows: overview.workflows.map((item) => ({
           id: item.workflowId,
           version: item.version,
