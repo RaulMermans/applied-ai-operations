@@ -77,11 +77,11 @@ describe("Evaluation is not inside the Runtime and never becomes execution autho
     const names = sourceFiles("evaluation").map((file) => file.split("/evaluation/src/")[1]).sort();
     expect(names).toEqual([
       "analytics/baseline.ts", "analytics/comparison.ts", "analytics/expectation.ts", "analytics/fingerprints.ts", "analytics/integrity.ts", "analytics/multi-run.ts", "analytics/regression.ts", "analytics/suite-summary.ts",
-      "conformance/adapter-conformance.ts",
+      "conformance/adapter-conformance.ts", "corrections.ts",
       "dataset.ts", "evidence.ts",
       "gates/evaluate-gate.ts", "gates/format-report.ts", "gates/policy.ts",
       "grader.ts",
-      "graders/approval-compliance.ts", "graders/audit-view.ts", "graders/authorization-compliance.ts", "graders/index.ts", "graders/metrics-threshold.ts", "graders/model-call.ts", "graders/model-judge.ts", "graders/retry-behavior.ts", "graders/run-outcome.ts", "graders/state-assertion.ts", "graders/tool-usage.ts", "graders/trace-contract.ts", "graders/trajectory.ts",
+      "graders/approval-compliance.ts", "graders/audit-view.ts", "graders/authorization-compliance.ts", "graders/correction-regression.ts", "graders/index.ts", "graders/metrics-threshold.ts", "graders/model-call.ts", "graders/model-judge.ts", "graders/retry-behavior.ts", "graders/run-outcome.ts", "graders/state-assertion.ts", "graders/tool-usage.ts", "graders/trace-contract.ts", "graders/trajectory.ts",
       "index.ts", "registry.ts", "runner.ts", "trace-view.ts",
     ]);
     for (const file of sourceFiles("evaluation")) expect(code(file), file).not.toMatch(/EvalStore|ResultStore|evalDatabase|sqlite|postgres|warehouse|dashboard|express|fastify|createServer|trendline|createRegression|promoteFinding|updateBaseline|acceptAll|writeBaseline|reflexion|revise|promoteMemory|memoryStore|SkillRuntime|skillRegistry|createAAO|defineWorkflow|defineAgent|defineTool/i);

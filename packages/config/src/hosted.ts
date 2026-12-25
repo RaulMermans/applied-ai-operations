@@ -24,6 +24,8 @@ const tenant = z.object({
   roles: z.object({ viewer: claimValues, requester: claimValues, reviewer: claimValues, admin: claimValues }).strict(),
   /** What this tenant's project host sees as its environment: its own variable name, and the operator's variable that holds the value. */
   environment: z.record(variable, variable).default({}),
+  /** Whether an operator may export this tenant's corrected proposals as test cases (ADR-053). They hold its business data. */
+  correctionsExport: z.boolean().default(false),
   remoteApprovals: z.object({ format: z.enum(["webhook", "slack"]), webhookUrl: variable, webhookSecret: variable.optional(), ttlMinutes: z.number().int().min(1).max(1_440).default(60) }).strict()
     .refine((value) => value.format === "slack" || value.webhookSecret, "a webhook needs webhookSecret").optional(),
 }).strict();

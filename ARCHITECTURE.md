@@ -231,6 +231,8 @@ Since Sprint 43, a project can select a shared Postgres backend instead. Studio 
 
 Since Sprint 44, the control plane can also serve several people and tenants on that backend. People sign in with OpenID Connect, verified claims decide tenant and roles, every Run stores its requester, and row-level security separates tenants. Local mode needs none of it. See [ADR-052](docs/decisions/ADR-052-hosted-auth-and-multi-tenancy.md).
 
+Since Sprint 45, a proposal that a reviewer edited or refused can become a regression case. An operator exports it, redacted, and a person commits it. See [ADR-053](docs/decisions/ADR-053-human-corrections-as-regression-cases.md).
+
 ## Trace Runtime
 
 Sprint 15 adds `@aao/observability`, the canonical Trace Runtime. Trace is an observational projection of authoritative execution, never a second source of truth:

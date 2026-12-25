@@ -171,8 +171,8 @@ export function projectOutbox(record: ApprovalRecord, subject: GovernedExternalA
   };
 }
 
-/** One human correction as a deterministic evaluation case. It never grants or replays anything. */
-export interface CorrectionCase {
+/** One human correction that the Audit chain proves, not redacted yet. `corrections/export.ts` makes the evaluation case from it. */
+export interface VerifiedCorrection {
   readonly schemaVersion: 1;
   readonly caseId: string;
   readonly workflowId: string;
@@ -190,7 +190,7 @@ export interface CorrectionCase {
  * Only decisions that match the audit chain qualify. Reviewer identity and
  * artifact content are left out; the payload and reason may be business data.
  */
-export function exportCorrection(run: { workflowId: string; workflowVersion: string }, outbox: StudioOutbox, workspace?: StudioWorkspace): CorrectionCase | undefined {
+export function exportCorrection(run: { workflowId: string; workflowVersion: string }, outbox: StudioOutbox, workspace?: StudioWorkspace): VerifiedCorrection | undefined {
   if (outbox.evidence !== "verified") return undefined;
   const edited = outbox.status === "approved" && outbox.changes.length > 0;
   if (!edited && outbox.status !== "rejected") return undefined;

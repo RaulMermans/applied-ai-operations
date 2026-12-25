@@ -149,6 +149,7 @@ The Google Cloud Run service serves synthetic fixtures. Visitors have inspection
 | Persistent approvals | `pnpm proof:durable-framework` |
 | Governed external execution | `pnpm proof:external-execution` |
 | Account qualification (fixtures) | `pnpm proof:account-qualification` |
+| Human corrections gate | `pnpm eval:corrections` |
 
 ## Release status and boundaries
 

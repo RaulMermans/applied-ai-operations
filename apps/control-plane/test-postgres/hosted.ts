@@ -74,6 +74,8 @@ export async function startHosted(project: ProjectName = "account-qualification"
     oidc: { issuer: idp.issuer, clientId: CLIENT.id, clientSecret: "TEST_OIDC_SECRET", signingAlgorithm: "RS256", tenantClaim: "org", rolesClaim: "groups" },
     tenants: TENANTS.map((id) => ({
       id, name: id.toUpperCase(), claim: `org-${id}`, roles,
+      // Only one tenant agreed to the export of its corrections.
+      ...(id === "acme" ? { correctionsExport: true } : {}),
       environment: Object.fromEntries(["AAO_EXECUTION_MODE", ...(triage ? ["AAO_GITHUB_API_URL", "AAO_GITHUB_TOKEN", "AAO_GITHUB_ALLOWED_REPOSITORIES"] : ["AAO_ESPOCRM_BASE_URL", "AAO_ESPOCRM_API_KEY", "AAO_ESPOCRM_ALLOWED_ACCOUNT_IDS"]), "AAO_MODEL_PROVIDER", "AAO_OLLAMA_BASE_URL", "AAO_OLLAMA_MODEL"].map((name) => [name, `${id.toUpperCase()}_${name}`])),
       remoteApprovals: { format: "webhook", webhookUrl: `${id.toUpperCase()}_HOOK_URL`, webhookSecret: `${id.toUpperCase()}_HOOK_SECRET` },
     })),

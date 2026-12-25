@@ -68,6 +68,9 @@ jobs:
       - name: Eval quality gate
         run: pnpm eval:ci
 
+      - name: Human corrections gate
+        run: pnpm eval:corrections
+
       - name: Adapter conformance
         run: pnpm eval:adapters
 

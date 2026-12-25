@@ -16,7 +16,8 @@
     "./package.json": "./package.json"
   },
   "bin": {
-    "aao-hosted": "./dist/hosted-oidc-server.js"
+    "aao-hosted": "./dist/hosted-oidc-server.js",
+    "aao-corrections": "./dist/corrections/main.js"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",

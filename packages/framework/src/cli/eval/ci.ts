@@ -12,10 +12,12 @@
 // no regression wording).
 import { formatGateDecisionText, formatGateErrorText, gateDecisionJson } from "@aao/evaluation";
 import type { CommandOutput } from "../output.js";
-import { EvalHostError, loadFoundationInputs, runGatePipeline, type GatePipelineOutcome } from "./host.js";
+import { EVAL_SUITES, EvalHostError, loadFoundationInputs, runGatePipeline, type EvalSuiteName, type GatePipelineOutcome } from "./host.js";
 
 export interface EvalCiOptions {
   root: string;
+  /** Default: foundation. */
+  suite?: EvalSuiteName;
   format?: "text" | "json";
   verbose?: boolean;
   gitSha?: string;
@@ -35,7 +37,7 @@ export function renderGateOutcome(outcome: GatePipelineOutcome, options: { forma
 export async function runEvalCi(options: EvalCiOptions): Promise<CommandOutput> {
   const format = options.format ?? "text";
   try {
-    const inputs = loadFoundationInputs(options.root);
+    const inputs = loadFoundationInputs(options.root, EVAL_SUITES[options.suite ?? "foundation"]);
     const metadata = options.gitSha !== undefined ? { gitSha: options.gitSha } : undefined;
     return renderGateOutcome(await runGatePipeline({ ...inputs, ...(metadata ? { metadata } : {}) }), { format, verbose: options.verbose ?? false });
   } catch (error) {

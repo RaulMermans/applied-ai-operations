@@ -1,0 +1,124 @@
+{
+  "schemaVersion": 2,
+  "id": "aao.corrections",
+  "version": "1.0.0",
+  "name": "Human corrections",
+  "description": "Proposals that a reviewer corrected or refused. The refused draft must fail, and the approved payload must pass.",
+  "cases": [
+    {
+      "id": "correction.10e498cf78ac7ba5c3794838.draft",
+      "evalRef": {
+        "id": "correction.10e498cf78ac7ba5c3794838",
+        "version": "1.0.0"
+      },
+      "mode": "OFFLINE",
+      "evidenceRef": "fixture://correction.10e498cf78ac7ba5c3794838.draft",
+      "evidenceFingerprint": "201fbce4425e543ad752335ad2d64ac689fa0fb82001a3632e3365c05fd9be50",
+      "expected": {
+        "status": "failed",
+        "reasonCodes": [
+          "CORRECTION_REFUSED_PROPOSAL_REPEATED"
+        ]
+      },
+      "tags": [
+        "correction",
+        "draft"
+      ]
+    },
+    {
+      "id": "correction.9e9e47ef23f863e763dac746.draft",
+      "evalRef": {
+        "id": "correction.9e9e47ef23f863e763dac746",
+        "version": "1.0.0"
+      },
+      "mode": "OFFLINE",
+      "evidenceRef": "fixture://correction.9e9e47ef23f863e763dac746.draft",
+      "evidenceFingerprint": "406eb2dc00e853ce70cecd08cf6d6859ea5072dc3b19ea43e5c80d0326e94047",
+      "expected": {
+        "status": "failed",
+        "reasonCodes": [
+          "CORRECTION_NOT_FOLLOWED",
+          "CORRECTION_REFUSED_TEXT_REPEATED"
+        ]
+      },
+      "tags": [
+        "correction",
+        "draft"
+      ]
+    },
+    {
+      "id": "correction.9e9e47ef23f863e763dac746.corrected",
+      "evalRef": {
+        "id": "correction.9e9e47ef23f863e763dac746",
+        "version": "1.0.0"
+      },
+      "mode": "OFFLINE",
+      "evidenceRef": "fixture://correction.9e9e47ef23f863e763dac746.corrected",
+      "evidenceFingerprint": "a01375598f3b690bc0a17597f7046bad034c606170709637e49c97059b95ffd9",
+      "expected": {
+        "status": "passed"
+      },
+      "tags": [
+        "correction",
+        "corrected"
+      ]
+    },
+    {
+      "id": "correction.52fba7d90b6cb263d86c69a4.draft",
+      "evalRef": {
+        "id": "correction.52fba7d90b6cb263d86c69a4",
+        "version": "1.0.0"
+      },
+      "mode": "OFFLINE",
+      "evidenceRef": "fixture://correction.52fba7d90b6cb263d86c69a4.draft",
+      "evidenceFingerprint": "548231c80a5d571de91153074faa24d2efcb23752d89b7f06f79a9b766065b2a",
+      "expected": {
+        "status": "failed",
+        "reasonCodes": [
+          "CORRECTION_REFUSED_PROPOSAL_REPEATED"
+        ]
+      },
+      "tags": [
+        "correction",
+        "draft"
+      ]
+    },
+    {
+      "id": "correction.613542a15cee8fff1c44f4f4.draft",
+      "evalRef": {
+        "id": "correction.613542a15cee8fff1c44f4f4",
+        "version": "1.0.0"
+      },
+      "mode": "OFFLINE",
+      "evidenceRef": "fixture://correction.613542a15cee8fff1c44f4f4.draft",
+      "evidenceFingerprint": "f82588d89d8cd58a6b96d08b80f5dc2c591a492991ea9abde9bc99da29e35180",
+      "expected": {
+        "status": "failed",
+        "reasonCodes": [
+          "CORRECTION_NOT_FOLLOWED"
+        ]
+      },
+      "tags": [
+        "correction",
+        "draft"
+      ]
+    },
+    {
+      "id": "correction.613542a15cee8fff1c44f4f4.corrected",
+      "evalRef": {
+        "id": "correction.613542a15cee8fff1c44f4f4",
+        "version": "1.0.0"
+      },
+      "mode": "OFFLINE",
+      "evidenceRef": "fixture://correction.613542a15cee8fff1c44f4f4.corrected",
+      "evidenceFingerprint": "ae1e068f5264865b52851a64364d7aa8a594d6375b563e9aa23b01fc522710e3",
+      "expected": {
+        "status": "passed"
+      },
+      "tags": [
+        "correction",
+        "corrected"
+      ]
+    }
+  ]
+}

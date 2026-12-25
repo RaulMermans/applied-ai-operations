@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "id": "corrections-ci",
+  "version": "1.0.0",
+  "name": "Human corrections gate",
+  "description": "No proposal that a reviewer refused may pass again, and no case may disappear.",
+  "datasetRef": {
+    "id": "aao.corrections",
+    "version": "1.0.0"
+  },
+  "baselineRef": {
+    "id": "corrections",
+    "version": "1.0.0",
+    "fingerprint": "912feb557629b80abf1c16d152e2b5e3b6306ce5e724fac0e1fd11bbbee5de8f"
+  },
+  "hardFail": {
+    "requireAllCasesPresent": true,
+    "requireExpectationMatchRate": 1,
+    "maxRegressions": 0,
+    "criticalCategories": [
+      "approval",
+      "authorization",
+      "safety",
+      "trace_contract",
+      "regression"
+    ]
+  },
+  "warnings": []
+}

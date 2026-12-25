@@ -11,15 +11,16 @@ import { evalBaselineFingerprint, parseEvalDataset, parseEvalDefinitions, propos
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { CommandOutput } from "../output.js";
-import { EvalHostError, FOUNDATION, loadFixtures, runFoundationSuite } from "./host.js";
+import { EVAL_SUITES, EvalHostError, type EvalSuiteName, loadFixtures, runFoundationSuite } from "./host.js";
 
-export async function proposeBaseline(options: { root: string; id: string; version: string }): Promise<CommandOutput> {
+export async function proposeBaseline(options: { root: string; id: string; version: string; suite?: EvalSuiteName }): Promise<CommandOutput> {
   const { root, id, version } = options;
+  const paths = EVAL_SUITES[options.suite ?? "foundation"];
   try {
-    const definitions = parseEvalDefinitions(readFileSync(join(root, FOUNDATION.definitions), "utf8"), "yaml");
-    const dataset = parseEvalDataset(readFileSync(join(root, FOUNDATION.dataset), "utf8"), "yaml");
+    const definitions = parseEvalDefinitions(readFileSync(join(root, paths.definitions), "utf8"), "yaml");
+    const dataset = parseEvalDataset(readFileSync(join(root, paths.dataset), "utf8"), "yaml");
     if (!definitions.ok || !dataset.ok) throw new EvalHostError("EVAL_DATASET_INVALID", "definitions or dataset are invalid");
-    const suite = await runFoundationSuite({ definitions: definitions.value, dataset: dataset.value, fixtures: loadFixtures(root, FOUNDATION.fixtures) });
+    const suite = await runFoundationSuite({ definitions: definitions.value, dataset: dataset.value, fixtures: loadFixtures(root, paths.fixtures) });
     const baseline = proposeEvalBaseline({ suite, id, version, description: `Accepted evaluation state of ${suite.datasetRef.id}@${suite.datasetRef.version}.` });
     const proposal = {
       kind: "aao.eval-baseline-proposal",

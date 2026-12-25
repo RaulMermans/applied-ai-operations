@@ -1,0 +1,282 @@
+{
+  "schemaVersion": 1,
+  "id": "corrections",
+  "version": "1.0.0",
+  "description": "Accepted evaluation state of aao.corrections@1.0.0.",
+  "datasetRef": {
+    "id": "aao.corrections",
+    "version": "1.0.0"
+  },
+  "generatedFrom": {
+    "suiteSemanticFingerprint": "19f413bf05a852236bec6b7744ac81c2ddfe0f716cf4f74881b7f2c7e98c85fb"
+  },
+  "caseExpectations": [
+    {
+      "caseId": "correction.10e498cf78ac7ba5c3794838.draft",
+      "comparisonKey": "evk.14ed25a4da2a9b761d961c9a1e9accdc96dfac41ada9f478b8281b482f8f8517",
+      "identity": {
+        "evalRef": {
+          "id": "correction.10e498cf78ac7ba5c3794838",
+          "version": "1.0.0"
+        },
+        "graderRef": {
+          "id": "aao.correction-regression",
+          "version": "1.0.0"
+        },
+        "datasetRef": {
+          "id": "aao.corrections",
+          "version": "1.0.0"
+        },
+        "caseId": "correction.10e498cf78ac7ba5c3794838.draft",
+        "mode": "OFFLINE",
+        "targetType": "state"
+      },
+      "categories": [
+        "regression",
+        "output_quality"
+      ],
+      "expected": {
+        "status": "failed",
+        "reasonCodes": [
+          "CORRECTION_REFUSED_PROPOSAL_REPEATED"
+        ]
+      },
+      "actual": {
+        "status": "failed",
+        "reasonCodes": [
+          "CORRECTION_REFUSED_PROPOSAL_REPEATED"
+        ]
+      },
+      "expectation": "MATCHED",
+      "semanticVerdictFingerprint": "evs.b0307341b1e8bc4fcd3b2989d86ff96a93fedf18c7b0a718ebbd9968c7581c22"
+    },
+    {
+      "caseId": "correction.9e9e47ef23f863e763dac746.draft",
+      "comparisonKey": "evk.d500f3f9f8c66bc9377578fa75f261f853a5df837730bedd2d5a73cdc5ee7ac0",
+      "identity": {
+        "evalRef": {
+          "id": "correction.9e9e47ef23f863e763dac746",
+          "version": "1.0.0"
+        },
+        "graderRef": {
+          "id": "aao.correction-regression",
+          "version": "1.0.0"
+        },
+        "datasetRef": {
+          "id": "aao.corrections",
+          "version": "1.0.0"
+        },
+        "caseId": "correction.9e9e47ef23f863e763dac746.draft",
+        "mode": "OFFLINE",
+        "targetType": "state"
+      },
+      "categories": [
+        "regression",
+        "output_quality"
+      ],
+      "expected": {
+        "status": "failed",
+        "reasonCodes": [
+          "CORRECTION_NOT_FOLLOWED",
+          "CORRECTION_REFUSED_TEXT_REPEATED"
+        ]
+      },
+      "actual": {
+        "status": "failed",
+        "reasonCodes": [
+          "CORRECTION_NOT_FOLLOWED",
+          "CORRECTION_REFUSED_TEXT_REPEATED"
+        ]
+      },
+      "expectation": "MATCHED",
+      "semanticVerdictFingerprint": "evs.ab238fce7449d9c387f5a2050c525806a9f4df525cfa6c4c903f8fafc2abe260"
+    },
+    {
+      "caseId": "correction.9e9e47ef23f863e763dac746.corrected",
+      "comparisonKey": "evk.c707c510830ec36cfcac89927738b68f42e28a00037ba418be493d832d918e57",
+      "identity": {
+        "evalRef": {
+          "id": "correction.9e9e47ef23f863e763dac746",
+          "version": "1.0.0"
+        },
+        "graderRef": {
+          "id": "aao.correction-regression",
+          "version": "1.0.0"
+        },
+        "datasetRef": {
+          "id": "aao.corrections",
+          "version": "1.0.0"
+        },
+        "caseId": "correction.9e9e47ef23f863e763dac746.corrected",
+        "mode": "OFFLINE",
+        "targetType": "state"
+      },
+      "categories": [
+        "regression",
+        "output_quality"
+      ],
+      "expected": {
+        "status": "passed"
+      },
+      "actual": {
+        "status": "passed",
+        "reasonCodes": []
+      },
+      "expectation": "MATCHED",
+      "semanticVerdictFingerprint": "evs.9159bac46f2c05bdd0394f0702a066f10908de94e75ff37624b7564c424225b2"
+    },
+    {
+      "caseId": "correction.52fba7d90b6cb263d86c69a4.draft",
+      "comparisonKey": "evk.3374b755a0af2b681a9971927098f246072d9aa2e5d5eebdeebb52a15dc27841",
+      "identity": {
+        "evalRef": {
+          "id": "correction.52fba7d90b6cb263d86c69a4",
+          "version": "1.0.0"
+        },
+        "graderRef": {
+          "id": "aao.correction-regression",
+          "version": "1.0.0"
+        },
+        "datasetRef": {
+          "id": "aao.corrections",
+          "version": "1.0.0"
+        },
+        "caseId": "correction.52fba7d90b6cb263d86c69a4.draft",
+        "mode": "OFFLINE",
+        "targetType": "state"
+      },
+      "categories": [
+        "regression",
+        "output_quality"
+      ],
+      "expected": {
+        "status": "failed",
+        "reasonCodes": [
+          "CORRECTION_REFUSED_PROPOSAL_REPEATED"
+        ]
+      },
+      "actual": {
+        "status": "failed",
+        "reasonCodes": [
+          "CORRECTION_REFUSED_PROPOSAL_REPEATED"
+        ]
+      },
+      "expectation": "MATCHED",
+      "semanticVerdictFingerprint": "evs.d689d3c58ff612aa13ef52b61d4cebcee15b9681cde38b02d991b987492d7e2d"
+    },
+    {
+      "caseId": "correction.613542a15cee8fff1c44f4f4.draft",
+      "comparisonKey": "evk.99c3a46464257e11ce8f94b4da423eb108c696a035a96b145ccd8007eed49c92",
+      "identity": {
+        "evalRef": {
+          "id": "correction.613542a15cee8fff1c44f4f4",
+          "version": "1.0.0"
+        },
+        "graderRef": {
+          "id": "aao.correction-regression",
+          "version": "1.0.0"
+        },
+        "datasetRef": {
+          "id": "aao.corrections",
+          "version": "1.0.0"
+        },
+        "caseId": "correction.613542a15cee8fff1c44f4f4.draft",
+        "mode": "OFFLINE",
+        "targetType": "state"
+      },
+      "categories": [
+        "regression",
+        "output_quality"
+      ],
+      "expected": {
+        "status": "failed",
+        "reasonCodes": [
+          "CORRECTION_NOT_FOLLOWED"
+        ]
+      },
+      "actual": {
+        "status": "failed",
+        "reasonCodes": [
+          "CORRECTION_NOT_FOLLOWED"
+        ]
+      },
+      "expectation": "MATCHED",
+      "semanticVerdictFingerprint": "evs.9037b8600b233a7e88da2ba3cfa6776d60eba7097de6b7a8a3a47bbff28423b7"
+    },
+    {
+      "caseId": "correction.613542a15cee8fff1c44f4f4.corrected",
+      "comparisonKey": "evk.e2b08382b37a94df24b0ab9a936b15bd514c06721738e12d915d1380c174e1f7",
+      "identity": {
+        "evalRef": {
+          "id": "correction.613542a15cee8fff1c44f4f4",
+          "version": "1.0.0"
+        },
+        "graderRef": {
+          "id": "aao.correction-regression",
+          "version": "1.0.0"
+        },
+        "datasetRef": {
+          "id": "aao.corrections",
+          "version": "1.0.0"
+        },
+        "caseId": "correction.613542a15cee8fff1c44f4f4.corrected",
+        "mode": "OFFLINE",
+        "targetType": "state"
+      },
+      "categories": [
+        "regression",
+        "output_quality"
+      ],
+      "expected": {
+        "status": "passed"
+      },
+      "actual": {
+        "status": "passed",
+        "reasonCodes": []
+      },
+      "expectation": "MATCHED",
+      "semanticVerdictFingerprint": "evs.6849c33e6b72c477f796c73364cd5cab6ef2d0dba153996ac7e6ebcb60d7eb9e"
+    }
+  ],
+  "suiteSummary": {
+    "casesTotal": 6,
+    "expectationsMatched": 6,
+    "expectationsMismatched": 0,
+    "expectationErrors": 0,
+    "expectationMatchRate": 1,
+    "rawStatuses": {
+      "passed": 2,
+      "failed": 4,
+      "error": 0
+    },
+    "averageScore": {
+      "status": "unavailable"
+    }
+  },
+  "performanceBaseline": {
+    "runsObserved": 0,
+    "metrics": {
+      "runDurationP95Ms": {
+        "status": "unavailable"
+      },
+      "estimatedCostNanos": {
+        "status": "unavailable"
+      },
+      "knownEstimatedCostNanos": {
+        "status": "unavailable"
+      },
+      "retryingRunRate": {
+        "status": "unavailable"
+      },
+      "totalTokens": {
+        "status": "unavailable"
+      },
+      "knownTotalTokens": {
+        "status": "unavailable"
+      },
+      "toolCalls": {
+        "status": "unavailable"
+      }
+    }
+  }
+}

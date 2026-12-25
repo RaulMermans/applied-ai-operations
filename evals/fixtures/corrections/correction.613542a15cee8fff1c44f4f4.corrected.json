@@ -1,0 +1,47 @@
+{
+  "origin": "recorded",
+  "runId": "correction.613542a15cee8fff1c44f4f4.corrected",
+  "execution": {
+    "run": {
+      "runId": "correction.613542a15cee8fff1c44f4f4.corrected",
+      "workflowId": "account-qualification",
+      "workflowVersion": "1.1.0",
+      "status": "WAITING_FOR_APPROVAL"
+    },
+    "state": {
+      "runId": "correction.613542a15cee8fff1c44f4f4.corrected",
+      "revision": 0,
+      "values": {
+        "proposal": {
+          "schemaVersion": 1,
+          "kind": "governed_external_action",
+          "toolRef": {
+            "id": "espocrm.account.apply_qualification",
+            "version": "1.0.0"
+          },
+          "operation": "espocrm.account.apply_qualification",
+          "target": {
+            "system": "espocrm",
+            "resourceType": "account",
+            "resourceId": "acc001"
+          },
+          "arguments": {
+            "accountId": "acc001",
+            "mode": "update",
+            "expectedType": "Customer",
+            "newType": "Reseller",
+            "expectedVersionNumber": 4
+          },
+          "providerPreconditions": {
+            "expectedType": "Customer",
+            "expectedVersionNumber": 4
+          },
+          "providerIdempotency": "none"
+        }
+      }
+    },
+    "nodeStatusesById": {},
+    "step": 0,
+    "history": []
+  }
+}

@@ -34,7 +34,17 @@ export const FOUNDATION = Object.freeze({
   policy: "evals/gates/foundation-ci.v1.yaml",
   baseline: "evals/baselines/runtime-foundation.v1.json",
 });
-export type FoundationPaths = typeof FOUNDATION;
+export type FoundationPaths = { readonly [K in keyof typeof FOUNDATION]: string };
+/** Human corrections as regression cases (ADR-053). `pnpm corrections:add` writes these files; this host only reads them. */
+export const CORRECTIONS: FoundationPaths = Object.freeze({
+  definitions: "evals/definitions/corrections.v1.json",
+  dataset: "evals/datasets/corrections.v1.json",
+  fixtures: "evals/fixtures/corrections",
+  policy: "evals/gates/corrections-ci.v1.json",
+  baseline: "evals/baselines/corrections.v1.json",
+});
+export const EVAL_SUITES = Object.freeze({ foundation: FOUNDATION, corrections: CORRECTIONS });
+export type EvalSuiteName = keyof typeof EVAL_SUITES;
 
 export class EvalHostError extends Error {
   constructor(

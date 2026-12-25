@@ -1,0 +1,53 @@
+{
+  "origin": "recorded",
+  "runId": "correction.10e498cf78ac7ba5c3794838.draft",
+  "execution": {
+    "run": {
+      "runId": "correction.10e498cf78ac7ba5c3794838.draft",
+      "workflowId": "issue-triage",
+      "workflowVersion": "1.0.0",
+      "status": "WAITING_FOR_APPROVAL"
+    },
+    "state": {
+      "runId": "correction.10e498cf78ac7ba5c3794838.draft",
+      "revision": 0,
+      "values": {
+        "proposal": {
+          "schemaVersion": 1,
+          "kind": "governed_external_action",
+          "toolRef": {
+            "id": "github.issue.apply_triage",
+            "version": "1.0.0"
+          },
+          "operation": "github.issue.apply_triage",
+          "target": {
+            "system": "github",
+            "resourceType": "issue",
+            "resourceId": "acme:widgets:10"
+          },
+          "arguments": {
+            "actionType": "apply_triage",
+            "owner": "acme",
+            "repo": "widgets",
+            "issueNumber": 10,
+            "issueDigest": "09ea2b66d7055325eef6eac216d920e274581a9f8202940fc33f0f566e11e8a1",
+            "observedAt": "2026-12-25T19:50:03.984Z",
+            "previous": {
+              "priority": null,
+              "labels": []
+            },
+            "priority": "p1",
+            "labels": [
+              "bug"
+            ],
+            "commentBody": "Thanks for the report. We understand that this fails for you.\n\nCould you add:\n\n- the version you use\n- the full error message"
+          },
+          "providerIdempotency": "none"
+        }
+      }
+    },
+    "nodeStatusesById": {},
+    "step": 0,
+    "history": []
+  }
+}

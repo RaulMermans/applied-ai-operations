@@ -13,7 +13,12 @@ afterEach(() => { if (folder) rmSync(folder, { recursive: true, force: true }); 
 
 describe("hosted configuration", () => {
   it("accepts the documented example", () => {
-    expect(parseHostedConfig(example)).toMatchObject({ oidc: { scopes: ["openid", "profile", "email"] }, tenants: [{ id: "acme" }] });
+    // Nobody has agreed to an export of corrections until the operator says so.
+    expect(parseHostedConfig(example)).toMatchObject({ oidc: { scopes: ["openid", "profile", "email"] }, tenants: [{ id: "acme", correctionsExport: false }] });
+  });
+
+  it("accepts the example of issue triage", () => {
+    expect(parseHostedConfig(readFileSync(fileURLToPath(new URL("../../../examples/issue-triage/hosted.example.json", import.meta.url)), "utf8")).tenants).toHaveLength(1);
   });
 
   it.each<[string, (value: Edit) => void, string]>([

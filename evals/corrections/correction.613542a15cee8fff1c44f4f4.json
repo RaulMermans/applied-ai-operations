@@ -1,0 +1,102 @@
+{
+  "schemaVersion": 1,
+  "kind": "aao.correction",
+  "caseId": "correction.613542a15cee8fff1c44f4f4",
+  "workflowId": "account-qualification",
+  "workflowVersion": "1.1.0",
+  "decision": "edited",
+  "input": {
+    "accountId": "acc001",
+    "scenario": "well_supported"
+  },
+  "artifacts": [
+    {
+      "name": "brief.md",
+      "sha256": "ad902934158f40edf7135bcf19807ebdd5687c3669117d4e658e24f28ef2cb8e",
+      "content": "# Case brief: Northwind Labs\n\n- Account: acc001\n- Current type: Customer\n- Record version: 4\n\n## Evidence retrieved from the CRM (untrusted text)\n- name: Northwind Labs\n- type: Customer\n- industry: Software\n- website: https://northwind.example.test\n- description: Signed a reseller agreement and co-sells AAO with two named partners.\n"
+    },
+    {
+      "name": "findings.json",
+      "sha256": "8f91e5fb35e310b662b4e396181591f1ae7a19641f2e35370f0b191f58b24b34",
+      "content": "{\n  \"decision\": \"update\",\n  \"proposedType\": \"Partner\",\n  \"rationale\": \"Reseller agreement and co-sell evidence in description and industry.\",\n  \"groundedFieldNames\": [\n    \"description\",\n    \"industry\"\n  ],\n  \"insufficientEvidence\": false,\n  \"contradictoryEvidence\": false,\n  \"basedOn\": [\n    \"brief.md\"\n  ]\n}"
+    },
+    {
+      "name": "proposed-crm-update.json",
+      "sha256": "99ae159408a70e85736b55567d2c859af5efb8e54612161d6304629d22b1be2e",
+      "content": "{\n  \"schemaVersion\": 1,\n  \"kind\": \"governed_external_action\",\n  \"toolRef\": {\n    \"id\": \"espocrm.account.apply_qualification\",\n    \"version\": \"1.0.0\"\n  },\n  \"operation\": \"espocrm.account.apply_qualification\",\n  \"target\": {\n    \"system\": \"espocrm\",\n    \"resourceType\": \"account\",\n    \"resourceId\": \"acc001\"\n  },\n  \"arguments\": {\n    \"accountId\": \"acc001\",\n    \"mode\": \"update\",\n    \"expectedType\": \"Customer\",\n    \"newType\": \"Partner\",\n    \"expectedVersionNumber\": 4\n  },\n  \"providerPreconditions\": {\n    \"expectedType\": \"Customer\",\n    \"expectedVersionNumber\": 4\n  },\n  \"providerIdempotency\": \"none\"\n}"
+    }
+  ],
+  "proposedPayload": {
+    "schemaVersion": 1,
+    "kind": "governed_external_action",
+    "toolRef": {
+      "id": "espocrm.account.apply_qualification",
+      "version": "1.0.0"
+    },
+    "operation": "espocrm.account.apply_qualification",
+    "target": {
+      "system": "espocrm",
+      "resourceType": "account",
+      "resourceId": "acc001"
+    },
+    "arguments": {
+      "accountId": "acc001",
+      "mode": "update",
+      "expectedType": "Customer",
+      "newType": "Partner",
+      "expectedVersionNumber": 4
+    },
+    "providerPreconditions": {
+      "expectedType": "Customer",
+      "expectedVersionNumber": 4
+    },
+    "providerIdempotency": "none"
+  },
+  "approvedPayload": {
+    "schemaVersion": 1,
+    "kind": "governed_external_action",
+    "toolRef": {
+      "id": "espocrm.account.apply_qualification",
+      "version": "1.0.0"
+    },
+    "operation": "espocrm.account.apply_qualification",
+    "target": {
+      "system": "espocrm",
+      "resourceType": "account",
+      "resourceId": "acc001"
+    },
+    "arguments": {
+      "accountId": "acc001",
+      "mode": "update",
+      "expectedType": "Customer",
+      "newType": "Reseller",
+      "expectedVersionNumber": 4
+    },
+    "providerPreconditions": {
+      "expectedType": "Customer",
+      "expectedVersionNumber": 4
+    },
+    "providerIdempotency": "none"
+  },
+  "fields": [
+    {
+      "path": "arguments.newType",
+      "type": "choice"
+    }
+  ],
+  "changes": [
+    {
+      "path": "arguments.newType",
+      "proposed": "Partner",
+      "approved": "Reseller"
+    }
+  ],
+  "reason": "They resell to their own customers under a signed agreement.",
+  "audit": {
+    "streamId": "run:run.reseller",
+    "sequence": 3,
+    "eventHash": "0172b8b9aa8c061d7371916855016c08213acac1b50a7be7c7365909ab4e7929",
+    "decisionDigest": "5e764e2f2faad940743099d7a4308497826a73d5cfcc8fa9aebcf08eecd7739c"
+  },
+  "redactions": {}
+}

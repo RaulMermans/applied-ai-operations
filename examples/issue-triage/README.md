@@ -54,6 +54,10 @@ Live values never fall back to synthetic ones. The first live start records the 
 
 AAO never sends an unclear comment again by itself, because GitHub cannot recognise a second copy. Details: [connector](../../packages/integration-github-issues/README.md).
 
+## Learn from corrections
+
+When a maintainer edits or refuses a proposal, that decision can become a regression case. See [evals/corrections](../../evals/corrections/README.md).
+
 ## Postgres and hosted mode
 
 `pnpm stack:local issue-triage` runs the same project with Postgres and two workers. [`hosted.example.json`](hosted.example.json) shows a tenant for the [hosted installation](../../docs/guides/hosted-installation.md). One installation serves one project.

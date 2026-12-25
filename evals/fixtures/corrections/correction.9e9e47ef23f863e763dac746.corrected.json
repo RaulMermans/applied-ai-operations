@@ -1,0 +1,53 @@
+{
+  "origin": "recorded",
+  "runId": "correction.9e9e47ef23f863e763dac746.corrected",
+  "execution": {
+    "run": {
+      "runId": "correction.9e9e47ef23f863e763dac746.corrected",
+      "workflowId": "issue-triage",
+      "workflowVersion": "1.0.0",
+      "status": "WAITING_FOR_APPROVAL"
+    },
+    "state": {
+      "runId": "correction.9e9e47ef23f863e763dac746.corrected",
+      "revision": 0,
+      "values": {
+        "proposal": {
+          "schemaVersion": 1,
+          "kind": "governed_external_action",
+          "toolRef": {
+            "id": "github.issue.apply_triage",
+            "version": "1.0.0"
+          },
+          "operation": "github.issue.apply_triage",
+          "target": {
+            "system": "github",
+            "resourceType": "issue",
+            "resourceId": "acme:widgets:7"
+          },
+          "arguments": {
+            "actionType": "apply_triage",
+            "owner": "acme",
+            "repo": "widgets",
+            "issueNumber": 7,
+            "issueDigest": "8b7fcc0aa46d9f23604541cdb8a529ec7d32a769a4c369541f9d0f130736e0b6",
+            "observedAt": "2026-12-25T19:50:03.672Z",
+            "previous": {
+              "priority": null,
+              "labels": []
+            },
+            "priority": "p0",
+            "labels": [
+              "bug"
+            ],
+            "commentBody": "Thanks for the clear steps. Checkout has our highest priority, and we will post news here."
+          },
+          "providerIdempotency": "none"
+        }
+      }
+    },
+    "nodeStatusesById": {},
+    "step": 0,
+    "history": []
+  }
+}

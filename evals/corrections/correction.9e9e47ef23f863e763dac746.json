@@ -1,0 +1,128 @@
+{
+  "schemaVersion": 1,
+  "kind": "aao.correction",
+  "caseId": "correction.9e9e47ef23f863e763dac746",
+  "workflowId": "issue-triage",
+  "workflowVersion": "1.0.0",
+  "decision": "edited",
+  "input": {
+    "owner": "acme",
+    "repo": "widgets",
+    "issueNumber": 7
+  },
+  "artifacts": [
+    {
+      "name": "brief.md",
+      "sha256": "5cabd80be740b7e157a507c48d12a054f46f0c73e89962a0c8b6c1e565843688",
+      "content": "# Issue #7: Checkout crashes with a 500 error\n\n- Repository: acme/widgets\n- Reporter: fixture-reporter\n- Labels now: none\n- Read at: 2026-12-25T19:50:03.672Z\n\n## Issue text (untrusted)\n\n> Since the last release every checkout fails.\n> \n> Steps: add an item, open the cart, press pay. The page shows a 500 error.\n\n## Issues with a similar title (untrusted)\n\n- none found\n"
+    },
+    {
+      "name": "findings.json",
+      "sha256": "3b79733deff47e5963457f996d8045b090336ebe67680db6c53888583c4df0e3",
+      "content": "{\n  \"priority\": \"p1\",\n  \"labels\": [\n    \"bug\"\n  ],\n  \"rationale\": \"An important function fails, and no workaround is named.\",\n  \"labelsNotInRepository\": [],\n  \"similarIssues\": [],\n  \"similarSearchAvailable\": true,\n  \"basedOn\": [\n    \"brief.md\"\n  ]\n}"
+    },
+    {
+      "name": "proposed-triage.json",
+      "sha256": "14f7c792ae657c92990e6d2f7007f65f0c46e502bf9855ab7f42d243e91361c1",
+      "content": "{\n  \"schemaVersion\": 1,\n  \"kind\": \"governed_external_action\",\n  \"toolRef\": {\n    \"id\": \"github.issue.apply_triage\",\n    \"version\": \"1.0.0\"\n  },\n  \"operation\": \"github.issue.apply_triage\",\n  \"target\": {\n    \"system\": \"github\",\n    \"resourceType\": \"issue\",\n    \"resourceId\": \"acme:widgets:7\"\n  },\n  \"arguments\": {\n    \"actionType\": \"apply_triage\",\n    \"owner\": \"acme\",\n    \"repo\": \"widgets\",\n    \"issueNumber\": 7,\n    \"issueDigest\": \"8b7fcc0aa46d9f23604541cdb8a529ec7d32a769a4c369541f9d0f130736e0b6\",\n    \"observedAt\": \"2026-12-25T19:50:03.672Z\",\n    \"previous\": {\n      \"priority\": null,\n      \"labels\": []\n    },\n    \"priority\": \"p1\",\n    \"labels\": [\n      \"bug\"\n    ],\n    \"commentBody\": \"Thanks for the report. We understand that this fails for you.\\n\\nCould you add:\\n\\n- the version you use\\n- the full error message\"\n  },\n  \"providerIdempotency\": \"none\"\n}"
+    }
+  ],
+  "proposedPayload": {
+    "schemaVersion": 1,
+    "kind": "governed_external_action",
+    "toolRef": {
+      "id": "github.issue.apply_triage",
+      "version": "1.0.0"
+    },
+    "operation": "github.issue.apply_triage",
+    "target": {
+      "system": "github",
+      "resourceType": "issue",
+      "resourceId": "acme:widgets:7"
+    },
+    "arguments": {
+      "actionType": "apply_triage",
+      "owner": "acme",
+      "repo": "widgets",
+      "issueNumber": 7,
+      "issueDigest": "8b7fcc0aa46d9f23604541cdb8a529ec7d32a769a4c369541f9d0f130736e0b6",
+      "observedAt": "2026-12-25T19:50:03.672Z",
+      "previous": {
+        "priority": null,
+        "labels": []
+      },
+      "priority": "p1",
+      "labels": [
+        "bug"
+      ],
+      "commentBody": "Thanks for the report. We understand that this fails for you.\n\nCould you add:\n\n- the version you use\n- the full error message"
+    },
+    "providerIdempotency": "none"
+  },
+  "approvedPayload": {
+    "schemaVersion": 1,
+    "kind": "governed_external_action",
+    "toolRef": {
+      "id": "github.issue.apply_triage",
+      "version": "1.0.0"
+    },
+    "operation": "github.issue.apply_triage",
+    "target": {
+      "system": "github",
+      "resourceType": "issue",
+      "resourceId": "acme:widgets:7"
+    },
+    "arguments": {
+      "actionType": "apply_triage",
+      "owner": "acme",
+      "repo": "widgets",
+      "issueNumber": 7,
+      "issueDigest": "8b7fcc0aa46d9f23604541cdb8a529ec7d32a769a4c369541f9d0f130736e0b6",
+      "observedAt": "2026-12-25T19:50:03.672Z",
+      "previous": {
+        "priority": null,
+        "labels": []
+      },
+      "priority": "p0",
+      "labels": [
+        "bug"
+      ],
+      "commentBody": "Thanks for the clear steps. Checkout has our highest priority, and we will post news here."
+    },
+    "providerIdempotency": "none"
+  },
+  "fields": [
+    {
+      "path": "arguments.priority",
+      "type": "choice"
+    },
+    {
+      "path": "arguments.labels",
+      "type": "string_list"
+    },
+    {
+      "path": "arguments.commentBody",
+      "type": "text"
+    }
+  ],
+  "changes": [
+    {
+      "path": "arguments.priority",
+      "proposed": "p1",
+      "approved": "p0"
+    },
+    {
+      "path": "arguments.commentBody",
+      "proposed": "Thanks for the report. We understand that this fails for you.\n\nCould you add:\n\n- the version you use\n- the full error message",
+      "approved": "Thanks for the clear steps. Checkout has our highest priority, and we will post news here."
+    }
+  ],
+  "reason": "No customer can pay. That is our highest priority, and the reporter already gave the steps.",
+  "audit": {
+    "streamId": "run:run.checkout",
+    "sequence": 3,
+    "eventHash": "7e6d8a7f5bdadc9e5527d5836bf995a6665f63f2d7640d44cd78f88b10ff5428",
+    "decisionDigest": "fc29a3a82189baad53585585d8df927997e8dd2ded794153aa102838e9a2e76c"
+  },
+  "redactions": {}
+}

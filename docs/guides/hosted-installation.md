@@ -68,6 +68,22 @@ curl -X POST https://your-address/api/v1/runs \
 
 `GET /api/v1/runs/<runId>` returns its status.
 
+## Export corrections for tests
+
+An edited or refused proposal can become a regression case ([ADR-053](../decisions/ADR-053-human-corrections-as-regression-cases.md)). The files hold the tenant's business data, so the export is off. Turn it on only after the tenant agreed:
+
+```json
+{ "id": "acme", "correctionsExport": true }
+```
+
+Then run the command with the same variables as the control plane:
+
+```bash
+aao-corrections export --project ./project --workflow issue-triage --tenant acme
+```
+
+Read every file before you share it. Redaction finds known forms of credentials and email addresses. It does not find names.
+
 ## Stop someone now
 
 Disable the person under Settings. Their session ends, their links stop working, and their waiting Runs are parked instead of written. If they were an admin, revoke the keys they created as well.

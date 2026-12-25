@@ -60,6 +60,7 @@ export {
   deterministicGraders,
   createApprovalComplianceGrader,
   createAuthorizationComplianceGrader,
+  createCorrectionRegressionGrader,
   createMetricsThresholdGrader,
   createModelCallGrader,
   createModelJudgeGrader,
@@ -74,6 +75,7 @@ export {
   type ModelJudgeRequest,
   type ModelJudgeResult,
 } from "./graders/index.js";
+export { CorrectionCaseSchema, CorrectionError, correctionEvaluation, proposalEvidence, type CorrectionCase, type CorrectionEvaluation } from "./corrections.js";
 export { EvalComparisonIdentityError, UNSPECIFIED_REASON_CODE, buildEvalComparisonIdentity, buildEvalComparisonKey, comparisonKeyOf, semanticVerdictFingerprint, verdictSummary } from "./analytics/fingerprints.js";
 export { caseExpectationVerdict } from "./analytics/expectation.js";
 export { EvalAnalyticsInputError, buildEvalSuiteReport, isCritical, operationalSummaryFromAggregate, suiteSemanticFingerprint, summarizeSuiteCases } from "./analytics/suite-summary.js";

@@ -5,10 +5,11 @@
 // Workflow files remain inert data and execution uses the Framework API.
 import type { OperatorInspectionSource } from "@aao/operator-inspection";
 import { AAO_FRAMEWORK_API_VERSION } from "../version.js";
-import { formatOption, parseOptions } from "./args.js";
+import { formatOption, parseOptions, type ParsedOptions } from "./args.js";
 import { runAdaptersMatrix, runEvalAdapters } from "./eval/adapters.js";
 import { proposeBaseline } from "./eval/baseline.js";
 import { runEvalCi } from "./eval/ci.js";
+import { EVAL_SUITES, type EvalSuiteName } from "./eval/host.js";
 import { installNetworkGuard } from "./eval/network-guard.js";
 import { runInspectCommand } from "./inspect.js";
 import { initProject } from "./init.js";
@@ -35,9 +36,9 @@ Usage:
   aao cancel <run-id> --host <compiled-entry> --trust-host [--format text|json]
   aao workflow validate <file> [--format text|json]
   aao workflow compile <file> [--format json]
-  aao eval ci [--format text|json] [--verbose] [--git-sha <sha>] [--root <dir>]
+  aao eval ci [--suite foundation|corrections] [--format text|json] [--verbose] [--git-sha <sha>] [--root <dir>]
   aao eval adapters [--format text|json]
-  aao eval baseline propose --id <baseline-id> --version <version> [--root <dir>]
+  aao eval baseline propose --id <baseline-id> --version <version> [--suite foundation|corrections] [--root <dir>]
   aao adapters matrix [--format json|markdown]
   aao inspect companies [--format text|json]
   aao inspect packs [--company <company-id>] [--format text|json]
@@ -99,14 +100,20 @@ async function workflowCommand(args: readonly string[], context: CliContext): Pr
   throw new CliError("AAO_CLI_UNKNOWN_COMMAND", sub === undefined ? "missing workflow command (validate | compile)" : `unknown command "workflow ${sub}"`);
 }
 
+function suiteOption(parsed: ParsedOptions): EvalSuiteName {
+  const suite = parsed.values["--suite"] ?? "foundation";
+  if (!Object.hasOwn(EVAL_SUITES, suite)) throw new CliError("AAO_CLI_INVALID_OPTION", `--suite must be ${Object.keys(EVAL_SUITES).join(" or ")}`);
+  return suite as EvalSuiteName;
+}
+
 async function evalCommand(args: readonly string[], context: CliContext): Promise<CliResult> {
   const [sub, ...rest] = args;
   if (sub === "ci") {
-    const parsed = parseOptions(rest, { values: ["--format", "--git-sha", "--root"], booleans: ["--verbose"] });
+    const parsed = parseOptions(rest, { values: ["--format", "--git-sha", "--root", "--suite"], booleans: ["--verbose"] });
     const format = formatOption(parsed, ["text", "json"], "text");
     const root = parsed.values["--root"] ?? context.cwd;
     const gitSha = parsed.values["--git-sha"];
-    return offline(() => runEvalCi({ root, format, verbose: parsed.booleans.has("--verbose"), ...(gitSha !== undefined ? { gitSha } : {}) }));
+    return offline(() => runEvalCi({ root, suite: suiteOption(parsed), format, verbose: parsed.booleans.has("--verbose"), ...(gitSha !== undefined ? { gitSha } : {}) }));
   }
   if (sub === "adapters") {
     const parsed = parseOptions(rest, { values: ["--format"] });
@@ -116,11 +123,11 @@ async function evalCommand(args: readonly string[], context: CliContext): Promis
   if (sub === "baseline") {
     const [action, ...options] = rest;
     if (action !== "propose") throw new CliError("AAO_CLI_UNKNOWN_COMMAND", action === undefined ? "missing baseline command (propose)" : `unknown command "eval baseline ${action}"`);
-    const parsed = parseOptions(options, { values: ["--id", "--version", "--root"] });
+    const parsed = parseOptions(options, { values: ["--id", "--version", "--root", "--suite"] });
     const id = parsed.values["--id"];
     const version = parsed.values["--version"];
     if (id === undefined || version === undefined) throw new CliError("AAO_CLI_MISSING_ARGUMENT", "eval baseline propose requires --id <baseline-id> --version <version>");
-    return offline(() => proposeBaseline({ root: parsed.values["--root"] ?? context.cwd, id, version }));
+    return offline(() => proposeBaseline({ root: parsed.values["--root"] ?? context.cwd, id, version, suite: suiteOption(parsed) }));
   }
   throw new CliError("AAO_CLI_UNKNOWN_COMMAND", sub === undefined ? "missing eval command (ci | adapters | baseline propose)" : `unknown command "eval ${sub}"`);
 }

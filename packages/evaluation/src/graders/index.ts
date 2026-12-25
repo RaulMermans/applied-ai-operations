@@ -1,6 +1,7 @@
 import type { EvalGrader } from "../grader.js";
 import { createApprovalComplianceGrader } from "./approval-compliance.js";
 import { createAuthorizationComplianceGrader } from "./authorization-compliance.js";
+import { createCorrectionRegressionGrader } from "./correction-regression.js";
 import { createMetricsThresholdGrader } from "./metrics-threshold.js";
 import { createModelCallGrader } from "./model-call.js";
 import { createRetryBehaviorGrader } from "./retry-behavior.js";
@@ -10,7 +11,7 @@ import { createToolUsageGrader } from "./tool-usage.js";
 import { createTraceContractGrader } from "./trace-contract.js";
 import { createTrajectoryGrader } from "./trajectory.js";
 
-export { createApprovalComplianceGrader, createAuthorizationComplianceGrader, createMetricsThresholdGrader, createModelCallGrader, createRetryBehaviorGrader, createRunOutcomeGrader, createStateAssertionGrader, createToolUsageGrader, createTraceContractGrader, createTrajectoryGrader };
+export { createApprovalComplianceGrader, createAuthorizationComplianceGrader, createCorrectionRegressionGrader, createMetricsThresholdGrader, createModelCallGrader, createRetryBehaviorGrader, createRunOutcomeGrader, createStateAssertionGrader, createToolUsageGrader, createTraceContractGrader, createTrajectoryGrader };
 export { createModelJudgeGrader, MODEL_JUDGE_LIMITS, type ModelJudgePort, type ModelJudgeRequest, type ModelJudgeResult } from "./model-judge.js";
 
 /**
@@ -30,5 +31,6 @@ export function deterministicGraders(): EvalGrader[] {
     createStateAssertionGrader(),
     createMetricsThresholdGrader(),
     createModelCallGrader(),
+    createCorrectionRegressionGrader(),
   ] as EvalGrader[];
 }

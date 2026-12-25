@@ -151,6 +151,13 @@ describe("aao eval", () => {
     expect(hashTree(join(repositoryRoot, "evals"))).toBe(before);
   });
 
+  it("eval ci --suite corrections → the human corrections pass, and an unknown suite is refused", async () => {
+    const result = await repoCli("eval", "ci", "--suite", "corrections");
+    expect(result.stdout).toMatch(/Dataset: aao\.corrections@[\s\S]*Cases: (\d+)\/\1 matched[\s\S]*\nPASS\n$/);
+    expect(result.exitCode).toBe(0);
+    for (const suite of ["other", "__proto__"]) expect((await repoCli("eval", "ci", "--suite", suite)).exitCode).not.toBe(0);
+  });
+
   it("eval ci → hard failure exits 1 on a genuine critical regression (temporary copy of evals/)", async () => {
     const root = mkdtempSync(join(tmpdir(), "aao-eval-"));
     temporary.push(root);

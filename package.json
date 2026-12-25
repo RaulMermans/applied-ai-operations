@@ -22,6 +22,10 @@
     "build:framework": "pnpm --silent --filter \"@aao/framework...\" run build 1>&2",
     "aao": "pnpm run --silent build:framework && node packages/framework/dist/cli/main.js",
     "eval:ci": "pnpm run --silent build:framework && node packages/framework/dist/cli/main.js eval ci",
+    "eval:corrections": "pnpm run --silent build:framework && node packages/framework/dist/cli/main.js eval ci --suite corrections",
+    "corrections:export": "node apps/control-plane/dist/corrections/main.js export",
+    "corrections:check": "node apps/control-plane/dist/corrections/main.js check",
+    "corrections:add": "node scripts/corrections-add.mjs",
     "eval:adapters": "pnpm run --silent build:framework && node packages/framework/dist/cli/main.js eval adapters",
     "eval:baseline:propose": "pnpm run --silent build:framework && node packages/framework/dist/cli/main.js eval baseline propose",
     "proof:company-research": "pnpm --silent --filter \"@aao/example-company-research...\" run build 1>&2 && node examples/company-research/dist/demo/run.js",
@@ -46,7 +50,7 @@
     "pilot:live": "pnpm build && node scripts/live-pilot.mjs",
     "release:verify:sdk": "node scripts/release-verify-sdk.mjs",
     "release:verify:security": "node scripts/sdk-security.mjs",
-    "check": "pnpm run typecheck && pnpm run lint && pnpm run test && node packages/framework/dist/cli/main.js eval ci && node packages/framework/dist/cli/main.js eval adapters"
+    "check": "pnpm run typecheck && pnpm run lint && pnpm run test && node packages/framework/dist/cli/main.js eval ci && node packages/framework/dist/cli/main.js eval ci --suite corrections && node packages/framework/dist/cli/main.js eval adapters"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

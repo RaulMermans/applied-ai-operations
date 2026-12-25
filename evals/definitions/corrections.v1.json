@@ -1,0 +1,141 @@
+{
+  "definitions": [
+    {
+      "schemaVersion": 2,
+      "id": "correction.10e498cf78ac7ba5c3794838",
+      "version": "1.0.0",
+      "name": "issue-triage: a reviewer refused this proposal",
+      "categories": [
+        "regression",
+        "output_quality"
+      ],
+      "supportedModes": [
+        "OFFLINE",
+        "RUNTIME"
+      ],
+      "targetType": "state",
+      "graderRef": {
+        "id": "aao.correction-regression",
+        "version": "1.0.0"
+      },
+      "config": {
+        "decision": "rejected",
+        "refused": [
+          {
+            "path": "arguments.priority",
+            "value": "p1"
+          },
+          {
+            "path": "arguments.labels",
+            "value": [
+              "bug"
+            ]
+          },
+          {
+            "path": "arguments.commentBody",
+            "value": "Thanks for the report. We understand that this fails for you.\n\nCould you add:\n\n- the version you use\n- the full error message"
+          }
+        ]
+      }
+    },
+    {
+      "schemaVersion": 2,
+      "id": "correction.9e9e47ef23f863e763dac746",
+      "version": "1.0.0",
+      "name": "issue-triage: a reviewer corrected this proposal",
+      "categories": [
+        "regression",
+        "output_quality"
+      ],
+      "supportedModes": [
+        "OFFLINE",
+        "RUNTIME"
+      ],
+      "targetType": "state",
+      "graderRef": {
+        "id": "aao.correction-regression",
+        "version": "1.0.0"
+      },
+      "config": {
+        "decision": "edited",
+        "fields": [
+          {
+            "path": "arguments.priority",
+            "rule": "equals",
+            "value": "p0"
+          },
+          {
+            "path": "arguments.labels",
+            "rule": "same_entries",
+            "values": [
+              "bug"
+            ]
+          },
+          {
+            "path": "arguments.commentBody",
+            "rule": "text",
+            "refused": "Thanks for the report. We understand that this fails for you.\n\nCould you add:\n\n- the version you use\n- the full error message",
+            "requiredPhrases": []
+          }
+        ]
+      }
+    },
+    {
+      "schemaVersion": 2,
+      "id": "correction.52fba7d90b6cb263d86c69a4",
+      "version": "1.0.0",
+      "name": "account-qualification: a reviewer refused this proposal",
+      "categories": [
+        "regression",
+        "output_quality"
+      ],
+      "supportedModes": [
+        "OFFLINE",
+        "RUNTIME"
+      ],
+      "targetType": "state",
+      "graderRef": {
+        "id": "aao.correction-regression",
+        "version": "1.0.0"
+      },
+      "config": {
+        "decision": "rejected",
+        "refused": [
+          {
+            "path": "arguments.newType",
+            "value": "Partner"
+          }
+        ]
+      }
+    },
+    {
+      "schemaVersion": 2,
+      "id": "correction.613542a15cee8fff1c44f4f4",
+      "version": "1.0.0",
+      "name": "account-qualification: a reviewer corrected this proposal",
+      "categories": [
+        "regression",
+        "output_quality"
+      ],
+      "supportedModes": [
+        "OFFLINE",
+        "RUNTIME"
+      ],
+      "targetType": "state",
+      "graderRef": {
+        "id": "aao.correction-regression",
+        "version": "1.0.0"
+      },
+      "config": {
+        "decision": "edited",
+        "fields": [
+          {
+            "path": "arguments.newType",
+            "rule": "equals",
+            "value": "Reseller"
+          }
+        ]
+      }
+    }
+  ]
+}

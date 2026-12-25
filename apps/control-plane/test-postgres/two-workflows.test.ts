@@ -1,5 +1,9 @@
+import { spawnSync } from "node:child_process";
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { startHosted, tokenOf, type Browser, type Hosted, type TenantName } from "./hosted.js";
+import { repositoryFile } from "../../worker/test-postgres/harness.js";
 
 /**
  * Two installations on one database, one for each Workflow, each with the
@@ -104,5 +108,30 @@ describe("issue triage under the hosted rules", () => {
     expect((await reviewer.send("POST", "/api/v1/remote/decision", { token: tokenOf(links.approve) })).body.status).toBe("approved");
     await github.reaches("acme", runId, "COMPLETED");
     expect(github.github.acme.state.issues.get(7)!.labels).toEqual(["priority:p1", "bug"]);
+  });
+});
+
+describe("the export of corrections (ADR-053)", () => {
+  const run = (...args: string[]) => {
+    const { status, stdout, stderr } = spawnSync(process.execPath, [repositoryFile("apps/control-plane/dist/corrections/main.js"), "export", "--project", github.root, "--workflow", "issue-triage-auto-resume", ...args], { env: github.env, encoding: "utf8", timeout: 30_000 });
+    return { status, output: `${stdout}${stderr}` };
+  };
+
+  it("takes one tenant that agreed, and nothing of another", () => {
+    const { status, output } = run("--tenant", "acme");
+    expect(status, output).toBe(0);
+    const folder = join(github.root, ".aao/corrections");
+    const cases = readdirSync(folder).filter((file) => file.endsWith(".json")).map((file) => readFileSync(join(folder, file), "utf8"));
+    expect(cases).toHaveLength(NUMBERS.length);
+    const text = cases.join("\n") + output;
+    expect(text).toContain("Edited by acme for 11.");
+    expect(text).toContain("Issue secret of acme");
+    expect(text).not.toMatch(/globex|token-of-|hook-secret/i);
+    for (const { requester, reviewer } of Object.values(githubPeople)) for (const { id } of [requester, reviewer]) expect(text).not.toContain(id);
+  });
+
+  it("refuses a tenant that did not agree, an unknown one, and a call without one", () => {
+    expect(run("--tenant", "globex")).toMatchObject({ status: 2, output: expect.stringContaining("has not agreed") });
+    for (const args of [[], ["--tenant", "default"], ["--tenant", "other"]]) expect(run(...args)).toMatchObject({ status: 2, output: expect.stringContaining("--tenant must name one tenant") });
   });
 });
