@@ -63,7 +63,7 @@ export function registerStudioRoutes(
   sessions: StudioSessionStore,
   hostedDemo = false,
 ): void {
-  if (hostedDemo && (host.mode !== "demo" || host.dataClass !== "demonstration" || host.projectRoot !== undefined || host.operations !== undefined)) {
+  if (hostedDemo && (host.mode !== "demo" || host.dataClass !== "demonstration" || host.projectRoot !== undefined || host.operations !== undefined || host.remote !== undefined)) {
     throw new Error("Hosted Studio must use an inspection-only demonstration host.");
   }
   app.addHook("onRequest", async (request, reply) => {
@@ -180,7 +180,7 @@ export function registerStudioRoutes(
         return reply.header("cache-control", "no-store").send(await handler(request, session));
       } catch (err) {
         const exposed = publicOperationError(err);
-        const status = exposed.code === "STUDIO_NOT_FOUND" ? 404 : UNPROCESSABLE.has(exposed.code) ? 422 : exposed.code === "STUDIO_FORBIDDEN" || exposed.code.startsWith("APPROVAL_") ? 403 : exposed.code === "STUDIO_INVALID_REQUEST" || exposed.code === "STUDIO_STALE_PROPOSAL" || exposed.code === "STUDIO_SUBJECT_UNAVAILABLE" ? 409 : 400;
+        const status = exposed.code === "STUDIO_NOT_FOUND" ? 404 : UNPROCESSABLE.has(exposed.code) ? 422 : exposed.code === "STUDIO_FORBIDDEN" || exposed.code.startsWith("APPROVAL_") ? 403 : exposed.code === "STUDIO_INVALID_REQUEST" || exposed.code === "STUDIO_STALE_PROPOSAL" || exposed.code === "STUDIO_SUBJECT_UNAVAILABLE" || exposed.code.startsWith("DURABILITY_RETRY_") ? 409 : 400;
         return studioError(reply, status, exposed.code, exposed.message);
       }
     };
@@ -370,16 +370,31 @@ export function registerStudioRoutes(
     if (!body || typeof body !== "object" || body.input === undefined || typeof body.input !== "object" || Array.isArray(body.input)) {
       throw Object.assign(new Error("Provide a JSON object input."), { code: "STUDIO_INVALID_REQUEST" });
     }
-    return host.operations!.startRun(session.identity, {
+    const started = await host.operations!.startRun(session.identity, {
       workflowId,
       values: body.input as Record<string, unknown>,
       ...(typeof body.runId === "string" ? { runId: body.runId } : {}),
-    });
+    }) as { runId: string; status: string };
+    if (started.status === "WAITING_FOR_APPROVAL") await host.remote?.sendForRun(started.runId);
+    return started;
   }));
-  app.post("/api/v1/studio/runs/:id/resume", mutate("execute", async (request, session) =>
-    host.operations!.resumeRun(session.identity, (request.params as { id: string }).id)));
+  app.post("/api/v1/studio/runs/:id/resume", mutate("execute", async (request, session) => {
+    const resumed = await host.operations!.resumeRun(session.identity, (request.params as { id: string }).id) as { runId: string; status: string };
+    if (resumed.status === "WAITING_FOR_APPROVAL") await host.remote?.sendForRun(resumed.runId);
+    return resumed;
+  }));
+  app.post("/api/v1/studio/runs/:id/retry-external", mutate("execute", async (request, session) =>
+    host.operations!.retryRun(session.identity, (request.params as { id: string }).id)));
   app.post("/api/v1/studio/runs/:id/cancel", mutate("execute", async (request, session) =>
     host.operations!.cancelRun(session.identity, (request.params as { id: string }).id)));
+  // Sends fresh links, for example after the first ones expired. The response never contains a link.
+  app.post("/api/v1/studio/approvals/:id/request-remote", mutate("execute", async (request) => {
+    if (!host.remote) throw Object.assign(new Error("Remote approvals are not configured."), { code: "STUDIO_INVALID_REQUEST" });
+    const { status, attemptedAt, expiresAt } = await host.remote.send((request.params as { id: string }).id).catch((error: { code?: string; message: string }) => {
+      throw Object.assign(new Error(error.message), { code: error.code === "REMOTE_APPROVAL_STALE" ? "STUDIO_STALE_PROPOSAL" : "STUDIO_INVALID_REQUEST" });
+    });
+    return { status, attemptedAt, expiresAt };
+  }));
   app.post("/api/v1/studio/evaluations/:id/run", async (request, reply) => {
     const session = await requireSession(request, reply);
     if (!session) return;

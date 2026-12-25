@@ -148,6 +148,7 @@ function copyTrustedProject(target) {
   for (const file of [
     "aao.project.json",
     "workflows/account-qualification.yaml",
+    "workflows/account-qualification-auto-resume.yaml",
     "examples/input.json",
     "dist",
   ]) {

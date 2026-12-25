@@ -36,6 +36,8 @@ import { compileWorkflowSource } from "@aao/workflow-dsl";
 import type { StudioDataClass, StudioEvidenceKind, StudioOverview, StudioProject } from "./contracts.js";
 import { FRAMEWORK_PIN } from "./pin.js";
 import type { StudioOperationRuntime } from "./operations.js";
+import { readDelivery } from "../remote/ledger.js";
+import type { RemoteApprovals } from "../remote/service.js";
 import { createDemoStudioAggregation } from "./demo-aggregation.js";
 import { projectIntegrations } from "./hub.js";
 
@@ -48,6 +50,8 @@ export interface StudioHostContext {
   readonly inspection: OperatorInspectionService;
   readonly studio: StudioAggregation;
   readonly operations?: StudioOperationRuntime;
+  /** Present only when the host configured remote approvals (ADR-050). */
+  readonly remote?: RemoteApprovals;
   readonly allowedOrigin: string;
   readonly protectInspection: boolean;
 }
@@ -147,6 +151,16 @@ function subjectOf(
     : "proposal";
   return proposalFromCheckpoint(checkpoint, key)
     ?? parseGovernedExternalActionProposal(actions?.find((item) => item.approvalId === record.approvalId)?.proposal);
+}
+
+const autoResumes = (workflow: Workflow | undefined, nodeId: string): boolean =>
+  (workflow?.nodes.find((item) => item.id === nodeId)?.config as { autoResumeOnApproval?: unknown } | undefined)?.autoResumeOnApproval === true;
+
+function withRemote(storeRoot: string | undefined, outbox: StudioOutbox): StudioOutbox {
+  const delivery = storeRoot ? readDelivery(storeRoot, outbox.approvalId) : undefined;
+  if (!delivery) return outbox;
+  const { status, reviewerId, attemptedAt, expiresAt } = delivery;
+  return { ...outbox, remote: { status, reviewerId, attemptedAt, expiresAt } };
 }
 
 function approvalSummary(record: DurableApprovalInspection): ApprovalSummary {
@@ -374,7 +388,7 @@ export function createProjectStudioAggregation(projectRoot: string, storeRootOve
       const actions = await opened.store.listExternalActions?.(id);
       const outbox = records.flatMap((record) => {
         const subject = subjectOf(record, checkpoint, compiled, actions);
-        return subject ? [projectOutbox(record, subject, audit)] : [];
+        return subject ? [withRemote(opened.durabilityAbsolute, projectOutbox(record, subject, audit, autoResumes(compiled, record.nodeId)))] : [];
       });
       const workspace = projectWorkspace(checkpoint, ledger);
       const evidence = {
@@ -431,7 +445,7 @@ export function createProjectStudioAggregation(projectRoot: string, storeRootOve
       const compiled = loadCompiled(row.associatedWorkflowId ?? "");
       const actions = await opened.store.listExternalActions?.(row.runId);
       const proposal = record ? subjectOf(record, checkpoint, compiled, actions) : undefined;
-      const outbox = record && proposal ? projectOutbox(record, proposal, await loadAuditEvents(opened.durabilityAbsolute, [row.runId])) : undefined;
+      const outbox = record && proposal ? withRemote(opened.durabilityAbsolute, projectOutbox(record, proposal, await loadAuditEvents(opened.durabilityAbsolute, [row.runId]), autoResumes(compiled, record.nodeId))) : undefined;
       const workspace = projectWorkspace(checkpoint, await opened.store.getOperationsForRun(row.runId));
       const subjectAvailable = proposal !== undefined;
       return {
@@ -524,6 +538,7 @@ export function createStudioHost(options: {
   evalRoot?: string;
   inspectionSource: OperatorInspectionSource;
   operations?: StudioOperationRuntime;
+  remote?: RemoteApprovals;
   allowedOrigin?: string;
 }): StudioHostContext {
   const allowedOrigin = options.allowedOrigin ?? "http://127.0.0.1:4000";
@@ -538,6 +553,7 @@ export function createStudioHost(options: {
       inspection,
       studio: createProjectStudioAggregation(options.projectRoot, options.storeRoot),
       operations: options.operations,
+      ...(options.remote ? { remote: options.remote } : {}),
       allowedOrigin,
       protectInspection: true,
     };

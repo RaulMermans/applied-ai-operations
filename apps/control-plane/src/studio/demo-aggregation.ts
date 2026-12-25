@@ -23,7 +23,7 @@ const SAMPLE_WORKSPACE: StudioWorkspace = {
 const SAMPLE_OUTBOX: StudioOutbox = {
   approvalId: "demonstration.sample", status: "approved", proposed: sampleProposal("Partner"), approved: sampleProposal("Reseller"),
   changes: [{ path: "arguments.newType", proposed: "Partner", approved: "Reseller" }], editable: [],
-  reason: "Sample correction.", decidedBy: "demo.reviewer", decidedAt: "2026-01-01T00:05:00.000Z", evidence: "unavailable",
+  reason: "Sample correction.", decidedBy: "demo.reviewer", decidedAt: "2026-01-01T00:05:00.000Z", evidence: "unavailable", autoResume: false, retries: [],
 };
 
 /** Studio over demonstration fixtures. Read-only: it executes nothing and exposes no Approval subject. */

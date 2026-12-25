@@ -23,7 +23,8 @@ export function createOllamaQualificationAdapter(options: OllamaAdapterOptions):
           body: JSON.stringify({
             model,
             stream: false,
-            format: "json",
+            // Constrains decoding to the schema. The response is still validated: this server is not trusted.
+            format: request.output?.kind === "structured" ? request.output.schema : "json",
             messages: request.messages.map((message) => ({ role: message.role, content: message.content })),
             options: { num_predict: request.maxOutputTokens ?? 400 },
           }),

@@ -29,3 +29,12 @@ export const accountQualificationWorkflow = defineWorkflow({
     { sourceNodeId: "apply", targetNodeId: "done" },
   ],
 });
+
+/** The same governed steps. The only difference: approval continues the Run without a person (ADR-049). */
+export const autoResumeQualificationWorkflow = defineWorkflow({
+  ...accountQualificationWorkflow,
+  id: "account-qualification-auto-resume",
+  version: "1.0.0",
+  name: "CRM account qualification with automatic resume",
+  nodes: accountQualificationWorkflow.nodes.map((node) => (node.kind === "approval" ? { ...node, config: { ...(node.config as object), autoResumeOnApproval: true } } : node)),
+});

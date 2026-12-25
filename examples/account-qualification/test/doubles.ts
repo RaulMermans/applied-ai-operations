@@ -1,0 +1,64 @@
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import type { AddressInfo } from "node:net";
+
+/**
+ * Local HTTP doubles for EspoCRM, Ollama, and a reviewer webhook. They let the
+ * real HTTP adapters run without a provider. Nothing here is live evidence.
+ */
+type Reply = { status: number; body?: string; delayMs?: number; applyFirst?: boolean; hangUp?: boolean };
+const read = async (request: IncomingMessage) => { let body = ""; for await (const chunk of request) body += String(chunk); return body; };
+const listen = async (server: Server) => { await new Promise<void>((done) => server.listen(0, "127.0.0.1", done)); return `http://127.0.0.1:${(server.address() as AddressInfo).port}`; };
+const close = (server: Server) => new Promise<void>((done) => { server.closeAllConnections(); server.close(() => done()); });
+
+async function answer(response: ServerResponse, reply: Reply) {
+  if (reply.hangUp) { response.destroy(); return; }
+  if (reply.delayMs) await new Promise((done) => setTimeout(done, reply.delayMs));
+  response.writeHead(reply.status, { "content-type": "application/json" }).end(reply.body ?? "{}");
+}
+
+/** Follows the EspoCRM 10 behaviour checked against a real server: `X-Version-Number` guards a PUT, a stale one is 409. */
+export async function startEspoDouble() {
+  const account = { id: "acc001", name: "Northwind Labs", type: "Customer", industry: "Software", website: "", description: "Signed a reseller agreement.", versionNumber: 4 };
+  const state = { account, puts: 0, applied: 0, nextPuts: [] as Reply[], nextGets: [] as Reply[] };
+  const server = createServer((request, response) => {
+    void (async () => {
+      const body = await read(request);
+      if (request.headers["x-api-key"] !== "test-key") return answer(response, { status: 401 });
+      if (request.method === "GET") {
+        const forced = state.nextGets.shift();
+        return answer(response, forced ?? { status: 200, body: JSON.stringify(state.account) });
+      }
+      state.puts += 1;
+      const forced = state.nextPuts.shift();
+      if (forced && !forced.applyFirst) return answer(response, forced);
+      if (Number(request.headers["x-version-number"]) !== state.account.versionNumber) return answer(response, { status: 409 });
+      state.account = { ...state.account, ...(JSON.parse(body) as { type: string }), versionNumber: state.account.versionNumber + 1 };
+      state.applied += 1;
+      return answer(response, forced ?? { status: 200, body: JSON.stringify(state.account) });
+    })();
+  });
+  return { state, url: await listen(server), close: () => close(server) };
+}
+
+export const GOOD_ASSESSMENT = { decision: "update", qualificationType: "Partner", rationale: "Signed agreement.", groundedFieldNames: ["description"], insufficientEvidence: false, contradictoryEvidence: false };
+
+export async function startModelDouble() {
+  const state = { calls: 0, requests: [] as Record<string, unknown>[], next: undefined as Reply | undefined };
+  const server = createServer((request, response) => {
+    void (async () => {
+      state.requests.push(JSON.parse(await read(request)) as Record<string, unknown>);
+      state.calls += 1;
+      return answer(response, state.next ?? { status: 200, body: chat(JSON.stringify(GOOD_ASSESSMENT)) });
+    })();
+  });
+  return { state, url: await listen(server), close: () => close(server) };
+}
+export const chat = (content: unknown) => JSON.stringify({ message: { role: "assistant", content }, done: true });
+
+export async function startWebhookDouble() {
+  const state = { received: [] as { headers: IncomingMessage["headers"]; body: string }[], status: 200 };
+  const server = createServer((request, response) => {
+    void (async () => { state.received.push({ headers: request.headers, body: await read(request) }); return answer(response, { status: state.status }); })();
+  });
+  return { state, url: `${await listen(server)}/hook/SECRETPATH`, close: () => close(server) };
+}

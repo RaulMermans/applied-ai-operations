@@ -1,5 +1,9 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { FastifyInstance } from "fastify";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import Fastify, { type FastifyInstance } from "fastify";
+import { createCanonicalDemoInspectionSource } from "@aao/operator-inspection";
+import { createStudioHost } from "../src/studio/project-source.js";
+import { registerStudioRoutes } from "../src/studio/routes.js";
+import { createStudioSessionStore } from "../src/studio/session.js";
 import { buildHostedDemoApp, hostedPort } from "../src/studio/hosted-demo.js";
 
 describe("hosted read-only fixture boundary", () => {
@@ -61,6 +65,7 @@ describe("hosted read-only fixture boundary", () => {
       "/api/v1/studio/session", "/api/v1/studio/session/revoke",
       "/api/v1/studio/workflows/test/runs", "/api/v1/studio/runs/test/resume",
       "/api/v1/studio/runs/test/cancel", "/api/v1/studio/approvals/test/resolve", "/api/v1/studio/approvals/test/edit-and-approve",
+      "/api/v1/studio/approvals/test/request-remote", "/api/v1/studio/runs/test/retry-external", "/api/v1/remote/preview", "/api/v1/remote/decision",
       "/api/v1/studio/evaluations/runtime-foundation/run",
     ]) {
       expect(app.hasRoute({ method: "POST", url })).toBe(false);
@@ -71,6 +76,26 @@ describe("hosted read-only fixture boundary", () => {
     expect(app.hasRoute({ method: "POST", url: "/api/v1/studio/approvals/:id/resolve" })).toBe(false);
     expect(app.hasRoute({ method: "POST", url: "/api/v1/studio/approvals/:id/edit-and-approve" })).toBe(false);
     expect((await app.inject("/api/v1/inspection/overview")).statusCode).toBe(404);
+  });
+
+  it("ignores remote approval settings: no listener, no page, no outbound webhook", async () => {
+    const saved = { ...process.env };
+    Object.assign(process.env, { AAO_REMOTE_APPROVAL_PUBLIC_URL: "https://approvals.example.test", AAO_REMOTE_APPROVAL_SECRET: "t".repeat(32), AAO_REMOTE_APPROVAL_WEBHOOK_SECRET: "w".repeat(32), AAO_REMOTE_APPROVAL_WEBHOOK_URL: "https://hooks.example.test" });
+    const calls: unknown[] = [];
+    vi.stubGlobal("fetch", async (...args: unknown[]) => { calls.push(args); throw new Error("no network"); });
+    const configured = await buildHostedDemoApp(process.cwd());
+    try {
+      expect((await configured.inject("/approve")).statusCode).toBe(404);
+      expect((await configured.inject({ method: "POST", url: "/api/v1/remote/decision", payload: { token: "x" } })).statusCode).toBe(405);
+      expect((await configured.inject("/api/v1/studio/runs")).body).not.toContain("approvals.example.test");
+      expect(calls).toEqual([]);
+    } finally {
+      await configured.close();
+      vi.unstubAllGlobals();
+      process.env = saved;
+    }
+    const host = createStudioHost({ mode: "demo", inspectionSource: await createCanonicalDemoInspectionSource() });
+    expect(() => registerStudioRoutes(Fastify(), { ...host, remote: {} as never }, createStudioSessionStore(), true)).toThrow(/inspection-only/);
   });
 
   it("allows entry from an external portfolio link but denies cross-origin API reads", async () => {

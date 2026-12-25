@@ -6,11 +6,14 @@ import { fileURLToPath } from "node:url";
 import { isLoopbackHost, loadControlPlaneConfig } from "@aao/config";
 import { createCanonicalDemoInspectionSource } from "@aao/operator-inspection";
 import { buildApp } from "../app.js";
-import { createProjectInspectionSource, createStudioHost } from "./project-source.js";
+import { createProjectInspectionSource, createProjectStudioAggregation, createStudioHost } from "./project-source.js";
 import { createStudioSessionStore } from "./session.js";
 import { studioOrigin } from "./origin.js";
 import { createStudioOperationRuntime, demoOperationRuntime } from "./operations.js";
 import { resolveEvalRoot } from "./evaluations.js";
+import { loadRemoteApprovalConfig } from "../remote/config.js";
+import { buildRemoteApprovalApp } from "../remote/listener.js";
+import { createRemoteApprovals } from "../remote/service.js";
 
 export interface StartStudioOptions {
   readonly cwd: string;
@@ -62,12 +65,19 @@ export async function startStudio(options: StartStudioOptions): Promise<{
     : createProjectInspectionSource(projectRoot!);
   const operations = demo ? demoOperationRuntime() : await createStudioOperationRuntime(projectRoot!);
   const allowedOrigin = studioOrigin(config.host, config.port);
+  // A demonstration never sends or accepts a remote decision, whatever the environment says.
+  const remoteConfig = demo ? undefined : loadRemoteApprovalConfig(process.env);
+  if (remoteConfig?.port === config.port) throw new Error("AAO_REMOTE_APPROVAL_PORT must differ from the Studio port.");
+  const remote = remoteConfig
+    ? createRemoteApprovals({ config: remoteConfig, operations, studio: createProjectStudioAggregation(projectRoot!), studioUrl: `${allowedOrigin}/studio` })
+    : undefined;
   const studio = createStudioHost({
     mode: demo ? "demo" : "project",
     ...(projectRoot ? { projectRoot } : {}),
     evalRoot: resolveEvalRoot(options.cwd),
     inspectionSource,
     operations,
+    ...(remote ? { remote } : {}),
     allowedOrigin,
   });
   const sessions = createStudioSessionStore();
@@ -88,6 +98,15 @@ export async function startStudio(options: StartStudioOptions): Promise<{
     studioDistRoot: studioDistRoot(options.cwd),
   });
   await app.listen({ host: config.host, port: config.port });
+  const remoteApp = remote ? buildRemoteApprovalApp(remote) : undefined;
+  if (remoteApp) {
+    try {
+      await remoteApp.listen({ host: "127.0.0.1", port: remote!.port });
+    } catch (error) {
+      await app.close();
+      throw error;
+    }
+  }
   const url = `${allowedOrigin}/studio`;
   process.stdout.write(`AAO Studio (${demo ? "demonstration fixtures" : "trusted local project"})\n`);
   process.stdout.write(`Open ${url}\n`);
@@ -101,6 +120,9 @@ export async function startStudio(options: StartStudioOptions): Promise<{
   if (operations.capability.reviewer) {
     printIdentity("REVIEWER", operations.capability.reviewer.id, "review", operations.capability.reviewer.hostEntry);
   }
+  if (remote) {
+    process.stdout.write(`Remote approvals listen on http://127.0.0.1:${remote.port} for ${remote.publicOrigin}. Expose only this port. Never expose Studio.\n`);
+  }
   if (!operations.capability.enabled) {
     process.stdout.write(`AAO_STUDIO_OPERATIONS_DISABLED=${operations.capability.reason}\n`);
   }
@@ -109,6 +131,6 @@ export async function startStudio(options: StartStudioOptions): Promise<{
     host: config.host,
     bootstrapToken: sessions.bootstrapToken,
     url,
-    close: () => app.close(),
+    close: async () => { await remoteApp?.close(); await app.close(); },
   };
 }

@@ -110,7 +110,7 @@ try {
   mkdirSync(join(consumer, "examples"), { recursive: true });
   const source = join(ROOT, "examples/account-qualification");
   for (const file of [
-    "aao.project.json", "tsconfig.json", "workflows/account-qualification.yaml", "examples/input.json",
+    "aao.project.json", "tsconfig.json", "workflows/account-qualification.yaml", "workflows/account-qualification-auto-resume.yaml", "examples/input.json",
     "src/execution-mode.ts", "src/host.ts", "src/requester-host.ts", "src/reviewer-host.ts", "src/executors.ts", "src/fixture-crm.ts",
     "src/live-model.ts", "src/model-request.ts", "src/scripted-model.ts", "src/workflow.ts", "src/workspace.ts",
   ]) {

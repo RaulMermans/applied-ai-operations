@@ -48,6 +48,15 @@ export interface StudioOutbox {
   readonly decidedAt?: string;
   /** Whether the decision matches the digest in the hash-chained Audit stream. */
   readonly evidence: "pending" | "verified" | "mismatch" | "unavailable";
+  /** Where the decision was made, for example `studio` or `remote-link`. */
+  readonly channel?: string;
+  /** The Approval Node's own policy: whether approval continues the Run without a person. */
+  readonly autoResume: boolean;
+  /** Who continued the Run after the decision. Taken from Audit, separate from who approved. */
+  readonly resumed?: { readonly trigger: string; readonly by: string; readonly at: string };
+  /** Person-requested retries of the approved write. */
+  readonly retries: { readonly retry: number; readonly by: string; readonly at: string; readonly basis: string }[];
+  readonly remote?: { readonly status: "sent" | "failed"; readonly reviewerId: string; readonly attemptedAt: string; readonly expiresAt: string };
 }
 
 const sha256 = (content: string) => createHash("sha256").update(content).digest("hex");
@@ -103,7 +112,7 @@ export function projectWorkspace(checkpoint: DurableCheckpoint | undefined, oper
   return { artifacts, withheld: [...withheld].map(([code, count]) => ({ code, count })) };
 }
 
-export function projectOutbox(record: ApprovalRecord, subject: GovernedExternalActionProposal, audit: { events: readonly AuditEvent[]; integrity: string }): StudioOutbox {
+export function projectOutbox(record: ApprovalRecord, subject: GovernedExternalActionProposal, audit: { events: readonly AuditEvent[]; integrity: string }, autoResume = false): StudioOutbox {
   const edit = record.decision?.edit;
   const proposed = edit?.proposed ?? subject;
   const decided = record.status === "approved" || record.status === "rejected";
@@ -120,9 +129,18 @@ export function projectOutbox(record: ApprovalRecord, subject: GovernedExternalA
       evidence = matches ? "verified" : "mismatch";
     }
   }
+  const about = audit.events.filter((item) => (item.payload as { approvalId?: string }).approvalId === record.approvalId);
+  const resumed = about.find((item) => item.type === "run.resumed");
   return {
     approvalId: record.approvalId,
     status: record.status,
+    ...(record.decision?.provenance ? { channel: record.decision.provenance.channel } : {}),
+    autoResume,
+    ...(resumed ? { resumed: { trigger: (resumed.payload as { trigger: string }).trigger, by: resumed.actor.id, at: resumed.occurredAt } } : {}),
+    retries: about.filter((item) => item.type === "run.external_retry.requested").map((item) => {
+      const { retry, basis } = item.payload as { retry: number; basis: string };
+      return { retry, by: item.actor.id, at: item.occurredAt, basis };
+    }),
     proposed: redactRecord(proposed),
     ...(record.status === "approved" ? { approved: redactRecord(edit?.approved ?? subject) } : {}),
     changes: approvalFieldChanges(record),
