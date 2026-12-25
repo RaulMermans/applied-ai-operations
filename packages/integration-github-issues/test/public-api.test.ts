@@ -21,6 +21,7 @@ const PUBLIC_VALUE_EXPORTS = [
   "TRIAGE_PROPOSAL_SCHEMA",
   "createGitHubIssuesHttpProvider",
   "createGitHubIssuesTools",
+  "issueResourceId",
   "priorityLabel",
   "sanitizeIssueText",
 ];

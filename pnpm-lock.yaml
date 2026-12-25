@@ -402,6 +402,28 @@ importers:
         specifier: ^5.8.3
         version: 5.9.3
 
+  examples/issue-triage:
+    dependencies:
+      '@aao/durability-postgres':
+        specifier: workspace:*
+        version: link:../../packages/durability-postgres
+      '@aao/framework':
+        specifier: workspace:*
+        version: link:../../packages/framework
+      '@aao/integration-github-issues':
+        specifier: workspace:*
+        version: link:../../packages/integration-github-issues
+      '@aao/observability':
+        specifier: workspace:*
+        version: link:../../packages/observability
+    devDependencies:
+      '@types/node':
+        specifier: ^22.15.3
+        version: 22.20.4
+      typescript:
+        specifier: ^5.8.3
+        version: 5.9.3
+
   examples/operational-request:
     dependencies:
       '@aao/approval':

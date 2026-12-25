@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "id": "issue-triage",
+  "displayName": "GitHub issue triage",
+  "framework": {
+    "package": "@aao/framework",
+    "version": "0.1.0-alpha.9"
+  },
+  "host": {
+    "entry": "dist/requester-host.js",
+    "reviewEntry": "dist/reviewer-host.js"
+  },
+  "workflows": [
+    {
+      "id": "issue-triage",
+      "version": "1.0.0",
+      "source": "workflows/issue-triage.yaml"
+    },
+    {
+      "id": "issue-triage-auto-resume",
+      "version": "1.0.0",
+      "source": "workflows/issue-triage-auto-resume.yaml"
+    }
+  ],
+  "requirements": {
+    "environment": [],
+    "integrations": ["github-issues", "ollama"],
+    "models": ["triage.assess"]
+  },
+  "durability": {
+    "store": {
+      "kind": "file",
+      "root": ".aao/state"
+    }
+  }
+}

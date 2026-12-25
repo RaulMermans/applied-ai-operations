@@ -1,6 +1,6 @@
 import type { JsonObject, ToolHandlerContext } from "@aao/framework";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createGitHubIssuesHttpProvider, createGitHubIssuesTools, type GitHubIssue, type TriageArguments } from "../src/index.js";
+import { createGitHubIssuesHttpProvider, createGitHubIssuesTools, issueResourceId, type GitHubIssue, type TriageArguments } from "../src/index.js";
 import { triageMarker } from "../src/triage.js";
 import { TOKEN, startGitHubDouble, type Fault, type GitHubDouble } from "./double.js";
 
@@ -150,6 +150,15 @@ describe("a marker that proves nothing", () => {
     github.fail("GET comments", { status: 503 }, { status: 503 }, { status: 503 });
     expect(await check()).toEqual({ status: "indeterminate" });
     expect(github.count("POST comments")).toBe(0);
+  });
+});
+
+describe("the name of an issue", () => {
+  it("is always a valid AAO identifier, and never the same for two repositories", () => {
+    const names = ["widgets", "wid.gets", "wid_gets", ".github", "a--b", "a-b", "a-b-"].map((repo) => issueResourceId({ owner: "acme", repo, issueNumber: 7 }));
+    expect(names[0]).toBe("acme:widgets:7");
+    expect(new Set(names).size).toBe(names.length);
+    for (const name of names) expect(name).toMatch(/^[a-zA-Z0-9]+(?:[._:-][a-zA-Z0-9]+)*$/);
   });
 });
 

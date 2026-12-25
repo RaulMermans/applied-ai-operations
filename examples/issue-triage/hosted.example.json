@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "publicOrigin": "https://aao.example.com",
+  "oidc": {
+    "issuer": "https://login.example.com",
+    "clientId": "aao",
+    "clientSecret": "OIDC_CLIENT_SECRET",
+    "signingAlgorithm": "RS256",
+    "tenantClaim": "org_id",
+    "rolesClaim": "groups"
+  },
+  "tenants": [
+    {
+      "id": "acme",
+      "name": "Acme",
+      "claim": "org_acme",
+      "roles": {
+        "viewer": ["aao-viewers"],
+        "requester": ["aao-requesters"],
+        "reviewer": ["aao-reviewers"],
+        "admin": ["aao-admins"]
+      },
+      "environment": {
+        "AAO_EXECUTION_MODE": "ACME_EXECUTION_MODE",
+        "AAO_GITHUB_TOKEN": "ACME_GITHUB_TOKEN",
+        "AAO_GITHUB_ALLOWED_REPOSITORIES": "ACME_GITHUB_REPOSITORIES",
+        "AAO_MODEL_PROVIDER": "ACME_MODEL_PROVIDER",
+        "AAO_MODEL_API_BASE_URL": "ACME_MODEL_URL",
+        "AAO_MODEL_API_KEY": "ACME_MODEL_API_KEY",
+        "AAO_MODEL_NAME": "ACME_MODEL"
+      },
+      "remoteApprovals": {
+        "format": "webhook",
+        "webhookUrl": "ACME_APPROVAL_WEBHOOK_URL",
+        "webhookSecret": "ACME_APPROVAL_WEBHOOK_SECRET",
+        "ttlMinutes": 60
+      }
+    }
+  ]
+}

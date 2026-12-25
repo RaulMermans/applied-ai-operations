@@ -42,6 +42,7 @@
     "proof:durable-framework": "node scripts/proof-durable-framework.mjs",
     "proof:external-execution": "node scripts/proof-external-execution.mjs",
     "proof:account-qualification": "node scripts/proof-account-qualification.mjs",
+    "triage:live": "pnpm build && node scripts/triage-live.mjs",
     "pilot:live": "pnpm build && node scripts/live-pilot.mjs",
     "release:verify:sdk": "node scripts/release-verify-sdk.mjs",
     "release:verify:security": "node scripts/sdk-security.mjs",

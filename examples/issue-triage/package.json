@@ -1,0 +1,24 @@
+{
+  "name": "@aao/example-issue-triage",
+  "private": true,
+  "version": "0.0.0",
+  "license": "MIT",
+  "description": "Governed GitHub issue triage with a bounded model step, an editable proposal, and durable approval.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.23.4 <23.0.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@aao/durability-postgres": "workspace:*",
+    "@aao/framework": "workspace:*",
+    "@aao/integration-github-issues": "workspace:*",
+    "@aao/observability": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.3",
+    "typescript": "^5.8.3"
+  }
+}

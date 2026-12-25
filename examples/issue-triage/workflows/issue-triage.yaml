@@ -1,0 +1,79 @@
+schemaVersion: 1
+id: issue-triage
+version: "1.0.0"
+name: GitHub issue triage
+description: Read a GitHub issue and similar issues, let a bounded model draft a priority, labels, and a comment, wait for an eligible person who can edit all three, then apply exactly what was approved.
+entryNodeId: intake
+nodes:
+  - id: intake
+    kind: deterministic
+    config:
+      executorRef: { id: triage.intake, version: "1.0.0" }
+  - id: get_issue
+    kind: tool
+    config:
+      toolRef: { id: github.issue.get, version: "1.0.0" }
+      inputStateKey: issueLookup
+      resultStateKey: issueResult
+  - id: build_search
+    kind: deterministic
+    config:
+      executorRef: { id: triage.build_search, version: "1.0.0" }
+  - id: find_similar
+    kind: tool
+    config:
+      toolRef: { id: github.issue.similar, version: "1.0.0" }
+      inputStateKey: similarLookup
+      resultStateKey: similarResult
+  - id: build_model_request
+    kind: deterministic
+    config:
+      executorRef: { id: triage.build_model_request, version: "1.0.0" }
+  - id: assess
+    kind: model
+    config:
+      modelPolicyRef: triage.assess
+      requestStateKey: modelRequest
+      resultStateKey: modelResult
+  - id: validate
+    kind: deterministic
+    config:
+      executorRef: { id: triage.validate, version: "1.0.0" }
+  - id: approve
+    kind: approval
+    config:
+      subjectStateKey: proposal
+      permissionClasses: [external_side_effect]
+      requiredApproverRoleIds: [maintainer]
+      allowSelfApproval: false
+      editPolicy:
+        editable:
+          - path: arguments.priority
+            allowedValues: [p0, p1, p2, p3]
+          - path: arguments.labels
+            type: string_list
+            allowedValues: [bug, documentation, enhancement, question, needs-info, security]
+            maxItems: 4
+          - path: arguments.commentBody
+            type: text
+            format: markdown
+            maxLength: 4000
+  - id: apply
+    kind: tool
+    config:
+      toolRef: { id: github.issue.apply_triage, version: "1.0.0" }
+      inputStateKey: proposal
+      resultStateKey: applyResult
+  - id: done
+    kind: final_output
+    config: {}
+edges:
+  - { sourceNodeId: intake, targetNodeId: get_issue }
+  - { sourceNodeId: get_issue, targetNodeId: build_search }
+  - { sourceNodeId: build_search, targetNodeId: find_similar }
+  - { sourceNodeId: find_similar, targetNodeId: build_model_request }
+  - { sourceNodeId: build_model_request, targetNodeId: assess }
+  - { sourceNodeId: assess, targetNodeId: validate }
+  - { sourceNodeId: validate, targetNodeId: approve }
+  - { sourceNodeId: approve, targetNodeId: apply }
+  - { sourceNodeId: apply, targetNodeId: done }

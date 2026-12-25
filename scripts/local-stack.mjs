@@ -1,12 +1,13 @@
 /* global console */
 /**
  * One command for the whole local tier (ADR-051): Postgres, the control plane
- * with Studio, and two workers, for `examples/account-qualification`.
+ * with Studio, and two workers, for one example project.
  *
- *   pnpm stack:local
+ *   pnpm stack:local                  account-qualification
+ *   pnpm stack:local issue-triage
  *
  * It uses `AAO_DATABASE_URL` if that is set, and starts Postgres from
- * `compose.yaml` otherwise. The CRM and the model are fixtures unless the
+ * `compose.yaml` otherwise. The target system and the model are fixtures unless the
  * environment selects live providers. Ctrl+C stops every process. The
  * database keeps its data.
  */
@@ -17,7 +18,10 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const project = join(ROOT, "examples/account-qualification");
+const FIXTURE_STATE = { "account-qualification": "AAO_FIXTURE_CRM_STATE", "issue-triage": "AAO_FIXTURE_GITHUB_STATE" };
+const name = process.argv[2] ?? "account-qualification";
+if (!Object.hasOwn(FIXTURE_STATE, name)) { console.error(`Unknown example ${name}. Use one of: ${Object.keys(FIXTURE_STATE).join(", ")}.`); process.exit(2); }
+const project = join(ROOT, "examples", name);
 const programs = {
   migrate: join(ROOT, "packages/durability-postgres/dist/cli.js"),
   studio: join(ROOT, "apps/control-plane/dist/server.js"),
@@ -34,8 +38,8 @@ if (!databaseUrl) {
   if (up.status !== 0) { console.error("Docker Compose could not start Postgres. Start Docker, or set AAO_DATABASE_URL to a database that you run."); process.exit(1); }
   databaseUrl = `postgres://aao:local-development-only@127.0.0.1:${port}/aao`;
 }
-// The workers must see one CRM, so the fixture keeps its state in a file.
-const env = { AAO_EXECUTION_MODE: "fixture", AAO_FIXTURE_CRM_STATE: join(project, ".aao/fixture-crm.json"), ...process.env, AAO_DATABASE_URL: databaseUrl, AAO_PROJECT_ROOT: project };
+// The workers must see one target system, so the fixture keeps its state in a file.
+const env = { AAO_EXECUTION_MODE: "fixture", [FIXTURE_STATE[name]]: join(project, ".aao/fixture-state.json"), ...process.env, AAO_DATABASE_URL: databaseUrl, AAO_PROJECT_ROOT: project };
 if (spawnSync(process.execPath, [programs.migrate, "migrate"], { env, stdio: "inherit" }).status !== 0) process.exit(1);
 
 const children = new Set();

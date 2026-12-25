@@ -15,6 +15,13 @@ export interface TriageArguments extends GitHubIssueRef {
   readonly commentBody: string;
 }
 
+/** AAO's name for the issue. AAO identifiers allow fewer characters than repository names, so an unusual one is named by its hash. */
+export function issueResourceId({ owner, repo, issueNumber }: GitHubIssueRef): string {
+  const name = /^[A-Za-z0-9]+(?:[._-][A-Za-z0-9]+)*$/.test(repo) ? repo : `repo-${createHash("sha256").update(repo).digest("hex").slice(0, 16)}`;
+  const login = /^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$/.test(owner) ? owner : `owner-${createHash("sha256").update(owner).digest("hex").slice(0, 16)}`;
+  return `${login}:${name}:${issueNumber}`;
+}
+
 const FAILURE: Record<GitHubFailureReason, string> = {
   not_found: "NOT_FOUND",
   unauthorized: "PROVIDER_UNAUTHORIZED",
