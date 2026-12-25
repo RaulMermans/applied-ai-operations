@@ -893,7 +893,7 @@ export function mapAuthoritativeRunStatus(status: RunStatus): OperatorRunStatus 
     case "CANCELLED":
       return "CANCELLED";
     case "WAITING_FOR_APPROVAL":
-      return "WAITING";
+      return "WAITING_FOR_APPROVAL";
     case "CREATED":
     case "VALIDATING":
     case "QUEUED":
@@ -952,7 +952,7 @@ export function projectRunSummary(evidence: KnownRunEvidence): RunSummary {
     evidence.workflow?.version ??
     "0.0.0";
 
-  // Authoritative status rule: NEVER infer COMPLETED, RUNNING, or WAITING from Trace alone.
+  // Authoritative status rule: NEVER infer COMPLETED, RUNNING, or WAITING_FOR_APPROVAL from Trace alone.
   let status: OperatorRunStatus;
   let statusSource: "authoritative_runtime" | "unavailable";
   let statusReason: string | undefined;

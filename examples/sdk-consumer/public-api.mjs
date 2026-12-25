@@ -4,8 +4,9 @@ import * as conformance from "@aao/framework/conformance";
 const expected = [
   "AAOFrameworkError", "AAO_ADAPTER_CONTRACT_VERSION", "AAO_FRAMEWORK_API_VERSION",
   "AdapterContractError", "checkAdapterCompatibility", "createAAO", "createFileDurabilityStore",
-  "defineAdapterManifest", "defineAgent", "defineEval", "defineGovernance",
+  "defineAdapterManifest", "defineAgent", "defineCaseWorkspace", "defineEval", "defineGovernance",
   "defineModelAdapter", "defineModelPolicy", "defineTool", "defineWorkflow",
+  "describeOutbox",
 ].sort();
 if (JSON.stringify(Object.keys(framework).sort()) !== JSON.stringify(expected)) {
   throw new Error("Packed Framework root API differs from the supported export snapshot");

@@ -24,6 +24,8 @@ export type ApprovalFieldValue = z.infer<typeof ApprovalFieldValueSchema>;
 const fieldBase = {
   path: ApprovalFieldPathSchema,
   when: z.object({ path: ApprovalFieldPathSchema, equals: ScalarFieldValueSchema }).strict().optional(),
+  /** Where the subject itself keeps the value that the target system has now (ADR-054). Shown to the reviewer, never compared. */
+  currentPath: ApprovalFieldPathSchema.optional(),
 };
 /** One value out of a closed set. It has no `type`, so policies from before Sprint 45 keep their fingerprint. */
 const ChoiceFieldSchema = z.object({ ...fieldBase, allowedValues: z.array(ScalarFieldValueSchema).min(1).max(64) }).strict();

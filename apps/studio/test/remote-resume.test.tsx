@@ -10,7 +10,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const artifact = (name: string, content: string) => ({ name, contentType: "text/plain", content, byteSize: content.length, sha256: "b".repeat(64), producer: { nodeId: "validate", step: 6, attempt: 1, revision: 6, recordedAt: "2026-01-01T00:00:01.000Z" } });
 const workspaceWith = (findings: string): StudioWorkspace => ({ artifacts: [artifact("brief.md", "# Case brief: Northwind"), artifact("findings.json", findings), { ...artifact("proposed-crm-update.json", '{"operation":"update"}'), isProposal: true }], withheld: [] });
-const outbox = (over: Partial<StudioOutbox> = {}): StudioOutbox => ({ approvalId: "approval.1", status: "approved", proposed: {}, approved: {}, changes: [], editable: [], evidence: "verified", decidedBy: "reviewer", decidedAt: "T1", autoResume: true, retries: [], ...over });
+const outbox = (over: Partial<StudioOutbox> = {}): StudioOutbox => ({ approvalId: "approval.1", status: "approved", proposed: {}, approved: {}, changes: [], editable: [], fields: [], evidence: "verified", decidedBy: "reviewer", decidedAt: "T1", autoResume: true, retries: [], ...over });
 const durable = (over: object = {}) => ({ checkpoint: { checkpointId: "c", sequence: 9, createdAt: "T" }, ...over }) as StudioRunDetail["durable"];
 const action = (outcome: { status: string; reasonCode?: string }) => durable({ externalActions: [{ toolExecutionId: "t1", operation: "update", target: { resourceId: "acc001" }, approvalId: "approval.1", outcome }] });
 const failed = (outcome: { status: string; reasonCode?: string }, over: Partial<StudioOutbox> = {}) => runDetail({ summary: { ...runDetail().summary, status: "FAILED" }, durable: action(outcome), outbox: [outbox(over)] });
@@ -91,9 +91,9 @@ describe("retry of an approved write", () => {
   it("offers the retry for a Run that a crash left running, once its job is parked", async () => {
     const base = failed({ status: "provider_rejected", reasonCode: "VERIFIED_NOT_APPLIED" });
     const job = { kind: "resume", state: "parked", attempt: 2, retryCount: 0, workerId: null, reclaimedFromWorkerId: "worker.a", lastErrorCode: "DURABILITY_RETRY_UNPROTECTED", availableAt: "T3" };
-    const running = (state: string) => ({ ...base, summary: { ...base.summary, status: "RUNNING" }, execution: { ...job, state } }) as unknown as typeof base;
+    const running = (state: string) => ({ ...base, summary: { ...base.summary, status: "RUNNING" }, execution: { ...job, state }, ...(state === "parked" ? { condition: "interrupted_write" } : {}) }) as unknown as typeof base;
     await show(running("parked"));
-    expect(screen.getByText(/Retry reads the record first/)).toBeTruthy();
+    expect(screen.getByText(/A crash interrupted this write.*Retry reads the record first/)).toBeTruthy();
     expect(screen.getByRole<HTMLButtonElement>("button", { name: "Retry approved write" }).disabled).toBe(false);
     cleanup();
     await show(running("leased"));

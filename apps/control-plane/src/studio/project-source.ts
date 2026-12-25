@@ -5,6 +5,7 @@ import {
   inspectDurableRun,
   listDurableApprovals,
   listDurableRuns,
+  runCondition,
   type DurabilityStore,
   type DurableApprovalInspection,
   type DurableBackend,
@@ -13,13 +14,13 @@ import {
   type DurableRunInspection,
   type ExternalActionInspection,
 } from "@aao/durability";
-import { parseGovernedExternalActionProposal, type ApprovalRecord, type GovernedExternalActionProposal, type Workflow } from "@aao/contracts";
+import { parseGovernedExternalActionProposal, type ApprovalRecord, type GovernedExternalActionProposal, type RunCondition, type Workflow } from "@aao/contracts";
 import {
   projectAdvancedRunInspection,
   projectRunInspection,
   type AdvancedRunInspection,
 } from "@aao/operator-inspection";
-import { beforeAfter, loadAuditEvents, loadBackendAudit, loadBackendTrace, loadTraceEvents, proposalFromCheckpoint, redactRecord } from "./evidence.js";
+import { beforeAfter, loadAuditEvents, loadBackendAudit, loadBackendTrace, loadTraceEvents, proposalFromCheckpoint, redactRecord, subjectProblem } from "./evidence.js";
 import { readExampleInput } from "./example-input.js";
 import { projectOutbox, projectWorkspace, type StudioOutbox, type StudioWorkspace } from "./case-workspace.js";
 import { inspectProject, projectFile } from "@aao/framework/project";
@@ -87,6 +88,8 @@ export interface StudioRunDetail {
   readonly outbox?: StudioOutbox[];
   /** The Run's latest worker job. Present only with a shared backend (ADR-051). */
   readonly execution?: StudioExecution;
+  /** What the status cannot say (ADR-054). */
+  readonly condition?: RunCondition;
 }
 
 export interface StudioApprovalRow extends ApprovalSummary {
@@ -145,6 +148,13 @@ function source(id: SourceStatusSummary["sourceId"], available: boolean, diagnos
     : { sourceId: id, status: "unavailable", reasonCode: "SOURCE_NOT_CONFIGURED", diagnostic };
 }
 
+function subjectKeyOf(record: ApprovalRecord, workflow: Workflow | undefined): string {
+  const node = workflow?.nodes.find((item) => item.id === record.nodeId);
+  return node && node.kind === "approval" && node.config && typeof node.config === "object" && "subjectStateKey" in node.config
+    ? String((node.config as { subjectStateKey: string }).subjectStateKey)
+    : "proposal";
+}
+
 /** The exact subject the Approval was requested for. An edited record keeps it, because Run state then holds the approved subject. */
 function subjectOf(
   record: ApprovalRecord,
@@ -153,11 +163,7 @@ function subjectOf(
   actions: readonly { approvalId?: string; proposal?: unknown }[] | undefined,
 ): GovernedExternalActionProposal | undefined {
   if (record.decision?.edit) return parseGovernedExternalActionProposal(record.decision.edit.proposed);
-  const node = workflow?.nodes.find((item) => item.id === record.nodeId);
-  const key = node && node.kind === "approval" && node.config && typeof node.config === "object" && "subjectStateKey" in node.config
-    ? String((node.config as { subjectStateKey: string }).subjectStateKey)
-    : "proposal";
-  return proposalFromCheckpoint(checkpoint, key)
+  return proposalFromCheckpoint(checkpoint, subjectKeyOf(record, workflow))
     ?? parseGovernedExternalActionProposal(actions?.find((item) => item.approvalId === record.approvalId)?.proposal);
 }
 
@@ -485,6 +491,7 @@ export function createProjectStudioAggregation(projectRoot: string, storeRootOve
       } catch {
         // Missing or invalid evidence stays absent; it is never reconstructed.
       }
+      const condition = runCondition(durable, job);
       return {
         summary,
         durable,
@@ -493,6 +500,7 @@ export function createProjectStudioAggregation(projectRoot: string, storeRootOve
         operations,
         evidenceKind: "persisted_local_record",
         ...(job ? { execution: executionOf(job) } : {}),
+        ...(condition ? { condition } : {}),
         ...(workspace ? { workspace } : {}),
         ...(outbox.length > 0 ? { outbox } : {}),
         ...(compiled && loadWorkflows().find((item) => item.workflowId === durable.workflowId)
@@ -531,11 +539,11 @@ export function createProjectStudioAggregation(projectRoot: string, storeRootOve
       return {
         ...row,
         subjectAvailable,
-        ...(proposal ? { subject: redactRecord(proposal), diff: beforeAfter(parseGovernedExternalActionProposal(record?.decision?.edit?.approved) ?? proposal) } : {}),
+        ...(proposal ? { subject: redactRecord(proposal), diff: beforeAfter(parseGovernedExternalActionProposal(record?.decision?.edit?.approved) ?? proposal, outbox?.fields ?? []) } : {}),
         ...(outbox ? { outbox } : {}),
         ...(workspace ? { workspace } : {}),
         resolutionEnabled: subjectAvailable && row.status === "pending" && record !== undefined,
-        ...(subjectAvailable ? {} : { resolutionBlockReason: "Exact Approval subject cannot be retrieved from durable state." }),
+        ...(subjectAvailable ? {} : { resolutionBlockReason: subjectProblem(checkpoint, record && subjectKeyOf(record, compiled)) }),
       };
     },
     async audit(query) {

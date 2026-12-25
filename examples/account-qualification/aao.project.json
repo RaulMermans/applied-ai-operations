@@ -13,12 +13,12 @@
   "workflows": [
     {
       "id": "account-qualification",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "source": "workflows/account-qualification.yaml"
     },
     {
       "id": "account-qualification-auto-resume",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "source": "workflows/account-qualification-auto-resume.yaml"
     }
   ],

@@ -73,7 +73,7 @@ describe("studio operational governance", () => {
     expect(JSON.stringify(started.json())).not.toMatch(/secret|password|apiKey/i);
 
     const waiting = await app.inject({ method: "GET", url: `/api/v1/studio/runs/${runId}`, headers: requester });
-    expect(waiting.json().summary.status).toBe("WAITING");
+    expect(waiting.json().summary.status).toBe("WAITING_FOR_APPROVAL");
     const approvalId = waiting.json().durable.wait.approvalId as string;
     const fingerprint = waiting.json().durable.wait.requestFingerprint as string;
     const proposal = await app.inject({ method: "GET", url: `/api/v1/studio/approvals/${approvalId}`, headers: requester });

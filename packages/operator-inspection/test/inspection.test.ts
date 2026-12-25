@@ -163,7 +163,7 @@ describe("runs, traces, approvals", () => {
     const runs = await (await service()).listKnownRuns();
     const status = Object.fromEntries(runs.map((r) => [r.runId, r.status]));
     expect(status["run.northstar.cr.001"]).toBe("COMPLETED");
-    expect(status["run.arbor.ops.002"]).toBe("WAITING");
+    expect(status["run.arbor.ops.002"]).toBe("WAITING_FOR_APPROVAL");
     expect(status["run.northstar.cr.003"]).toBe("FAILED");
   });
 

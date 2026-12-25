@@ -23,6 +23,7 @@ const SAMPLE_WORKSPACE: StudioWorkspace = {
 const SAMPLE_OUTBOX: StudioOutbox = {
   approvalId: "demonstration.sample", status: "approved", proposed: sampleProposal("Partner"), approved: sampleProposal("Reseller"),
   changes: [{ path: "arguments.newType", proposed: "Partner", approved: "Reseller" }], editable: [],
+  fields: [{ path: "arguments.newType", type: "choice", current: "Customer", proposed: "Partner", approved: "Reseller" }],
   reason: "Sample correction.", decidedBy: "demo.reviewer", decidedAt: "2026-01-01T00:05:00.000Z", evidence: "unavailable", autoResume: false, retries: [],
 };
 
@@ -77,7 +78,7 @@ export function createDemoStudioAggregation(inspection: OperatorInspectionServic
     workflow: async (id: string) => (await inspection.listWorkflows()).find((item) => item.workflowId === id),
     runs: async (query) => {
       let items = await inspection.listKnownRuns({
-        ...(query.status ? { status: query.status as "COMPLETED" | "FAILED" | "CANCELLED" | "WAITING" | "RUNNING" | "UNKNOWN" } : {}),
+        ...(query.status ? { status: query.status as "COMPLETED" | "FAILED" | "CANCELLED" | "WAITING_FOR_APPROVAL" | "RUNNING" | "UNKNOWN" } : {}),
         limit: 100,
       });
       if (query.search) items = items.filter((item) => item.runId.toLowerCase().includes(query.search!.toLowerCase()));

@@ -1,3 +1,6 @@
+import type { ApprovalEditableField, OutboxField, OutboxItem } from "@aao/approval";
+import type { RunCondition } from "@aao/contracts";
+
 export class StudioApiError extends Error {
   readonly status: number;
   readonly code?: string;
@@ -235,12 +238,10 @@ export interface StudioRun {
   traceHealth?: string;
 }
 
-export type StudioFieldValue = string | number | boolean | string[];
-export type StudioEditableField = { path: string } & (
-  | { type?: undefined; value: string | number | boolean; allowedValues: (string | number | boolean)[] }
-  | { type: "string_list"; value: string[]; allowedValues: string[]; maxItems: number }
-  | { type: "text"; value: string; format: "plain" | "markdown"; maxLength: number });
-export interface StudioOutboxField { path: string; type: "choice" | "string_list" | "text"; format?: "plain" | "markdown"; current?: unknown; proposed: unknown; approved?: unknown }
+// One contract (ADR-054). Types only, so no server code reaches the browser.
+export type StudioEditableField = ApprovalEditableField;
+export type StudioFieldValue = StudioEditableField["value"];
+export type StudioOutboxField = OutboxField;
 export interface StudioWorkspace {
   artifacts: {
     name: string;
@@ -261,17 +262,7 @@ export interface StudioDecisionResult {
   resolvedBy?: { id: string };
   resumed?: { status: string; failureCode: string | null };
 }
-export interface StudioOutbox {
-  approvalId: string;
-  status: string;
-  proposed: unknown;
-  approved?: unknown;
-  changes: { path: string; proposed: unknown; approved: unknown }[];
-  editable: StudioEditableField[];
-  fields?: StudioOutboxField[];
-  reason?: string;
-  decidedBy?: string;
-  decidedAt?: string;
+export interface StudioOutbox extends OutboxItem {
   evidence: "pending" | "verified" | "mismatch" | "unavailable";
   channel?: string;
   autoResume?: boolean;
@@ -284,6 +275,7 @@ export interface StudioRunDetail {
   workspace?: StudioWorkspace | null;
   outbox?: StudioOutbox[];
   execution?: StudioExecution | null;
+  condition?: RunCondition;
   evidenceKind: string;
   summary: StudioRun;
   durable: {

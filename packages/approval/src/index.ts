@@ -145,6 +145,76 @@ export function verifyApprovalEdit(record: ApprovalRecord): boolean {
   } catch { return false; }
 }
 
+/** One field that the Workflow lets a reviewer decide on, as a row for a person. */
+export interface OutboxField {
+  readonly path: string;
+  readonly type: "choice" | "string_list" | "text";
+  readonly format?: "plain" | "markdown";
+  /** The value in the target system when the proposal was made, if the policy names where the proposal keeps it. */
+  readonly current?: JsonValue;
+  readonly proposed: JsonValue;
+  /** What may execute. Absent until a human approves. */
+  readonly approved?: JsonValue;
+}
+
+export function outboxFields(policy: ApprovalEditPolicy | undefined, proposed: JsonValue, approved?: JsonValue): OutboxField[] {
+  return (policy?.editable ?? []).flatMap((field): OutboxField[] => {
+    const value = readPath(proposed, field.path);
+    if (value === undefined) return [];
+    const current = field.currentPath === undefined ? undefined : readPath(proposed, field.currentPath);
+    const final = approved === undefined ? undefined : readPath(approved, field.path);
+    return [{
+      path: field.path,
+      type: "type" in field ? field.type : "choice",
+      ...("type" in field && field.type === "text" ? { format: field.format } : {}),
+      ...(current === undefined ? {} : { current }),
+      proposed: value,
+      ...(final === undefined ? {} : { approved: final }),
+    }];
+  });
+}
+
+/** What one Approval holds back, or let through (ADR-054). Derived from its record, never stored a second time. */
+export interface OutboxItem {
+  readonly approvalId: string;
+  readonly status: ApprovalRecord["status"];
+  readonly proposed: JsonValue;
+  /** What may execute. Absent until a human approves. */
+  readonly approved?: JsonValue;
+  readonly changes: readonly ApprovalFieldChange[];
+  /** Fields a reviewer can still correct. Empty once decided. */
+  readonly editable: readonly ApprovalEditableField[];
+  /** Every field the Workflow lets a reviewer decide on. */
+  readonly fields: readonly OutboxField[];
+  readonly reason?: string;
+  readonly decidedBy?: string;
+  readonly decidedAt?: string;
+}
+
+/**
+ * Describes an Approval to a person. `subject` is the value that waits at the
+ * Approval Node. An edited record carries its own proposal, which wins. This
+ * is a view: only the Approval Engine decides what may execute.
+ */
+export function describeOutbox(record: ApprovalRecord, subject: JsonValue): OutboxItem {
+  const edit = record.decision?.edit;
+  const proposed: JsonValue = edit?.proposed ?? subject;
+  const approved: JsonValue | undefined = record.status === "approved" ? edit?.approved ?? subject : undefined;
+  const decided = record.status === "approved" || record.status === "rejected";
+  return {
+    approvalId: record.approvalId,
+    status: record.status,
+    proposed,
+    ...(approved === undefined ? {} : { approved }),
+    changes: approvalFieldChanges(record),
+    editable: record.status === "pending" ? editableApprovalFields(record.editPolicy, proposed) : [],
+    fields: outboxFields(record.editPolicy, proposed, approved),
+    ...(record.decision?.reason ? { reason: record.decision.reason } : {}),
+    ...(decided && record.resolvedBy ? { decidedBy: record.resolvedBy.id } : {}),
+    ...(decided && record.resolvedAt ? { decidedAt: record.resolvedAt } : {}),
+  };
+}
+
 /** Commits Audit to the reason and edit without copying either. `undefined` for a decision that carries no evidence. */
 export function approvalDecisionDigest(record: ApprovalRecord): string | undefined {
   if (!record.decision) return undefined;

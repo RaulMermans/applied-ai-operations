@@ -1,6 +1,6 @@
 schemaVersion: 1
 id: issue-triage-auto-resume
-version: "1.0.0"
+version: "1.1.0"
 name: GitHub issue triage with automatic resume
 description: Read a GitHub issue and similar issues, let a bounded model draft a priority, labels, and a comment, wait for an eligible person who can edit all three, then apply exactly what was approved as soon as it is approved.
 entryNodeId: intake
@@ -50,8 +50,10 @@ nodes:
       editPolicy:
         editable:
           - path: arguments.priority
+            currentPath: arguments.previous.priority
             allowedValues: [p0, p1, p2, p3]
           - path: arguments.labels
+            currentPath: arguments.previous.labels
             type: string_list
             allowedValues: [bug, documentation, enhancement, question, needs-info, security]
             maxItems: 4

@@ -1,9 +1,8 @@
-import { CorrectionError, correctionEvaluation, type CorrectionCase } from "@aao/evaluation";
+import { CorrectionError, REDACTED, correctionEvaluation, createRedactor, type CorrectionCase } from "@aao/evaluation";
 import { canonicalJsonStringify, type AuditEvent, type JsonValue } from "@aao/contracts";
 import type { DurabilityStore } from "@aao/durability";
 import { exportCorrection, type StudioOutbox } from "../studio/case-workspace.js";
 import type { createProjectStudioAggregation } from "../studio/project-source.js";
-import { REDACTED, createRedactor } from "./redact.js";
 
 /** One project's records, of one tenant. */
 export interface CorrectionSource {

@@ -4,7 +4,9 @@ import {
   GovernanceConfigurationSchema,
   ModelPolicySpecSchema,
   ToolSpecSchema,
+  defineCaseWorkspace as defineCanonicalCaseWorkspace,
   type AgentSpec,
+  type CaseWorkspaceDefinition,
   type EvalDefinition,
   type GovernanceConfiguration,
   type ModelPolicySpec,
@@ -55,6 +57,19 @@ export function defineGovernance(input: GovernanceConfiguration): GovernanceConf
   return configuration;
 }
 
+/**
+ * Declares the files that a Workflow leaves for its reviewer (ADR-054).
+ * `write` returns a state patch for a deterministic executor, and `read`
+ * returns one file. Limits, content types, and refusals are the contract's.
+ */
+export function defineCaseWorkspace<const Name extends string>(input: { readonly artifacts: readonly Name[] }): CaseWorkspaceDefinition<Name> {
+  try {
+    return defineCanonicalCaseWorkspace(input);
+  } catch (error) {
+    throw new AAOFrameworkError("FRAMEWORK_INVALID_DEFINITION", error instanceof TypeError ? error.message : "case workspace is invalid");
+  }
+}
+
 /** A canonical Eval definition (EvalDefinitionSchema). Data only: it selects a trusted grader by id + version and can never load code. */
 export function defineEval(input: EvalDefinition): EvalDefinition {
   return canonicalDefinition(EvalDefinitionSchema, input, "eval definition");
@@ -87,8 +102,8 @@ export interface ToolDefinitionInput {
   retrySafety?: RetrySafety;
   /** Tool Runtime semantics, unchanged: defaults to "none". */
   idempotency?: ToolIdempotency;
-  /** Trusted external-execution declaration. Required to list a Tool in `externalExecution.tools`. */
-  external?: { operation: string; targetSystem: string; providerIdempotency: ProviderIdempotency };
+  /** Trusted external-execution declaration. Required to list a Tool in `externalExecution.tools`. `conditionalWrite` says that the target refuses a write whose `providerPreconditions` no longer hold. */
+  external?: { operation: string; targetSystem: string; providerIdempotency: ProviderIdempotency; conditionalWrite?: boolean };
 }
 
 /** A validated Tool definition: still a `RegisteredTool`, with a frozen spec and a captured handler. */

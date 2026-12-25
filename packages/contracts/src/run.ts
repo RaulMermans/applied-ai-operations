@@ -21,6 +21,14 @@ export const RunStatusSchema = z.enum([
 export type RunStatus = z.infer<typeof RunStatusSchema>;
 
 /**
+ * A condition of a Run that its status does not show (ADR-054). It is derived
+ * and never stored. `interrupted_write`: a crash cut an approved external
+ * write, no worker continues it, and a person has to.
+ */
+export const RunConditionSchema = z.enum(["interrupted_write"]);
+export type RunCondition = z.infer<typeof RunConditionSchema>;
+
+/**
  * Canonical Node statuses, frozen by `docs/architecture/runtime-lifecycle.md`.
  * A node represents one unit of work inside a run. Kept separate from
  * `RunStatus` — run and node lifecycle are distinct concerns.

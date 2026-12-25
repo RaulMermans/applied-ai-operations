@@ -1,8 +1,10 @@
-import type { DeterministicExecutor, GovernedExternalActionProposal, JsonObject, JsonValue } from "@aao/framework";
+import { defineCaseWorkspace, type DeterministicExecutor, GovernedExternalActionProposal, JsonObject, JsonValue } from "@aao/framework";
 import { GITHUB_APPLY_TRIAGE_TOOL_REF, GITHUB_ISSUES_LIMITS, GITHUB_ISSUES_PROVIDER_CAPABILITIES, TRIAGE_PRIORITIES, issueResourceId, priorityLabel, sanitizeIssueText, type GitHubIssue, type GitHubSimilarIssue, type TriageArguments } from "@aao/integration-github-issues";
 import { MAX_TRIAGE_LABELS, TRIAGE_LABELS } from "./labels.js";
 import { buildTriageRequest } from "./model-request.js";
-import { writeArtifacts } from "./workspace.js";
+
+/** What the reviewer reads. Only the approved `proposal` can reach GitHub. */
+export const caseFiles = defineCaseWorkspace({ artifacts: ["brief.md", "findings.json", "proposed-triage.json"] });
 
 const asObject = (value: unknown): Record<string, unknown> => (value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {});
 const outputOf = (value: unknown) => asObject(asObject(value).output);
@@ -55,7 +57,7 @@ export const triageExecutors: readonly DeterministicExecutor[] = [
     async execute({ state, runId }) {
       const issue = asObject(outputOf(state.values.issueResult).issue) as unknown as GitHubIssue;
       const similar = outputOf(state.values.similarResult) as unknown as { available: boolean; issues: GitHubSimilarIssue[] };
-      const workspace = writeArtifacts({ runId, values: state.values }, { "brief.md": renderBrief(issue, similar) });
+      const workspace = caseFiles.write({ runId, values: state.values }, { "brief.md": renderBrief(issue, similar) });
       if (!workspace.ok) return workspace;
       const payload = { title: issue.title, body: issue.body, labels: [...issue.labels], similar: similar.issues, untrusted: true };
       return { ok: true, statePatch: { ...workspace.value, modelRequest: buildTriageRequest(runId, payload as unknown as JsonObject) } };
@@ -84,7 +86,6 @@ export const triageExecutors: readonly DeterministicExecutor[] = [
         previous: { priority: priorityOf(issue.labels), labels: issue.labels.filter((label) => (TRIAGE_LABELS as readonly string[]).includes(label)) },
         priority, labels, commentBody,
       };
-      // No `providerPreconditions`: GitHub enforces none, so AAO must not treat a repeated write as safe.
       const proposal: GovernedExternalActionProposal = {
         schemaVersion: 1, kind: "governed_external_action",
         toolRef: { id: GITHUB_APPLY_TRIAGE_TOOL_REF.id, version: GITHUB_APPLY_TRIAGE_TOOL_REF.version },
@@ -99,7 +100,7 @@ export const triageExecutors: readonly DeterministicExecutor[] = [
         similarIssues: similar.issues.map((item) => item.number), similarSearchAvailable: similar.available,
         basedOn: ["brief.md"],
       };
-      const workspace = writeArtifacts({ runId, values: state.values }, { "findings.json": JSON.stringify(findings, null, 2), "proposed-triage.json": JSON.stringify(proposal, null, 2) });
+      const workspace = caseFiles.write({ runId, values: state.values }, { "findings.json": JSON.stringify(findings, null, 2), "proposed-triage.json": JSON.stringify(proposal, null, 2) });
       if (!workspace.ok) return workspace;
       return { ok: true, statePatch: { ...workspace.value, proposal: proposal as unknown as JsonValue } };
     },

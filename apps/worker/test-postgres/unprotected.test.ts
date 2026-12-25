@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { afterEach, describe, expect, inject, it } from "vitest";
-import type { DurableBackend, JobSettlement } from "@aao/durability";
+import { inspectDurableRun, runCondition, type DurableBackend, type JobSettlement } from "@aao/durability";
 import { createPool, createPostgresBackend } from "@aao/durability-postgres";
 import { createAAO, defineTool, defineWorkflow, type JsonObject, type ToolHandlerResult, type ToolReconcileResult } from "@aao/framework";
 import { executeJob } from "../src/execute.js";
@@ -16,18 +16,19 @@ let backend: DurableBackend;
 let pool: ReturnType<typeof createPool>;
 afterEach(async () => { await backend.close(); await pool.end(); });
 
-async function world(protectedTarget: boolean, reconcile: () => Promise<ToolReconcileResult>, answers: (ToolHandlerResult | "crash")[]) {
+/** `claimed`: the proposal carries preconditions. `conditional`: the Tool also declares that its target enforces them. */
+async function world(target: boolean | "claimed" | "conditional", reconcile: () => Promise<ToolReconcileResult>, answers: (ToolHandlerResult | "crash")[]) {
   const projectId = `project.${randomBytes(6).toString("hex")}`;
   const connectionString = inject("databaseUrl");
   backend = createPostgresBackend({ connectionString, projectId, poolSize: 4 });
   pool = createPool({ connectionString, poolSize: 1 });
   const written: JsonObject[] = [];
-  const providerIdempotency = protectedTarget ? "supported" as const : "none" as const;
+  const providerIdempotency = target === true ? "supported" as const : "none" as const;
   const app = createAAO({
     governance: governanceInput(), principalForRun: () => alice, trace: backend.trace, audit: backend.audit, durability: { store: backend.store },
     tools: [defineTool({
       spec: { schemaVersion: 1, ...TOOL, name: "Update", inputSchema: { type: "object", additionalProperties: true }, outputSchema: { type: "object", additionalProperties: true }, permissionClasses: ["external_side_effect"] },
-      idempotency: "execution_id", external: { operation: "crm.update", targetSystem: "crm", providerIdempotency },
+      idempotency: "execution_id", external: { operation: "crm.update", targetSystem: "crm", providerIdempotency, ...(target === "conditional" ? { conditionalWrite: true } : {}) },
       handler: {
         async execute({ input }) {
           written.push(input as JsonObject);
@@ -59,7 +60,7 @@ async function world(protectedTarget: boolean, reconcile: () => Promise<ToolReco
     await pool.query("UPDATE aao.jobs SET lease_expires_at = clock_timestamp() - interval '1 second' WHERE project_id = $1 AND state = 'leased'", [projectId]);
     return undefined;
   };
-  const proposal = { schemaVersion: 1, kind: "governed_external_action", toolRef: TOOL, operation: "crm.update", target: { system: "crm", resourceType: "account", resourceId: "a1" }, arguments: { status: "gold" }, providerIdempotency };
+  const proposal = { schemaVersion: 1, kind: "governed_external_action", toolRef: TOOL, operation: "crm.update", target: { system: "crm", resourceType: "account", resourceId: "a1" }, arguments: { status: "gold" }, providerIdempotency, ...(typeof target === "string" ? { providerPreconditions: { version: 3 } } : {}) };
   await backend.transact({ runId: RUN }, (transaction) => transaction.enqueue({ runId: RUN, workflowId: "flow", workflowVersion: "1.0.0", payload: { kind: "start", values: {} } }));
   const first = (await backend.queue.claim({ workerId: "worker.a", leaseMs: 60_000 }))!;
   await backend.runLeased(first, async () => { await app.prepareWorkflow(workflow).execute({ runId: RUN, initialState: { runId: RUN, revision: 0, values: { proposal } } }); return { state: "done" }; });
@@ -90,6 +91,9 @@ describe("a lost answer from a target without a version check or idempotency key
     await work(500);
     expect(await work()).toEqual({ state: "parked", code: "DURABILITY_RETRY_UNPROTECTED" });
     expect([written.length, await status()]).toEqual([1, "RUNNING"]);
+    // The status cannot say what happened. The Run and its job together can.
+    const [run, job] = [(await inspectDurableRun(backend.store, RUN))!, (await backend.queue.latest([RUN])).get(RUN)!];
+    expect([runCondition(run, job), runCondition(run, { state: "leased" }), runCondition(run, undefined)]).toEqual(["interrupted_write", undefined, undefined]);
 
     // The worker that carries out the person's request stops too. Its successor must not write on that same request.
     await enqueue({ kind: "retry", fromSequence: await sequence() });
@@ -117,6 +121,22 @@ describe("a lost answer from a target without a version check or idempotency key
     answer = { status: "indeterminate" };
     expect(await work()).toMatchObject({ state: "retry", code: "DURABILITY_RETRY_OUTCOME_UNKNOWN" });
     expect(written).toHaveLength(2);
+  });
+});
+
+describe("preconditions in a proposal (ADR-054)", () => {
+  it("protect nothing by themselves: the write is parked", async () => {
+    const { written, work } = await world("claimed", notApplied, [LOST]);
+    expect(await work()).toMatchObject({ state: "retry", code: "EXTERNAL_OUTCOME_UNKNOWN" });
+    expect(await work()).toEqual({ state: "parked", code: "DURABILITY_RETRY_UNPROTECTED" });
+    expect(written).toHaveLength(1);
+  });
+
+  it("allow the worker to repeat the write once the Tool declares that its target enforces them", async () => {
+    const { written, work, status } = await world("conditional", notApplied, [LOST]);
+    expect(await work()).toMatchObject({ state: "retry", code: "EXTERNAL_OUTCOME_UNKNOWN" });
+    expect(await work()).toEqual({ state: "done" });
+    expect([written.length, await status()]).toEqual([2, "COMPLETED"]);
   });
 });
 

@@ -55,7 +55,7 @@ export const REMOTE_JS = `"use strict";
   var list = function (value) { return Array.isArray(value) ? value.map(show).join(", ") || "(none)" : show(value); };
   function changes(change) {
     var fields = change.fields || [];
-    if (!fields.some(function (field) { return field.type !== "choice"; })) return [["Now", show(change.before)], ["Proposed", show(change.after)]];
+    if (fields.length < 2 && !fields.some(function (field) { return field.type !== "choice"; })) return [["Now", show(change.before)], ["Proposed", show(change.after)]];
     return fields.map(function (field) {
       var now = field.current === undefined || field.current === null ? "" : "Now: " + list(field.current) + "\\nProposed: ";
       return [field.path.split(".").pop(), now + list(field.proposed)];

@@ -1,7 +1,8 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { createFileAuditStore, createFileTraceStore } from "@aao/observability";
-import { parseGovernedExternalActionProposal, type AuditEvent, type GovernedExternalActionProposal, type TraceEvent } from "@aao/contracts";
+import { GovernedExternalActionProposalSchema, parseGovernedExternalActionProposal, type AuditEvent, type GovernedExternalActionProposal, type TraceEvent } from "@aao/contracts";
+import type { OutboxField } from "@aao/approval";
 import type { DurableBackend, DurableCheckpoint } from "@aao/durability";
 
 const SENSITIVE = /secret|password|token|apikey|authorization|credential/i;
@@ -81,10 +82,18 @@ export function proposalFromCheckpoint(checkpoint: DurableCheckpoint | undefined
   return parseGovernedExternalActionProposal(checkpoint.executionSnapshot.stateSnapshot.values[subjectStateKey]);
 }
 
-export function beforeAfter(proposal: GovernedExternalActionProposal | undefined): { before: unknown; after: unknown } | undefined {
-  if (!proposal) return undefined;
-  const args = proposal.arguments;
-  const previous = args.expectedType ?? args.previous ?? proposal.providerPreconditions;
-  const next = args.newType ?? args.next ?? args;
-  return { before: redactRecord(previous), after: redactRecord(next) };
+/** Why Studio cannot show the subject. It names the fields that are wrong, never their values. */
+export function subjectProblem(checkpoint: DurableCheckpoint | undefined, subjectStateKey: string | undefined): string {
+  const subject = subjectStateKey === undefined ? undefined : checkpoint?.executionSnapshot.stateSnapshot.values[subjectStateKey];
+  if (subject === undefined) return "Exact Approval subject cannot be retrieved from durable state.";
+  const issues = GovernedExternalActionProposalSchema.safeParse(subject).error?.issues ?? [];
+  const fields = [...new Set(issues.map((issue) => issue.path.join(".") || "the proposal itself"))].slice(0, 5);
+  return `The Workflow made a proposal that is not valid, so it cannot be approved here. Check: ${fields.join(", ")}.`;
+}
+
+/** One corrected choice reads best as old and new. Any other proposal shows what it assumes and what it asks for. */
+export function beforeAfter(proposal: GovernedExternalActionProposal, fields: readonly OutboxField[]): { before: unknown; after: unknown } {
+  const only = fields.length === 1 ? fields[0] : undefined;
+  if (only?.current !== undefined) return { before: only.current, after: only.approved ?? only.proposed };
+  return { before: redactRecord(proposal.providerPreconditions ?? null), after: redactRecord(proposal.arguments) };
 }

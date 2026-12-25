@@ -83,7 +83,7 @@ for (const p of packs) {
 const runs = await service.listKnownRuns();
 const byId = Object.fromEntries(runs.map((r) => [r.runId, r]));
 assert(byId["run.northstar.cr.001"].status === "COMPLETED", "completed run");
-assert(byId["run.arbor.ops.002"].status === "WAITING", "waiting run");
+assert(byId["run.arbor.ops.002"].status === "WAITING_FOR_APPROVAL", "waiting run");
 assert(byId["run.northstar.cr.003"].status === "FAILED", "failed run");
 assert(byId["run.arbor.cr.incomplete"].status === "UNKNOWN", "incomplete trace without runtime state is UNKNOWN");
 

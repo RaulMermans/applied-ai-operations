@@ -44,7 +44,7 @@ describe("studio project inspection against persisted qualification Runs", () =>
 
     const waiting = await app.inject({ method: "GET", url: "/api/v1/studio/runs", headers: authed });
     expect(waiting.json().runs[0].runId).toBe("run.studio.proof");
-    expect(waiting.json().runs[0].status).toBe("WAITING");
+    expect(waiting.json().runs[0].status).toBe("WAITING_FOR_APPROVAL");
     const approvals = await app.inject({ method: "GET", url: "/api/v1/studio/approvals", headers: authed });
     expect(approvals.json().approvals[0].status).toBe("pending");
     expect((await app.inject({ method: "GET", url: "/api/v1/studio/project", headers: authed })).json().liveProviderVerification).toBe("NOT_VERIFIED");

@@ -106,6 +106,12 @@ export interface ToolExternalRegistration {
   operation: string;
   targetSystem: string;
   providerIdempotency: ProviderIdempotency;
+  /**
+   * The target itself refuses a write whose `providerPreconditions` no longer
+   * hold, so a repeated write cannot apply twice (ADR-054). Only the Tool can
+   * say this. Without it, AAO never repeats an unclear write by itself.
+   */
+  conditionalWrite?: boolean;
 }
 
 // --- Request ------------------------------------------------------------------

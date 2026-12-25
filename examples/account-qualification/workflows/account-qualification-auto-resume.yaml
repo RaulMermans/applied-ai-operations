@@ -1,6 +1,6 @@
 schemaVersion: 1
 id: account-qualification-auto-resume
-version: "1.0.0"
+version: "1.1.0"
 name: CRM account qualification with automatic resume
 description: Retrieve a synthetic EspoCRM account, bound a model assessment, wait for eligible human approval, then apply the exact approved qualification change as soon as it is approved.
 entryNodeId: intake
@@ -52,6 +52,7 @@ nodes:
       editPolicy:
         editable:
           - path: arguments.newType
+            currentPath: arguments.expectedType
             allowedValues: [Customer, Partner, Investor, Reseller]
             when: { path: arguments.mode, equals: update }
   - id: apply

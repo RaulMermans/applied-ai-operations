@@ -109,7 +109,7 @@ describe("case workspace and outbox through the control plane", () => {
     // The draft in the workspace is evidence. It still shows what the workflow proposed.
     expect(JSON.parse(detail.workspace.artifacts.find((item: { name: string }) => item.name === "proposed-crm-update.json").content).arguments.newType).toBe("Partner");
     const correction = exportCorrection(detail.summary, outbox, detail.workspace);
-    expect(correction).toMatchObject({ decision: "edited", workflowVersion: "1.1.0", expected: outbox.approved, changes: outbox.changes, reason: edit.reason });
+    expect(correction).toMatchObject({ decision: "edited", workflowVersion: "1.2.0", expected: outbox.approved, changes: outbox.changes, reason: edit.reason });
     expect(correction).toEqual(exportCorrection(detail.summary, outbox, detail.workspace));
     expect(correction!.artifacts.map((item) => item.name)).toEqual(["brief.md", "findings.json", "proposed-crm-update.json"]);
     expect(JSON.stringify(correction)).not.toMatch(/demo\.manager|# Case brief/);

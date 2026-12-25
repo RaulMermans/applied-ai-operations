@@ -233,6 +233,8 @@ Since Sprint 44, the control plane can also serve several people and tenants on 
 
 Since Sprint 45, a proposal that a reviewer edited or refused can become a regression case. An operator exports it, redacted, and a person commits it. See [ADR-053](docs/decisions/ADR-053-human-corrections-as-regression-cases.md).
 
+Since Sprint 46, the files that a reviewer reads (the Case Workspace) and the held proposal (the Outbox) are one contract in `@aao/contracts` and `@aao/approval`. Workflow authors use `defineCaseWorkspace` and `describeOutbox` from `@aao/framework`. See [ADR-054](docs/decisions/ADR-054-case-workspace-and-outbox-contract.md).
+
 ## Trace Runtime
 
 Sprint 15 adds `@aao/observability`, the canonical Trace Runtime. Trace is an observational projection of authoritative execution, never a second source of truth:

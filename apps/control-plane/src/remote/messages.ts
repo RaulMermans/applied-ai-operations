@@ -1,5 +1,5 @@
 import { createHmac } from "node:crypto";
-import type { StudioOutboxField } from "../studio/outbox-fields.js";
+import type { OutboxField } from "@aao/approval";
 
 /** One approval request, independent of where it is sent. */
 export interface RemoteApprovalRequest {
@@ -13,7 +13,7 @@ export interface RemoteApprovalRequest {
   readonly expiresAt: string;
   /** Text of `brief.md`. It contains agent output and stays plain text everywhere. */
   readonly summary: string;
-  readonly change: { operation: string; target: { system: string; resourceType: string; resourceId: string }; before: unknown; after: unknown; payload: unknown; fields: readonly StudioOutboxField[] };
+  readonly change: { operation: string; target: { system: string; resourceType: string; resourceId: string }; before: unknown; after: unknown; payload: unknown; fields: readonly OutboxField[] };
   readonly links: { approve: string; reject: string; studio: string };
   /** Absent in hosted mode: a receiver that holds a token cannot prove which person decided. */
   readonly callback?: { url: string; approveToken: string; rejectToken: string };
@@ -40,8 +40,8 @@ const plain = (value: string, max: number) => ({ type: "plain_text", text: cut(v
  */
 export function formatSlack(request: RemoteApprovalRequest): OutboundMessage {
   const { change, links } = request;
-  // A choice fits in one line next to its old value. Lists and text get their own block.
-  const typed = change.fields.some((field) => field.type !== "choice");
+  // A single choice fits in one line next to its old value. Everything else gets its own block.
+  const typed = change.fields.length > 1 || change.fields.some((field) => field.type !== "choice");
   const button = (label: string, url: string, style?: "primary" | "danger") => ({ type: "button", text: plain(label, 75), url, ...(style ? { style } : {}) });
   const body = JSON.stringify({
     text: "AAO needs an approval decision.",

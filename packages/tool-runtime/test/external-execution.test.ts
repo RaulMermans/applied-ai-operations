@@ -281,3 +281,17 @@ describe("governed external executeTool", () => {
     expect(handler.calls).toHaveLength(0);
   });
 });
+
+describe("the declaration of a conditional write (ADR-054)", () => {
+  it("is kept only as an explicit true, and a value of another type is refused", async () => {
+    const { createToolRegistry, resolveToolBinding } = await import("../src/registry.js");
+    const register = (conditionalWrite: unknown) => {
+      const registry = createToolRegistry();
+      registry.register({ spec: { schemaVersion: 1, id: "crm.write", version: "1.0.0", name: "Write", inputSchema: { type: "object" }, outputSchema: { type: "object" }, permissionClasses: ["external_side_effect"] }, handler: { execute: () => ({ ok: true, output: {} }) }, external: { operation: "crm.write", targetSystem: "crm", providerIdempotency: "none", conditionalWrite } } as never);
+      return resolveToolBinding(registry, { id: "crm.write", version: "1.0.0" })?.external;
+    };
+    expect(register(true)).toMatchObject({ conditionalWrite: true });
+    for (const value of [false, undefined]) expect(register(value)).not.toHaveProperty("conditionalWrite");
+    for (const value of ["true", 1, null]) expect(() => register(value)).toThrow(/invalid external registration/);
+  });
+});

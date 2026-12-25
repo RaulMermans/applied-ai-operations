@@ -1,6 +1,6 @@
 # ADR-048: Edited approvals
 
-Status: accepted
+Status: accepted. Amended by [ADR-054](ADR-054-case-workspace-and-outbox-contract.md): a field can name where its old value is (`currentPath`).
 
 ## Context
 

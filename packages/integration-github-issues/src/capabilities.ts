@@ -1,8 +1,8 @@
 /**
  * What the triage adapter relies on. These are claims about this provider,
- * not generic AAO guarantees. `providerIdempotency` is `"none"`, and a
- * proposal must not carry `providerPreconditions`: AAO reads those as a check
- * that the provider itself enforces, and would then repeat a write by itself.
+ * not generic AAO guarantees. `providerIdempotency` is `"none"`, and
+ * the Tool does not declare `conditionalWrite`: GitHub refuses no second
+ * comment, so AAO must not repeat an unclear write by itself.
  */
 export const GITHUB_ISSUES_PROVIDER_CAPABILITIES = Object.freeze({
   providerId: "github-issues",

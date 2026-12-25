@@ -89,7 +89,7 @@ export {
   type GovernanceDecision,
 } from "./governance.js";
 
-export { RunStatusSchema, NodeStatusSchema, RunRecordSchema, type RunStatus, type NodeStatus, type RunRecord } from "./run.js";
+export { RunConditionSchema, RunStatusSchema, NodeStatusSchema, RunRecordSchema, type RunCondition, type RunStatus, type NodeStatus, type RunRecord } from "./run.js";
 
 export {
   WORKFLOW_LIMITS,
@@ -131,6 +131,24 @@ export {
   type ApprovalStatus,
   type ApprovalRecord,
 } from "./approval.js";
+
+export {
+  CASE_WORKSPACE_LIMITS,
+  CASE_WORKSPACE_STATE_KEY,
+  CaseArtifactSchema,
+  CaseWorkspaceSchema,
+  caseArtifactContentType,
+  checkCaseArtifact,
+  defineCaseWorkspace,
+  parseCaseWorkspace,
+  type CaseArtifact,
+  type CaseArtifactContentType,
+  type CaseWorkspace,
+  type CaseWorkspaceDefinition,
+  type CaseWorkspaceRefusal,
+  type CaseWorkspaceResult,
+  type CaseWorkspaceRun,
+} from "./case-workspace.js";
 
 export {
   ExternalTargetSchema,

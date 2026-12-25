@@ -82,13 +82,13 @@ export function createToolRegistry(): ToolRegistry {
         const operation = identifierSchema.safeParse(tool.external.operation);
         const targetSystem = identifierSchema.safeParse(tool.external.targetSystem);
         const providerIdempotency = ProviderIdempotencySchema.safeParse(tool.external.providerIdempotency);
-        if (!operation.success || !targetSystem.success || !providerIdempotency.success) {
+        if (!operation.success || !targetSystem.success || !providerIdempotency.success || ![undefined, true, false].includes(tool.external.conditionalWrite)) {
           throw new Error(`ToolRegistry: tool "${spec.id}" version "${spec.version}" has an invalid external registration.`);
         }
         if (!spec.permissionClasses.includes("external_side_effect")) {
           throw new Error(`ToolRegistry: tool "${spec.id}" version "${spec.version}" cannot declare external metadata without external_side_effect.`);
         }
-        external = Object.freeze({ operation: operation.data, targetSystem: targetSystem.data, providerIdempotency: providerIdempotency.data });
+        external = Object.freeze({ operation: operation.data, targetSystem: targetSystem.data, providerIdempotency: providerIdempotency.data, ...(tool.external.conditionalWrite === true ? { conditionalWrite: true } : {}) });
       }
       const key = toolKey(spec);
       if (tools.has(key)) throw new Error(`ToolRegistry: tool "${spec.id}" version "${spec.version}" is already registered.`);

@@ -13,7 +13,7 @@ import { createScriptedTriageAdapter } from "./scripted-model.js";
 export const TRIAGER: Principal = { id: "demo.triager", type: "user" };
 export const MAINTAINER: Principal = { id: "demo.maintainer", type: "user" };
 
-export const registrations = ["issue-triage", "issue-triage-auto-resume"].map((id) => ({ id, version: "1.0.0", source: `workflows/${id}.yaml` }));
+export const registrations = ["issue-triage", "issue-triage-auto-resume"].map((id) => ({ id, version: "1.1.0", source: `workflows/${id}.yaml` }));
 
 const ROLE_OF = { requester: "triager", reviewer: "maintainer" } as const;
 /** AAO says who takes part and in which role. What a role may do is decided here. */

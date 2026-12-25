@@ -9,11 +9,14 @@ import { isJsonSafe } from "./json-safety.js";
  * Canonical governed external action (Sprint 34). Reuses Tool identity,
  * principals, and permission classes. Credentials never belong here.
  */
+/** The target system names its records, not AAO, so any visible ASCII is allowed (ADR-054). */
+const resourceIdSchema = z.string().regex(/^[!-~]{1,256}$/, "must be 1 to 256 visible ASCII characters without spaces");
+
 export const ExternalTargetSchema = z
   .object({
     system: identifierSchema,
     resourceType: identifierSchema,
-    resourceId: identifierSchema,
+    resourceId: resourceIdSchema,
   })
   .strict();
 export type ExternalTarget = z.infer<typeof ExternalTargetSchema>;

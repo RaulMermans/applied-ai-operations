@@ -254,6 +254,7 @@ export function createAAO(options: AAOOptions): AAOApp {
 
   const externalConfig = options.externalExecution;
   const eligibleExternal = new Set<string>();
+  const conditionalWriters = new Set<string>();
   if (externalConfig !== undefined) {
     if (externalConfig.enabled !== true || !Array.isArray(externalConfig.tools) || externalConfig.tools.length === 0) {
       throw new AAOFrameworkError("FRAMEWORK_INVALID_CONFIGURATION", "externalExecution requires enabled: true and a non-empty tools list");
@@ -277,6 +278,7 @@ export function createAAO(options: AAOOptions): AAOApp {
         throw new AAOFrameworkError("FRAMEWORK_INVALID_CONFIGURATION", `externalExecution tool ${key} must declare explicit provider idempotency metadata`);
       }
       eligibleExternal.add(key);
+      if (registered.external.conditionalWrite === true) conditionalWriters.add(key);
     }
   }
 
@@ -410,7 +412,9 @@ export function createAAO(options: AAOOptions): AAOApp {
     const admit = (basis: Extract<ExternalRetryAdmission, { ok: true }>["basis"]): ExternalRetryAdmission => ({ ok: true, approvalId: approval.approvalId, basis });
     if (record.outcome?.status === "confirmed") return admit("verified_applied");
     // Without a person, a write is only repeated where the target itself refuses a second copy.
-    const unprotected = automatic && record.proposal.providerIdempotency !== "supported" && Object.keys(record.proposal.providerPreconditions ?? {}).length === 0;
+    // The Tool declares that protection. A proposal cannot claim it (ADR-054).
+    const conditional = conditionalWriters.has(`${record.proposal.toolRef.id}@${record.proposal.toolRef.version}`) && Object.keys(record.proposal.providerPreconditions ?? {}).length > 0;
+    const unprotected = automatic && record.proposal.providerIdempotency !== "supported" && !conditional;
     if (record.outcome?.status === "provider_rejected") return record.outcome.reasonCode === "PRECONDITION_FAILED" ? refuse("DURABILITY_RETRY_TARGET_CHANGED") : unprotected && record.outcome.reasonCode === "VERIFIED_NOT_APPLIED" ? refuse("DURABILITY_RETRY_UNPROTECTED") : admit(record.outcome.reasonCode === "VERIFIED_NOT_APPLIED" ? "verified_not_applied" : "provider_rejected");
     if (!isOpenExternalPrior(record)) return admit("not_invoked");
     const found = await reconcileExternalAction({ tools, record });

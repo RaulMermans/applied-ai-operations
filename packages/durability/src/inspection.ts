@@ -1,4 +1,5 @@
-import type { ApprovalRecord, ExternalActionRecord, Principal, RunStatus } from "@aao/contracts";
+import type { ApprovalRecord, ExternalActionRecord, Principal, RunCondition, RunStatus } from "@aao/contracts";
+import type { DurableJobState } from "./backend.js";
 import { DurabilityError } from "./contracts.js";
 import type { DurabilityStore } from "./store.js";
 
@@ -134,4 +135,13 @@ export function inspectApprovalRecord(record: ApprovalRecord): DurableApprovalIn
 export function listDurableApprovals(store: DurabilityStore): DurableApprovalInspection[] {
   const records = store.approvals.list?.() ?? [];
   return records.map(inspectApprovalRecord);
+}
+
+/**
+ * Names what the status of a Run cannot say. A Run in a file store has no job
+ * record, so nothing proves that its write was cut, and no condition is claimed.
+ */
+export function runCondition(run: Pick<DurableRunInspection, "status" | "externalActions">, job: { readonly state: DurableJobState } | undefined): RunCondition | undefined {
+  const unconfirmed = run.externalActions?.some((action) => action.outcome?.status !== "confirmed") === true;
+  return run.status === "RUNNING" && job?.state === "parked" && unconfirmed ? "interrupted_write" : undefined;
 }

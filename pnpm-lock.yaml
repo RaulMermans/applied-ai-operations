@@ -115,6 +115,12 @@ importers:
         specifier: ^18.3.1
         version: 18.3.1(react@18.3.1)
     devDependencies:
+      '@aao/approval':
+        specifier: workspace:*
+        version: link:../../packages/approval
+      '@aao/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
       '@testing-library/dom':
         specifier: ^10.4.2
         version: 10.4.2

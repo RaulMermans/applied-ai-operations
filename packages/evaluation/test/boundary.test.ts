@@ -82,7 +82,7 @@ describe("Evaluation is not inside the Runtime and never becomes execution autho
       "gates/evaluate-gate.ts", "gates/format-report.ts", "gates/policy.ts",
       "grader.ts",
       "graders/approval-compliance.ts", "graders/audit-view.ts", "graders/authorization-compliance.ts", "graders/correction-regression.ts", "graders/index.ts", "graders/metrics-threshold.ts", "graders/model-call.ts", "graders/model-judge.ts", "graders/retry-behavior.ts", "graders/run-outcome.ts", "graders/state-assertion.ts", "graders/tool-usage.ts", "graders/trace-contract.ts", "graders/trajectory.ts",
-      "index.ts", "registry.ts", "runner.ts", "trace-view.ts",
+      "index.ts", "redaction.ts", "registry.ts", "runner.ts", "trace-view.ts",
     ]);
     for (const file of sourceFiles("evaluation")) expect(code(file), file).not.toMatch(/EvalStore|ResultStore|evalDatabase|sqlite|postgres|warehouse|dashboard|express|fastify|createServer|trendline|createRegression|promoteFinding|updateBaseline|acceptAll|writeBaseline|reflexion|revise|promoteMemory|memoryStore|SkillRuntime|skillRegistry|createAAO|defineWorkflow|defineAgent|defineTool/i);
     // Sprint 20: the adapter contract is consumed from @aao/adapters, never defined here.

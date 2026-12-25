@@ -16,6 +16,7 @@ const workspace: StudioWorkspace = {
 const pending: StudioOutbox = {
   approvalId: "approval.1", status: "pending", proposed: { arguments: { tier: "A" } }, changes: [], evidence: "pending",
   editable: [{ path: "arguments.tier", value: "A", allowedValues: ["A", "B", "C"] }],
+  fields: [{ path: "arguments.tier", type: "choice", proposed: "A" }],
 };
 const decided: StudioOutbox = {
   ...pending, status: "approved", editable: [], approved: { arguments: { tier: "C" } }, changes: [{ path: "arguments.tier", proposed: "A", approved: "C" }],

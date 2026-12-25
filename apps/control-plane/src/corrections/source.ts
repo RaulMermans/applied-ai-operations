@@ -6,7 +6,11 @@ import { FRAMEWORK_PIN } from "../studio/pin.js";
 import { createProjectStudioAggregation } from "../studio/project-source.js";
 import { loadTrustedHost } from "../studio/trusted-host.js";
 import type { CorrectionSource } from "./export.js";
-import { environmentSecrets } from "./redact.js";
+
+/** The credentials that this process holds, by the names that people give them. */
+export function environmentSecrets(env: Readonly<Record<string, string | undefined>>): (readonly [string, string])[] {
+  return Object.entries(env).flatMap(([name, value]) => value && value.length >= 8 && /key|token|secret|password|credential|database_url|webhook_url/i.test(name) ? [["credential", value] as const] : []);
+}
 
 export interface OpenedCorrections { readonly source: CorrectionSource; close(): Promise<void> }
 

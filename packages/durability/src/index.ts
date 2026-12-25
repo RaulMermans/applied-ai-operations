@@ -34,4 +34,4 @@ export { LOCAL_TENANT, MEMBER_ROLES, TenantIdSchema, type ApiKeyRecord, type Log
 export { createFileDurabilityStore } from "./file-store.js";
 export { executionFromCheckpoint, planRecovery, type RecoveryPlan } from "./recovery.js";
 export { createDurableRuntimeHost, type DurableRuntimeHost, type DurableRuntimeHostOptions, type DurableRunResult, type DurableRunView, type ResumeRunRequest, type ExternalRetryAdmission, type ExternalRecoveryAdmission, type DurabilityFailure, type CancellationRequest } from "./host.js";
-export { inspectDurableRun, listDurableRuns, inspectApprovalRecord, listDurableApprovals, type DurableRunInspection, type DurableApprovalInspection, type ExternalActionInspection } from "./inspection.js";
+export { inspectDurableRun, listDurableRuns, inspectApprovalRecord, listDurableApprovals, runCondition, type DurableRunInspection, type DurableApprovalInspection, type ExternalActionInspection } from "./inspection.js";

@@ -15,7 +15,7 @@ const show = async (over: Partial<StudioRunDetail>) => {
   render(<RunDetailPage runId="run.1" canExecute refreshKey={0} />);
   await screen.findByText("Execution summary");
 };
-const waiting = { summary: { ...runDetail().summary, status: "WAITING" } };
+const waiting = { summary: { ...runDetail().summary, status: "WAITING_FOR_APPROVAL" } };
 
 describe("worker status of a Run", () => {
   it("shows an approved Run as queued for resume and offers no second resume", async () => {

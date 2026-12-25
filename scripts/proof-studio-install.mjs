@@ -253,7 +253,7 @@ try {
   const waiting = await jsonRequest(4012, { method: "GET", path: `/api/v1/studio/runs/${runId}`, cookie: requester.cookie });
   const approvalId = waiting.json?.durable?.wait?.approvalId;
   const fingerprint = waiting.json?.durable?.wait?.requestFingerprint;
-  if (waiting.json?.summary?.status !== "WAITING" || typeof approvalId !== "string" || typeof fingerprint !== "string") {
+  if (waiting.json?.summary?.status !== "WAITING_FOR_APPROVAL" || typeof approvalId !== "string" || typeof fingerprint !== "string") {
     throw new Error(`Run did not wait for an exact Approval:\n${waiting.text.slice(0, 800)}`);
   }
   const approval = await jsonRequest(4012, { method: "GET", path: `/api/v1/studio/approvals/${approvalId}`, cookie: requester.cookie });

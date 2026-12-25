@@ -2,14 +2,13 @@ import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, sym
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CorrectionCaseSchema, correctionEvaluation, createEvaluatorRegistry, deterministicGraders, evaluate, proposalEvidence, type CorrectionCase } from "@aao/evaluation";
+import { createRedactor, CorrectionCaseSchema, correctionEvaluation, createEvaluatorRegistry, deterministicGraders, evaluate, proposalEvidence, type CorrectionCase } from "@aao/evaluation";
 import { GOOD_ASSESSMENT, chat, startEspoDouble, startModelDouble } from "../../../examples/account-qualification/test/doubles.js";
 import { TOKEN, startGitHubDouble } from "../../../packages/integration-github-issues/test/double.js";
 import { runEvalCi } from "../../../packages/framework/src/cli/eval/ci.js";
 // @ts-expect-error a plain script without types
 import { addCorrections } from "../../../scripts/corrections-add.mjs";
 import { runCorrections } from "../src/corrections/cli.js";
-import { createRedactor } from "../src/corrections/redact.js";
 import { createStudioOperationRuntime } from "../src/studio/operations.js";
 
 /**

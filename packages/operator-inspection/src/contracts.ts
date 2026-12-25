@@ -427,7 +427,7 @@ export const OperatorRunStatusSchema = z.enum([
   "COMPLETED",
   "FAILED",
   "CANCELLED",
-  "WAITING",
+  "WAITING_FOR_APPROVAL",
   "RUNNING",
   "UNKNOWN",
 ]);

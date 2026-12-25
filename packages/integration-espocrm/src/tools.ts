@@ -179,6 +179,8 @@ export function createEspoCrmTools(options: EspoCrmToolsOptions): EspoCrmTools {
         operation: "espocrm.account.apply_qualification",
         targetSystem: ESPOCRM_PROVIDER_CAPABILITIES.targetSystem,
         providerIdempotency: "none",
+        // The connector writes only while the record has the version of the proposal.
+        conditionalWrite: true,
       },
       handler: {
         async execute({ input, signal }) {

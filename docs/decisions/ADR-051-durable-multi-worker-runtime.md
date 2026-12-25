@@ -1,6 +1,6 @@
 # ADR-051: Durable multi-worker runtime on Postgres
 
-Status: accepted (Sprint 43). It changes [ADR-021](ADR-021-metrics-and-audit-boundaries.md) and [ADR-049](ADR-049-governed-resume-and-retry.md) for the Postgres backend only. The file store keeps every earlier rule.
+Status: accepted (Sprint 43). It changes [ADR-021](ADR-021-metrics-and-audit-boundaries.md) and [ADR-049](ADR-049-governed-resume-and-retry.md) for the Postgres backend only. The file store keeps every earlier rule. Amended by [ADR-054](ADR-054-case-workspace-and-outbox-contract.md): a Tool declares `conditionalWrite`; preconditions in a proposal are not enough for an automatic retry.
 
 ## Context
 

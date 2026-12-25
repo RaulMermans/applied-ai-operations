@@ -80,7 +80,7 @@ export function FieldValue({ value }: { value: unknown }) {
 }
 
 /** Field-level change. A choice shows both values. A list or longer text shows what was added and removed. */
-export function FieldDiff({ changes, label }: { changes: { path: string; proposed: unknown; approved: unknown }[]; label: string }) {
+export function FieldDiff({ changes, label }: { changes: readonly { path: string; proposed: unknown; approved: unknown }[]; label: string }) {
   return (
     <table className="data" aria-label={label}>
       <thead><tr><th>Field</th><th>Proposed</th><th>Approved</th></tr></thead>
@@ -99,9 +99,9 @@ export function FieldDiff({ changes, label }: { changes: { path: string; propose
 }
 
 /** Whether a proposal needs one row per field. A single choice reads better as before and after. */
-export const hasTypedFields = (fields: StudioOutboxField[] | undefined): fields is StudioOutboxField[] => Boolean(fields?.some((field) => field.type !== "choice"));
+export const hasTypedFields = (fields: readonly StudioOutboxField[] | undefined): fields is readonly StudioOutboxField[] => Boolean(fields && (fields.length > 1 || fields.some((field) => field.type !== "choice")));
 
-export function ProposedFields({ fields }: { fields: StudioOutboxField[] }) {
+export function ProposedFields({ fields }: { fields: readonly StudioOutboxField[] }) {
   const decided = fields.some((field) => field.approved !== undefined);
   return (
     <table className="data" aria-label="Proposed change">
