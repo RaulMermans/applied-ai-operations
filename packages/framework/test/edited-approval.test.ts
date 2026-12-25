@@ -23,7 +23,7 @@ const proposal = (mode = "update"): JsonObject => ({
   providerIdempotency: "none",
 });
 
-async function world(options: { mode?: string; editPolicy?: boolean; requesterIsManager?: boolean; editable?: unknown[]; args?: JsonObject } = {}) {
+async function world(options: { mode?: string; editPolicy?: boolean; requesterIsManager?: boolean; editable?: JsonObject[]; args?: JsonObject } = {}) {
   const root = mkdtempSync(join(tmpdir(), "aao-edit-"));
   roots.push(root);
   const executed: unknown[] = [];

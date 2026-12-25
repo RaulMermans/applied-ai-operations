@@ -350,7 +350,7 @@ try {
   const triageWait = (await as(triageRequester, "GET", `/runs/${triageRun}`)).json.durable.wait;
   const edited = await as(triageReviewer, "POST", `/approvals/${triageWait.approvalId}/edit-and-approve`, {
     expectedFingerprint: triageWait.requestFingerprint, reason: "Nobody can pay.",
-    changes: [{ path: "arguments.priority", value: "p0" }, { path: "arguments.labels", value: ["bug", "regression"] }, { path: "arguments.commentBody", value: "Checkout has our highest priority." }],
+    changes: [{ path: "arguments.priority", value: "p0" }, { path: "arguments.labels", value: ["bug", "security"] }, { path: "arguments.commentBody", value: "Checkout has our highest priority." }],
   });
   const triageDone = await as(triageRequester, "GET", `/runs/${triageRun}`);
   if (triageDone.json?.summary?.status !== "COMPLETED" || triageDone.json?.outbox?.[0]?.changes?.length !== 3 || triageDone.json?.durable?.externalActions?.[0]?.outcome?.status !== "confirmed") {
