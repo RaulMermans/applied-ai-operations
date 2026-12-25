@@ -92,6 +92,7 @@ const FAILURE: Record<EspoCrmFailureReason, string> = {
   not_found: "NOT_FOUND",
   precondition_failed: "PRECONDITION_FAILED",
   rejected: "PROVIDER_REJECTED",
+  rate_limited: "RATE_LIMITED",
   unavailable: "UNAVAILABLE",
   malformed: "MALFORMED_PROVIDER_RESPONSE",
   outcome_unknown: "EXTERNAL_OUTCOME_UNKNOWN",

@@ -11,7 +11,7 @@ Sprint 34 proved approval-bound HTTP mutation against a reference test service. 
 - Add optional `@aao/integration-espocrm` outside the Framework SDK closure. Framework consumers do not take EspoCRM dependencies unless they install this package.
 - Expose three Tools only: `espocrm.account.get`, `espocrm.account.qualification_evidence` (`read_only`), and `espocrm.account.apply_qualification` (`external_side_effect`). There is no generic HTTP Tool and no model-visible endpoint choice.
 - The host injects `EspoCrmProvider` (HTTP or fixture). Credentials stay in the host. Provider responses are untrusted data.
-- Advertise `providerIdempotency: "none"`. EspoCRM documents Account `versionNumber` and may return HTTP 409 on conflict; it does not document native idempotency keys or operation-status lookup. A preliminary GET is not an atomic compare-and-swap.
+- Advertise `providerIdempotency: "none"`. EspoCRM returns HTTP 409 when the `X-Version-Number` request header is stale. A `versionNumber` in the body is ignored (corrected in Sprint 42 after a check against EspoCRM 10.1.10). It does not document native idempotency keys or operation-status lookup. A preliminary GET is not an atomic compare-and-swap.
 - Bind Approvals to one logical Tool operation (`toolExecutionId`). Identical proposals on a different Tool node cannot consume the same Approval.
 - Confirm external outcomes only with explicit handler evidence (`verified: true`). Do not fabricate `{ verified: true }`. Failed confirmation journal writes fail closed as unresolved and are not retried automatically.
 

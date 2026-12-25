@@ -15,6 +15,8 @@ export interface EspoCrmHttpProviderOptions {
   baseUrl: string;
   apiKey: string;
   allowedAccountIds: readonly string[];
+  /** Upper bound for one HTTP request. A write that exceeds it has an unknown outcome. Default 15 seconds. */
+  requestTimeoutMs?: number;
   fetchImpl?: typeof fetch;
 }
 
@@ -38,7 +40,8 @@ function parseAccount(value: unknown): EspoAccountRecord | undefined {
 function reasonFromStatus(status: number): EspoCrmFailureReason {
   if (status === 404) return "not_found";
   if (status === 409) return "precondition_failed";
-  if (status === 401 || status === 403) return "rejected";
+  if (status === 429) return "rate_limited";
+  if (status === 408) return "unavailable";
   if (status >= 400 && status < 500) return "rejected";
   return "unavailable";
 }
@@ -48,13 +51,18 @@ export function createEspoCrmHttpProvider(options: EspoCrmHttpProviderOptions): 
   const allowed = new Set(options.allowedAccountIds);
   const fetchImpl = options.fetchImpl ?? fetch;
   const apiKey = options.apiKey;
+  const requestTimeoutMs = options.requestTimeoutMs ?? 15_000;
+  if (!Number.isSafeInteger(requestTimeoutMs) || requestTimeoutMs < 1) throw new Error("requestTimeoutMs must be a positive integer.");
 
   const request = async (path: string, init: RequestInit, context: EspoCrmProviderContext): Promise<EspoCrmProviderResult<unknown>> => {
+    // Only a write can leave an unknown outcome. A failed read changed nothing.
+    const interrupted: EspoCrmFailureReason = init.method === "GET" ? "unavailable" : "outcome_unknown";
+    const timeout = AbortSignal.timeout(requestTimeoutMs);
     let response: Response;
     try {
       response = await fetchImpl(`${baseUrl}${path}`, {
         ...init,
-        signal: context.signal,
+        signal: context.signal ? AbortSignal.any([context.signal, timeout]) : timeout,
         headers: {
           accept: "application/json",
           "content-type": "application/json",
@@ -63,13 +71,13 @@ export function createEspoCrmHttpProvider(options: EspoCrmHttpProviderOptions): 
         },
       });
     } catch {
-      return { status: "failed", reason: context.signal?.aborted ? "unavailable" : "outcome_unknown" };
+      return { status: "failed", reason: interrupted };
     }
     if (!response.ok) return { status: "failed", reason: reasonFromStatus(response.status) };
     try {
       return { status: "succeeded", value: await response.json() };
     } catch {
-      return { status: "failed", reason: "malformed" };
+      return { status: "failed", reason: init.method === "GET" ? "malformed" : "outcome_unknown" };
     }
   };
 
@@ -122,7 +130,8 @@ export function createEspoCrmHttpProvider(options: EspoCrmHttpProviderOptions): 
 
       const put = await request(
         `/api/v1/Account/${encodeURIComponent(input.accountId)}`,
-        { method: "PUT", body: JSON.stringify({ type: input.newType as EspoQualificationType, versionNumber: input.expectedVersionNumber }) },
+        // EspoCRM checks this header only. A versionNumber in the body is ignored.
+        { method: "PUT", headers: { "X-Version-Number": String(input.expectedVersionNumber) }, body: JSON.stringify({ type: input.newType as EspoQualificationType }) },
         context,
       );
       if (put.status === "failed") {

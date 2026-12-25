@@ -4,6 +4,7 @@ export type EspoCrmFailureReason =
   | "not_found"
   | "precondition_failed"
   | "rejected"
+  | "rate_limited"
   | "unavailable"
   | "malformed"
   | "outcome_unknown"
