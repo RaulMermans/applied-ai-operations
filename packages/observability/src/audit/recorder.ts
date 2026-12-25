@@ -1,3 +1,4 @@
+import { MAX_APPEND_CONFLICTS } from "../local-files.js";
 import { AUDIT_EVENT_ACTION, AUDIT_GENESIS_HASH, AUDIT_SOURCE_TIMED_EVENT_TYPES, AuditEventDraftSchema, auditOutcomeOf, auditStreamIdForRun, canonicalJsonStringify, identifierSchema, isoTimestampSchema, type AuditEvent, type AuditEventDraft, type AuditEventType, type JsonValue } from "@aao/contracts";
 import { isTraceJsonSafe } from "../content-policy.js";
 import { checkAuditEvent, computeAuditEventHash, deriveAuditEventId } from "./event.js";
@@ -75,7 +76,7 @@ export function createAuditRecorder(options: { store: AuditStore; clock?: AuditC
     return cursor;
   }
 
-  async function record(raw: unknown, streamId: string | undefined): Promise<void> {
+  async function record(raw: unknown, streamId: string | undefined, conflicts = 0): Promise<void> {
     if (!isTraceJsonSafe(raw)) return issue("AUDIT_INVALID_EVENT", streamId);
     const parsed = AuditEventDraftSchema.safeParse(raw);
     if (!parsed.success || streamId === undefined) return issue("AUDIT_INVALID_EVENT", streamId, typeOf(raw));
@@ -119,6 +120,9 @@ export function createAuditRecorder(options: { store: AuditStore; clock?: AuditC
       cursor.logicalById.set(event.eventId, logicalForm(event));
     } catch (error) {
       cursors.delete(streamId);
+      // Another recorder on the same store appended first, for example the reviewer host
+      // between two requester events. Nothing was written, so continue from the stored end.
+      if (auditIssueCodeOf(error) === "AUDIT_SEQUENCE_CONFLICT" && conflicts < MAX_APPEND_CONFLICTS) return record(raw, streamId, conflicts + 1);
       issue(auditIssueCodeOf(error), streamId, draft.type);
     }
   }

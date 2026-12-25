@@ -178,6 +178,14 @@ const draft = (type: "route.selected", step: number): TraceEventDraft => ({ type
 const started: TraceEventDraft = { type: "run.started", ...identity, span: { kind: "run" }, key: {}, payload: { entryNodeId: "a", initialStateRevision: 0, nodeCount: 2, reliabilityPolicies: [{ nodeId: "a", maxAttempts: 2 }] } };
 
 describe("trace recorder", () => {
+  it("keeps every event when two recorders interleave on one store", async () => {
+    const root = tempRoot();
+    const [a, b] = [createTraceRecorder({ store: createFileTraceStore({ root }), clock: clockAt(0) }), createTraceRecorder({ store: createFileTraceStore({ root }), clock: clockAt(50) })];
+    for (const [recorder, step] of [[a, 1], [b, 2], [a, 3], [b, 4]] as const) await recorder.emit(draft("route.selected", step));
+    expect([...a.health().issues, ...b.health().issues]).toEqual([]);
+    expect((await createFileTraceStore({ root }).getRunTrace(identity.runId)).map((item) => item.sequence)).toEqual([0, 1, 2, 3]);
+  });
+
   it("assigns identity, contiguous sequence, recorder-derived run.started fields, and host release metadata", async () => {
     const store = createInMemoryTraceStore();
     const recorder = createTraceRecorder({ store, clock: clockAt(0), release: { releaseId: "rel-15", gitSha: "224cadb", environment: "local" } });

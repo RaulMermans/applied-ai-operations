@@ -108,3 +108,6 @@ export function readEventFilesForVerification(dir: string, maxFileBytes: number)
     try { return JSON.parse(readFileSync(path, "utf8")) as unknown; } catch { return null; }
   });
 }
+
+/** How often a recorder re-reads the store's end after another recorder on the same store appended first. */
+export const MAX_APPEND_CONFLICTS = 3;

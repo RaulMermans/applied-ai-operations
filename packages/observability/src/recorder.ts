@@ -1,3 +1,4 @@
+import { MAX_APPEND_CONFLICTS } from "./local-files.js";
 import { z } from "zod";
 import { TRACE_EVENT_PAYLOAD_SCHEMAS, TRACE_EVENT_STATUS, TraceEventDraftSchema, canonicalJsonStringify, identifierSchema, isoTimestampSchema, type JsonValue, type TraceEvent, type TraceEventDraft, type TraceSpanRef } from "@aao/contracts";
 import { checkTraceEvent, isTraceJsonSafe } from "./content-policy.js";
@@ -93,7 +94,7 @@ export function createTraceRecorder(options: TraceRecorderOptions) {
     return cursor;
   }
 
-  async function record(raw: unknown): Promise<void> {
+  async function record(raw: unknown, conflicts = 0): Promise<void> {
     if (!isTraceJsonSafe(raw)) return issue("TRACE_INVALID_EVENT");
     const parsedDraft = TraceEventDraftSchema.safeParse(raw);
     if (!parsedDraft.success) return issue("TRACE_INVALID_EVENT", runIdOf(raw), typeOf(raw));
@@ -145,6 +146,9 @@ export function createTraceRecorder(options: TraceRecorderOptions) {
     } catch (error) {
       // The store may now disagree with this cursor; reload it from the store next time.
       cursors.delete(draft.runId);
+      // Another recorder on the same store appended first, for example the reviewer host
+      // between two requester events. Nothing was written, so continue from the stored end.
+      if (traceIssueCodeOf(error) === "TRACE_SEQUENCE_CONFLICT" && conflicts < MAX_APPEND_CONFLICTS) return record(raw, conflicts + 1);
       issue(traceIssueCodeOf(error), draft.runId, draft.type);
     }
   }

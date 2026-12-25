@@ -101,6 +101,20 @@ describe("Audit recorder", () => {
 });
 
 describe("Audit stores", () => {
+  it("keeps every event in one valid chain when a requester and a reviewer host interleave", async () => {
+    const root = tempRoot();
+    const store = createFileAuditStore({ root });
+    const requester = createAuditRecorder({ store, clock: clock() });
+    const reviewer = createAuditRecorder({ store: createFileAuditStore({ root }), clock: clock() });
+    for (const [recorder, event] of [[requester, requested("approval:1", 0)], [reviewer, resolved("approval:1", 10)], [requester, allowed()]] as const) {
+      recorder.emit(event);
+      await recorder.flush();
+    }
+    expect((await store.getStream(streamId)).map((event) => event.type)).toEqual(["approval.requested", "approval.resolved", "tool.access.allowed"]);
+    expect((await store.verifyStream(streamId)).valid).toBe(true);
+    expect([...requester.health().issues, ...reviewer.health().issues]).toEqual([]);
+  });
+
   it.each([["in-memory", () => createInMemoryAuditStore()], ["file", () => createFileAuditStore({ root: tempRoot("aao-audit-") })]])("%s: append-only, exact replay is a no-op, conflicts and broken links are refused", async (_name, make) => {
     const store = make();
     await recordThree(store);
