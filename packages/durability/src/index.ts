@@ -27,11 +27,12 @@ export {
   type CancellationRecord,
   type DurabilityFailureCode,
 } from "./contracts.js";
+export { STORE_VERSION, StoreVersionError, isStoreVersionError, upgradeSteps, wrongStoreVersion } from "./store-version.js";
 export { planFingerprint } from "./fingerprint.js";
 export type { DurabilityStore } from "./store.js";
 export { DurableJobPayloadSchema, jobCode, retryDelayMs, type DurableBackend, type DurableJob, type DurableJobPayload, type DurableJobRequest, type DurableJobState, type DurableTransaction, type JobLease, type JobQueue, type JobSettlement, type RemoteApprovalLedger, type RemoteDeliveryRecord } from "./backend.js";
 export { LOCAL_TENANT, MEMBER_ROLES, TenantIdSchema, type ApiKeyRecord, type LoginAttempts, type MemberRole, type TenancyBackend, type TenantDirectory, type TenantMember, type TenantParticipant, type TenantScope } from "./tenancy.js";
-export { createFileDurabilityStore } from "./file-store.js";
+export { createFileDurabilityStore, releaseFileStoreLock, upgradeFileStore } from "./file-store.js";
 export { executionFromCheckpoint, planRecovery, type RecoveryPlan } from "./recovery.js";
 export { createDurableRuntimeHost, type DurableRuntimeHost, type DurableRuntimeHostOptions, type DurableRunResult, type DurableRunView, type ResumeRunRequest, type ExternalRetryAdmission, type ExternalRecoveryAdmission, type DurabilityFailure, type CancellationRequest } from "./host.js";
 export { inspectDurableRun, listDurableRuns, inspectApprovalRecord, listDurableApprovals, runCondition, type DurableRunInspection, type DurableApprovalInspection, type ExternalActionInspection } from "./inspection.js";

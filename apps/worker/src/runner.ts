@@ -11,6 +11,8 @@ export interface JobRunnerOptions {
   readonly pollMs: number;
   readonly leaseMs: number;
   readonly heartbeatMs: number;
+  /** The database belongs to another version of AAO. This process can store nothing any more and must end. */
+  readonly onWrongStoreVersion?: () => void;
   readonly log: (event: string, extra?: Record<string, unknown>) => void;
 }
 
@@ -90,6 +92,7 @@ export function createJobRunner(options: JobRunnerOptions) {
           } catch (error) {
             claimFailures += 1;
             log("claim_failed", { code: durabilityCodeOf(error), failures: claimFailures });
+            if (durabilityCodeOf(error) === "DURABILITY_STORE_VERSION") { stopping = true; options.onWrongStoreVersion?.(); }
           }
           if (!stopping) await pause(Math.min(MAX_CLAIM_BACKOFF_MS, options.pollMs * 2 ** Math.min(claimFailures, 10)));
         }

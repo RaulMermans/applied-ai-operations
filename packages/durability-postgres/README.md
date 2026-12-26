@@ -2,7 +2,7 @@
 
 An optional shared backend for AAO: Run state, Approvals, Audit, Trace, and a job queue in one Postgres database ([ADR-051](https://github.com/raulmermans/applied-ai-operations/blob/main/docs/decisions/ADR-051-durable-multi-worker-runtime.md)). Local use of AAO does not need it.
 
-Create the schema first, and again after every upgrade. Nothing else changes the schema, and AAO refuses to run on any other version of it.
+Create the schema first, and again after every upgrade. Nothing else changes the schema. AAO refuses to run on another version of it, and the database refuses writes from an older AAO that is still running ([ADR-055](https://github.com/raulmermans/applied-ai-operations/blob/main/docs/decisions/ADR-055-store-version.md)).
 
 ```bash
 AAO_DATABASE_URL=postgres://… aao-postgres migrate

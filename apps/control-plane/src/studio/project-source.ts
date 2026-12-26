@@ -2,6 +2,7 @@ import { existsSync, lstatSync, readFileSync } from "node:fs";
 import { extname } from "node:path";
 import {
   createFileDurabilityStore,
+  isStoreVersionError,
   inspectDurableRun,
   listDurableApprovals,
   listDurableRuns,
@@ -322,7 +323,9 @@ export function createProjectStudioAggregation(projectRoot: string, storeRootOve
         delivery: async (approvalId) => readDelivery(absolute, approvalId),
         jobs: async () => new Map(),
       };
-    } catch {
+    } catch (error) {
+      // An upgraded store must not look like an empty one.
+      if (isStoreVersionError(error)) throw error;
       return undefined;
     }
   };

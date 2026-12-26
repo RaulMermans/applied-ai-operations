@@ -12,6 +12,7 @@ import { registerAdminRoutes, registerAuthRoutes } from "./routes.js";
 import { registerRunsApi } from "./runs-api.js";
 import { createSessionManager } from "./sessions.js";
 import { authSecret, createTenantRuntime, type TenantRuntime } from "./tenants.js";
+import { closeConnectionsOnStop } from "../graceful-close.js";
 
 export interface HostedApp {
   readonly app: FastifyInstance;
@@ -47,6 +48,7 @@ export async function buildHostedOidcApp(options: { root: string; env: EnvRecord
   const secure = config.publicOrigin.startsWith("https:");
 
   const app = Fastify({ logger: false, bodyLimit: 64 * 1024, requestTimeout: 30_000 });
+  closeConnectionsOnStop(app);
   app.addHook("onRequest", async (request, reply) => {
     reply.headers({ "x-content-type-options": "nosniff", "x-frame-options": "DENY", "referrer-policy": "no-referrer", ...(secure ? { "strict-transport-security": "max-age=31536000" } : {}) });
     if (request.url.startsWith("/health/")) return;

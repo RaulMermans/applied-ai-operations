@@ -2,6 +2,7 @@ import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest }
 import { hostHeaderForOrigin } from "../studio/origin.js";
 import { REMOTE_CSP, REMOTE_CSS, REMOTE_HTML, REMOTE_JS } from "./page.js";
 import type { RemoteApprovals } from "./service.js";
+import { closeConnectionsOnStop } from "../graceful-close.js";
 
 const STATUS: Readonly<Record<string, number>> = {
   REMOTE_APPROVAL_INVALID: 401,
@@ -38,6 +39,7 @@ const PAGE_HEADERS = { "content-security-policy": REMOTE_CSP, "x-content-type-op
  */
 export function buildRemoteApprovalApp(remote: RemoteApprovals): FastifyInstance {
   const app = Fastify({ logger: false, bodyLimit: 16 * 1024 });
+  closeConnectionsOnStop(app);
   const expectedHost = hostHeaderForOrigin(remote.publicOrigin).toLowerCase();
 
   app.addHook("onRequest", async (request, reply) => {

@@ -221,8 +221,9 @@ describe("migration 0002", () => {
       await pool.query("INSERT INTO aao.checkpoints (project_id, run_id, sequence, checkpoint) VALUES ('p', 'r', 0, '{}')");
       await pool.query(`INSERT INTO aao.jobs (project_id, run_id, workflow_id, workflow_version, kind, payload) VALUES ('p', 'r', 'w', '1', 'start', '{}')`);
       await pool.query(`INSERT INTO aao.remote_deliveries (project_id, approval_id, delivery) VALUES ('p', 'a', '{"reviewerId":"demo.manager"}')`);
-      expect(await migrate(pool)).toEqual({ applied: [2], version: 2 });
-      expect(await migrate(pool)).toEqual({ applied: [], version: 2 });
+      const sprint44 = loadMigrations().slice(0, 2);
+      expect(await migrate(pool, sprint44)).toEqual({ applied: [2], version: 2 });
+      expect(await migrate(pool, sprint44)).toEqual({ applied: [], version: 2 });
       expect((await pool.query("SELECT r.tenant_id, r.requester_id, j.requester_type, d.reviewer_id, c.sequence FROM aao.runs r JOIN aao.jobs j USING (run_id) JOIN aao.checkpoints c USING (run_id) CROSS JOIN aao.remote_deliveries d")).rows)
         .toEqual([{ tenant_id: "default", requester_id: "demo.analyst", requester_type: "user", reviewer_id: "demo.manager", sequence: 0 }]);
       await expect(pool.query("INSERT INTO aao.runs (project_id, run_id, manifest) VALUES ('p', 'x', '{}')")).rejects.toMatchObject({ code: "23502" });

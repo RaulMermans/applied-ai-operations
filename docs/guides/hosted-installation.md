@@ -2,11 +2,17 @@
 
 This sets up hosted mode ([ADR-052](../decisions/ADR-052-hosted-auth-and-multi-tenancy.md)): sign-in with your identity provider, roles, and separate tenants. For one operator on one computer, use [local development](../engineering/local-development.md) instead.
 
-You need Postgres 16, an OpenID Connect provider, and a proxy that ends TLS and limits request rates.
+You need Postgres 16, an OpenID Connect provider, and a proxy.
+
+> **Before you open it to anyone**
+>
+> - **The proxy must end TLS and limit request rates.** AAO does neither.
+> - **A role that you take away at the provider can stay valid for up to eight hours**, until the person's session ends. To stop someone now, [disable them in AAO](#stop-someone-now).
+> - **Disabling an admin does not revoke the API keys they created.** Those keys belong to the organization and keep working. Revoke them too.
 
 ## 1. Prepare the database
 
-Create a role that does not own the tables, then migrate with the owner and give that role its rights. Repeat the last two commands after every upgrade.
+Create a role that does not own the tables, then migrate with the owner and give that role its rights. For a later version, follow [Upgrade](#upgrade-to-a-new-version) instead.
 
 ```sql
 CREATE ROLE aao_runtime LOGIN PASSWORD '…' NOSUPERUSER NOBYPASSRLS;
@@ -83,6 +89,32 @@ aao-corrections export --project ./project --workflow issue-triage --tenant acme
 ```
 
 Read every file before you share it. Redaction finds known forms of credentials and email addresses. It does not find names.
+
+## Upgrade to a new version
+
+Old and new versions must not use one database at the same time. AAO enforces this ([ADR-055](../decisions/ADR-055-store-version.md)): a process refuses to start on a database of another version, and the database refuses writes from a process that is still running the old one.
+
+1. **Finish the waiting Runs** with the old version: approve or reject them. A waiting Run whose Workflow changed cannot continue afterwards.
+2. **Let the workers finish.** Keep them running until no job is queued.
+3. **Stop everything:** every control plane, then every worker, with `SIGTERM`.
+4. **Back up the database.** There is no way back to the old version without it.
+5. **Migrate and grant**, both as the owner, with the new version:
+
+   ```sh
+   AAO_DATABASE_URL=postgres://owner:…@db/aao aao-postgres migrate
+   AAO_DATABASE_URL=postgres://owner:…@db/aao aao-postgres grant aao_runtime
+   ```
+
+6. **Start the new version.**
+
+`migrate` changes nothing while a job is queued or running, and it names the Runs that are not finished. If you accept that some of them cannot continue, use `migrate --allow-waiting`.
+
+| What you see | What to do |
+| --- | --- |
+| `startup_failed` … `schema version 2, but AAO needs 3` | The database is older. Do the steps above |
+| `startup_failed` … `newer than` | This process is the old version. Start the new one |
+| `Run aao-postgres grant <role>` | Step 5 is missing its second command |
+| A worker stops with `DURABILITY_STORE_VERSION` | It was still running during the upgrade. Nothing it did afterwards was stored |
 
 ## Stop someone now
 

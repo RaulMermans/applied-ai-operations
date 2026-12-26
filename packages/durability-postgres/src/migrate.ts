@@ -3,11 +3,15 @@ import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { Pool, PoolClient } from "pg";
 import pg from "pg";
-import { DurabilityError } from "@aao/durability";
+import { DurabilityError, STORE_VERSION, StoreVersionError, upgradeSteps, wrongStoreVersion } from "@aao/durability";
+import { sqlStateOf } from "./database.js";
 
 export interface Migration { version: number; name: string; checksum: string; sql: string }
 
 const DIRECTORY = fileURLToPath(new URL("../migrations/", import.meta.url));
+const MIGRATE = "aao-postgres migrate";
+/** insufficient_privilege */
+const NO_RIGHTS = "42501";
 /** Serializes concurrent migrators. Any fixed number works; this one is "aao" in ASCII. */
 const MIGRATION_LOCK = 0x61616f;
 
@@ -30,25 +34,57 @@ async function applied(client: Pick<PoolClient, "query">): Promise<{ version: nu
 function assertPrefix(done: readonly { version: number; checksum: string }[], migrations: readonly Migration[]): void {
   for (const [index, row] of done.entries()) {
     const expected = migrations[index];
-    if (!expected) throw new Error(`The database is at schema version ${row.version}, which is newer than this AAO version.`);
-    if (row.version !== expected.version || row.checksum !== expected.checksum) throw new Error(`Migration ${expected.version} differs from the one that was applied.`);
+    if (!expected) throw new StoreVersionError(`The database is at schema version ${row.version}, which is newer than this AAO version. Stop this process and start the newer AAO.`);
+    if (row.version !== expected.version || row.checksum !== expected.checksum) throw new StoreVersionError(`Migration ${expected.version} differs from the one that was applied.`);
   }
 }
 
+/** From this migration on, an upgrade needs a store that no process is working on (ADR-055). */
+const FIRST_GUARDED_MIGRATION = 3;
+const LISTED_RUNS = 10;
+
+/**
+ * Locks every table, which waits for the writes on their way, and refuses if
+ * work is left. It runs in the transaction of a migration, so nothing can
+ * start between the check and the change.
+ */
+async function assertDrained(client: PoolClient, allowWaiting: boolean): Promise<void> {
+  const { rows: tables } = await client.query<{ name: string; forced: boolean }>("SELECT c.oid::regclass::text AS name, c.relforcerowsecurity AS forced FROM pg_class c WHERE c.relnamespace = 'aao'::regnamespace AND c.relkind = 'r' ORDER BY c.relname");
+  await client.query(`LOCK TABLE ${tables.map((table) => table.name).join(", ")} IN ACCESS EXCLUSIVE MODE`);
+  // Row-level security would show the owner an empty queue. The rules are back before this transaction ends, and nobody else can read until then.
+  const forced = tables.filter((table) => table.forced).map((table) => table.name);
+  for (const name of forced) await client.query(`ALTER TABLE ${name} NO FORCE ROW LEVEL SECURITY`);
+  const { rows: jobs } = await client.query<{ run_id: string }>("SELECT run_id FROM aao.jobs WHERE state IN ('queued', 'leased') ORDER BY job_id");
+  const { rows: runs } = await client.query<{ run_id: string }>(`SELECT run_id FROM (
+      SELECT DISTINCT ON (tenant_id, project_id, run_id) run_id, checkpoint #>> '{executionSnapshot,run,status}' AS status FROM aao.checkpoints ORDER BY tenant_id, project_id, run_id, sequence DESC
+    ) AS latest WHERE status IS NULL OR status NOT IN ('COMPLETED', 'FAILED', 'CANCELLED') ORDER BY run_id`);
+  for (const name of forced) await client.query(`ALTER TABLE ${name} FORCE ROW LEVEL SECURITY`);
+  const list = (rows: readonly { run_id: string }[]) => `${rows.slice(0, LISTED_RUNS).map((row) => row.run_id).join(", ")}${rows.length > LISTED_RUNS ? ", …" : ""}`;
+  if (jobs.length > 0) throw new Error(`${jobs.length} jobs are queued or running (${list(jobs)}). Let the workers of the old version finish them, stop every AAO process, then migrate again. Nothing was changed.`);
+  if (runs.length > 0 && !allowWaiting) throw new Error(`${runs.length} Runs are not finished (${list(runs)}). Decide them with the old version. Or run \`aao-postgres migrate --allow-waiting\`: a Run whose Workflow changed cannot continue afterwards. Nothing was changed.`);
+}
+
 /** Applies what is missing, each migration in its own transaction. Running it again changes nothing. */
-export async function migrate(pool: Pool, migrations = loadMigrations()): Promise<{ applied: number[]; version: number }> {
+export async function migrate(pool: Pool, migrations = loadMigrations(), { allowWaiting = false }: { allowWaiting?: boolean } = {}): Promise<{ applied: number[]; version: number }> {
   const client = await pool.connect();
   let broken: Error | undefined;
   try {
     await client.query("SELECT pg_advisory_lock($1)", [MIGRATION_LOCK]);
     const done = await applied(client);
     assertPrefix(done, migrations);
+    const existing = done.length > 0;
+    if (existing && migrations.slice(done.length).some((item) => item.version >= FIRST_GUARDED_MIGRATION)) {
+      // Before the first migration of several, so that a refusal changes nothing at all.
+      await client.query("BEGIN");
+      try { await assertDrained(client, allowWaiting); } finally { await client.query("ROLLBACK"); }
+    }
     const added: number[] = [];
     for (const migration of migrations.slice(done.length)) {
       await client.query("BEGIN");
       try {
         await client.query("CREATE SCHEMA IF NOT EXISTS aao");
         await client.query("CREATE TABLE IF NOT EXISTS aao.schema_migrations (version integer PRIMARY KEY, name text NOT NULL, checksum text NOT NULL, applied_at timestamptz NOT NULL DEFAULT clock_timestamp())");
+        if (existing && migration.version >= FIRST_GUARDED_MIGRATION) await assertDrained(client, allowWaiting);
         await client.query(migration.sql);
         await client.query("INSERT INTO aao.schema_migrations (version, name, checksum) VALUES ($1, $2, $3)", [migration.version, migration.name, migration.checksum]);
         await client.query("COMMIT");
@@ -69,12 +105,21 @@ export async function migrate(pool: Pool, migrations = loadMigrations()): Promis
   }
 }
 
-/** Fails closed unless the database has exactly the schema this version expects. */
+/** Fails closed unless the database has exactly the schema and the store version that this AAO was built for. */
 export async function assertSchema(pool: Pool, migrations = loadMigrations()): Promise<void> {
   let done;
-  try { done = await applied(pool as unknown as PoolClient); } catch { throw new DurabilityError("DURABILITY_IO_FAILED"); }
+  let found: number | undefined;
+  try {
+    done = await applied(pool as unknown as PoolClient);
+    if (done.length >= FIRST_GUARDED_MIGRATION) found = (await pool.query<{ store_version: number }>("SELECT store_version FROM aao.store_meta")).rows[0]?.store_version;
+  } catch (error) {
+    if (sqlStateOf(error) === NO_RIGHTS) throw new Error("This database role may not read the AAO tables. Run `aao-postgres grant <role>` as their owner, also after every migration.", { cause: error });
+    throw new DurabilityError("DURABILITY_IO_FAILED");
+  }
+  // A newer store names its own version. An older one is named by the missing migration below.
+  if (found !== undefined && found !== STORE_VERSION) throw wrongStoreVersion(found, MIGRATE);
   assertPrefix(done, migrations);
-  if (done.length !== migrations.length) throw new Error(`The database is at schema version ${done.length}, but AAO needs ${migrations.length}. Run \`aao-postgres migrate\`.`);
+  if (done.length !== migrations.length) throw new StoreVersionError(`The database is at schema version ${done.length}, but AAO needs ${migrations.length}. ${upgradeSteps(MIGRATE)}`);
 }
 
 /** Tables whose rows expire or end, so the runtime may remove them. Everything else can only be added or updated. */
@@ -89,6 +134,6 @@ export async function grantRuntime(pool: Pool, role: string): Promise<void> {
   await assertSchema(pool);
   await pool.query(`GRANT USAGE ON SCHEMA aao TO ${name}`);
   await pool.query(`GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA aao TO ${name}`);
-  await pool.query(`REVOKE INSERT, UPDATE ON aao.schema_migrations FROM ${name}`);
+  await pool.query(`REVOKE INSERT, UPDATE ON aao.schema_migrations, aao.store_meta FROM ${name}`);
   await pool.query(`GRANT DELETE ON ${REMOVABLE.map((table) => `aao.${table}`).join(", ")} TO ${name}`);
 }

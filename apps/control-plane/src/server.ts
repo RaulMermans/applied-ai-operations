@@ -1,3 +1,4 @@
+import { isStoreVersionError } from "@aao/durability";
 import { startStudio } from "./studio/start.js";
 
 function argValue(argv: readonly string[], name: string): string | undefined {
@@ -29,7 +30,9 @@ async function main(): Promise<void> {
   process.once("SIGTERM", shutdown);
 }
 
-main().catch(() => {
-  console.error(JSON.stringify({ service: "aao-control-plane", event: "startup_failed" }));
+main().catch((error: unknown) => {
+  // Only this error is written for an operator. Others can hold a path or a driver text.
+  const reason = isStoreVersionError(error) ? { reason: error.message } : {};
+  console.error(JSON.stringify({ service: "aao-control-plane", event: "startup_failed", ...reason }));
   process.exit(1);
 });

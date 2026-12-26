@@ -2,16 +2,17 @@
 import { createPool } from "./database.js";
 import { assertSchema, grantRuntime, migrate } from "./migrate.js";
 
-const [command, role] = process.argv.slice(2);
+const [command, role, ...rest] = process.argv.slice(2);
+const known = command === "migrate" ? role === undefined || role === "--allow-waiting" : command === "status" ? role === undefined : command === "grant" && role !== undefined;
 const url = process.env.AAO_DATABASE_URL;
-if ((command !== "migrate" && command !== "status" && !(command === "grant" && role)) || !url) {
-  process.stderr.write("Usage: AAO_DATABASE_URL=postgres://... aao-postgres <migrate|status|grant ROLE>\n");
+if (!known || rest.length > 0 || !url) {
+  process.stderr.write("Usage: AAO_DATABASE_URL=postgres://... aao-postgres <migrate [--allow-waiting]|status|grant ROLE>\n");
   process.exit(2);
 }
 const pool = createPool({ connectionString: url, poolSize: 1 });
 try {
   if (command === "migrate") {
-    const result = await migrate(pool);
+    const result = await migrate(pool, undefined, { allowWaiting: role === "--allow-waiting" });
     process.stdout.write(`AAO_SCHEMA_VERSION=${result.version} applied=${result.applied.join(",") || "none"}\n`);
   } else if (command === "grant") {
     await grantRuntime(pool, role!);

@@ -20,6 +20,9 @@ export const modelAnswer = (output: unknown) => ({ status: 200, body: chat(JSON.
 const programs = { studio: join(repository, "apps/control-plane/dist/server.js"), worker: join(repository, "apps/worker/dist/main.js") };
 const publicOrigin = "https://approvals.example.test";
 
+/** Fails at once if the process ended, with what it said. */
+const alive = (program: Program): true => { if (program.child.exitCode !== null) throw new Error(`exit ${program.child.exitCode}: ${program.output}`); return true; };
+
 export const freePort = () => new Promise<number>((resolve, reject) => {
   const server = createServer().once("error", reject);
   server.listen(0, "127.0.0.1", () => { const { port } = server.address() as AddressInfo; server.close(() => resolve(port)); });
@@ -75,7 +78,7 @@ export const repositoryFile = (path: string): string => {
 };
 
 /** The whole stack: Postgres, a control plane process, worker processes, and HTTP doubles for the target system and the model. */
-export async function startStack(accounts = 1, project: ProjectName = "account-qualification") {
+export async function startStack(accounts = 1, project: ProjectName = "account-qualification", databaseUrl = inject("databaseUrl")) {
   for (const file of [...Object.values(programs), join(exampleOf(project), "dist/requester-host.js")]) if (!existsSync(file)) throw new Error(`Run \`pnpm build\` first. Missing: ${file}`);
   const root = copyProject("aao-stack-", project);
   const [espo, github, model, hook] = await Promise.all([startEspoDouble(), startGitHubDouble(), startModelDouble(), startWebhookDouble()]);
@@ -83,7 +86,6 @@ export async function startStack(accounts = 1, project: ProjectName = "account-q
   const ids = Array.from({ length: accounts }, (_, index) => `acc${String(index + 1).padStart(3, "0")}`);
   for (const id of ids.slice(1)) espo.state.others[id] = { ...espo.state.account, id };
   const projectId = `project.${randomBytes(6).toString("hex")}`;
-  const databaseUrl = inject("databaseUrl");
   const backend = createPostgresBackend({ connectionString: databaseUrl, projectId, poolSize: 3 });
   const running = new Set<Program>();
 
@@ -108,7 +110,7 @@ export async function startStack(accounts = 1, project: ProjectName = "account-q
       AAO_CONTROL_PLANE_PORT: String(port), AAO_REMOTE_APPROVAL_PORT: String(remotePort), AAO_REMOTE_APPROVAL_PUBLIC_URL: publicOrigin,
       AAO_REMOTE_APPROVAL_SECRET: "t".repeat(32), AAO_REMOTE_APPROVAL_WEBHOOK_SECRET: "w".repeat(32), AAO_REMOTE_APPROVAL_WEBHOOK_URL: hook.url,
     });
-    const token = (name: string) => until(`studio ${name}\n${program.output}`, () => new RegExp(`AAO_STUDIO_${name}_TOKEN=(\\w+)`).exec(program.output)?.[1]);
+    const token = (name: string) => until(`studio ${name}\n${program.output}`, () => alive(program) && new RegExp(`AAO_STUDIO_${name}_TOKEN=(\\w+)`).exec(program.output)?.[1]);
     const origin = `http://127.0.0.1:${port}`;
     const send = async (url: string, headers: Record<string, string>, payload: unknown) => {
       const response = await fetch(url, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(payload) });
@@ -138,7 +140,7 @@ export async function startStack(accounts = 1, project: ProjectName = "account-q
 
   async function startWorker(name: string, extra: Record<string, string> = {}): Promise<Program> {
     const program = launch(programs.worker, [], { AAO_WORKER_ID: name, AAO_WORKER_POLL_MS: "50", AAO_WORKER_RETRY_BASE_MS: "100", AAO_WORKER_RETRY_MAX_MS: "500", ...extra });
-    await until(`worker ${name}\n${program.output}`, () => program.events("started").length > 0);
+    await until(`worker ${name}\n${program.output}`, () => alive(program) && program.events("started").length > 0);
     return program;
   }
 

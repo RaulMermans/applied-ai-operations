@@ -6,6 +6,7 @@ import { registerStudioStatic } from "./static.js";
 import { createStudioSessionStore } from "./session.js";
 import { resolveEvalRoot } from "./evaluations.js";
 import { resolve } from "node:path";
+import { closeConnectionsOnStop } from "../graceful-close.js";
 
 /** A separate, stateless fixture-only HTTP surface. Never load a trusted project. */
 export async function buildHostedDemoApp(cwd: string): Promise<FastifyInstance> {
@@ -16,6 +17,7 @@ export async function buildHostedDemoApp(cwd: string): Promise<FastifyInstance> 
     evalRoot: resolveEvalRoot(cwd),
   });
   const app = Fastify({ logger: false, bodyLimit: 16 * 1024, requestTimeout: 30_000 });
+  closeConnectionsOnStop(app);
   app.addHook("onRequest", async (request, reply) => {
     reply.header("x-content-type-options", "nosniff");
     reply.header("x-frame-options", "DENY");

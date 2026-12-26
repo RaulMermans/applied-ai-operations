@@ -10,6 +10,7 @@ import { registerStudioStatic } from "./studio/static.js";
 import { createStudioSessionStore, parseCookie, type StudioSessionStore } from "./studio/session.js";
 import type { StudioHostContext } from "./studio/project-source.js";
 import { isExactStudioOrigin } from "./studio/origin.js";
+import { closeConnectionsOnStop } from "./graceful-close.js";
 
 export { createStudioHost, type StudioHostContext } from "./studio/project-source.js";
 export { createStudioSessionStore, type StudioSessionStore } from "./studio/session.js";
@@ -70,6 +71,7 @@ function sendError(reply: FastifyReply, err: unknown): FastifyReply {
  * process startup (see server.ts) so it can be tested with `inject()`. */
 export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   const app = Fastify({ logger: false, bodyLimit: 64 * 1024 });
+  closeConnectionsOnStop(app);
 
   // Is the process alive? No dependency checks.
   app.get("/health/live", async () => healthPayload());

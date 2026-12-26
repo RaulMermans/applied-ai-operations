@@ -1,10 +1,13 @@
 import { randomBytes } from "node:crypto";
 import { resolve } from "node:path";
 import { isLoopbackHost, loadAuthMode, loadControlPlaneConfig } from "@aao/config";
+import { createFileDurabilityStore, isStoreVersionError } from "@aao/durability";
+import { inspectProject, projectFile } from "@aao/framework/project";
 import { createCanonicalDemoInspectionSource } from "@aao/operator-inspection";
 import { buildApp } from "../app.js";
 import { createProjectInspectionSource, createProjectStudioAggregation, createStudioHost } from "./project-source.js";
 import { createStudioSessionStore } from "./session.js";
+import { FRAMEWORK_PIN } from "./pin.js";
 import { studioOrigin } from "./origin.js";
 import { createStudioOperationRuntime, demoOperationRuntime } from "./operations.js";
 import { studioDistRoot } from "./dist-root.js";
@@ -21,6 +24,16 @@ export interface StartStudioOptions {
   readonly demo?: boolean;
   readonly port?: number;
   readonly host?: string;
+}
+
+/** Another version of AAO owns the project's file store, so Studio must not start beside it (ADR-055). Any other problem is shown by Studio itself. */
+function assertProjectStore(projectRoot: string): void {
+  try {
+    const root = inspectProject(projectRoot, FRAMEWORK_PIN).manifest?.durability?.store.root;
+    if (root) createFileDurabilityStore({ root: projectFile(projectRoot, root), access: "readonly" });
+  } catch (error) {
+    if (isStoreVersionError(error)) throw error;
+  }
 }
 
 export async function startStudio(options: StartStudioOptions): Promise<{
@@ -44,6 +57,7 @@ export async function startStudio(options: StartStudioOptions): Promise<{
   const projectRoot = options.project ? resolve(options.cwd, options.project) : undefined;
   const operations = demo ? demoOperationRuntime() : await createStudioOperationRuntime(projectRoot!);
   const { backend } = operations;
+  if (projectRoot && !backend) assertProjectStore(projectRoot);
   const inspectionSource = demo
     ? await createCanonicalDemoInspectionSource({ includeExtendedRuns: true })
     : createProjectInspectionSource(projectRoot!, undefined, backend);

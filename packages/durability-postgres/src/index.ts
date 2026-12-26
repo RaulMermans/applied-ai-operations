@@ -4,6 +4,6 @@
 // `@aao/observability` and adds no meaning of its own. Local development and
 // the hosted demo never load it.
 export { createPostgresBackend, type PostgresBackendOptions } from "./backend.js";
-export { createPool } from "./database.js";
+export { WRONG_STORE_VERSION, createPool } from "./database.js";
 export { apiKeyActorId, assertTenantIsolation, createPostgresTenancy } from "./tenancy.js";
 export { assertSchema, grantRuntime, loadMigrations, migrate, type Migration } from "./migrate.js";

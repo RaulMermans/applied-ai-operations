@@ -165,7 +165,7 @@ The reference store has these properties:
 - Paths come from hashed, validated identifiers, and symlinked store directories are refused.
 - Errors are redacted to fixed codes.
 
-It is local, single-host, and single-writer: one store instance serializes per-Run mutations, and stale writes are rejected. The file store claims `<root>/.writer.lock/` with exclusive `mkdir` and `owner.json`. Only `ESRCH` counts as a dead owner. Stale takeover uses a token-keyed grave that is left in place. `DURABILITY_CONCURRENT_WRITER` is fail-closed. That is not a distributed lock, lease, or multi-host coordinator.
+It is local, single-host, and single-writer: one store instance serializes per-Run mutations, and stale writes are rejected. The file store claims `<root>/.writer.lock/` with exclusive `mkdir` and `owner.json`. Only `ESRCH` counts as a dead owner. Stale takeover uses a token-keyed grave that is left in place. `DURABILITY_CONCURRENT_WRITER` is fail-closed. That is not a distributed lock, lease, or multi-host coordinator. The lock stays in the store after it was released, so that an AAO older than the [store version](../decisions/ADR-055-store-version.md) cannot write.
 
 Sprint 33 composes this store through `createAAO({ durability: { store } })` so SDK and CLI consumers do not assemble the durable host themselves. See [ADR-041](../decisions/ADR-041-framework-durability-composition.md).
 

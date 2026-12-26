@@ -13,10 +13,11 @@ import { EVAL_SUITES, type EvalSuiteName } from "./eval/host.js";
 import { installNetworkGuard } from "./eval/network-guard.js";
 import { runInspectCommand } from "./inspect.js";
 import { initProject } from "./init.js";
-import { approvalsCommand, cancelCommand, resumeCommand, runsCommand } from "./durable.js";
+import { isStoreVersionError } from "@aao/durability";
+import { approvalsCommand, cancelCommand, resumeCommand, runsCommand, storeCommand } from "./durable.js";
 import { doctorCommand, listCommand, runProjectCommand } from "./project.js";
 import { studioCommand } from "./studio.js";
-import { CliError, cliErrorResult, type CliResult, type CommandOutput } from "./output.js";
+import { CliError, cliErrorResult, safeLine, type CliResult, type CommandOutput } from "./output.js";
 import { compileWorkflowFile, validateWorkflowFile } from "./workflow.js";
 
 export const HELP = `aao — Applied AI Operations CLI (framework API v${AAO_FRAMEWORK_API_VERSION})
@@ -34,6 +35,7 @@ Usage:
   aao approvals approve <approval-id> --host <compiled-entry> --trust-host [--format text|json]
   aao approvals reject <approval-id> --host <compiled-entry> --trust-host [--format text|json]
   aao cancel <run-id> --host <compiled-entry> --trust-host [--format text|json]
+  aao store upgrade [--project <dir>] [--allow-waiting]
   aao workflow validate <file> [--format text|json]
   aao workflow compile <file> [--format json]
   aao eval ci [--suite foundation|corrections] [--format text|json] [--verbose] [--git-sha <sha>] [--root <dir>]
@@ -164,6 +166,7 @@ export async function runCli(argv: readonly string[], context: CliContext): Prom
     if (group === "run") return await runProjectCommand(rest, context.cwd);
     if (group === "resume") return await resumeCommand(rest, context.cwd);
     if (group === "runs") return await runsCommand(rest, context.cwd);
+    if (group === "store") return await storeCommand(rest, context.cwd);
     if (group === "approvals") return await approvalsCommand(rest, context.cwd);
     if (group === "cancel") return await cancelCommand(rest, context.cwd);
     if (group === "eval") return await evalCommand(rest, context);
@@ -175,8 +178,10 @@ export async function runCli(argv: readonly string[], context: CliContext): Prom
   } catch (error) {
     if (error instanceof CliError) {
       const result = cliErrorResult(error);
-      return ["init", "doctor", "run", "resume", "runs", "approvals", "cancel"].includes(args[0] ?? "") || (args[0] === "workflow" && args[1] === "list") ? { ...result, exitCode: 2 } : result;
+      return ["init", "store", "doctor", "run", "resume", "runs", "approvals", "cancel"].includes(args[0] ?? "") || (args[0] === "workflow" && args[1] === "list") ? { ...result, exitCode: 2 } : result;
     }
+    // The one store error that is written for the operator.
+    if (isStoreVersionError(error)) return { exitCode: 2, stdout: "", stderr: `ERROR DURABILITY_STORE_VERSION: ${safeLine(error.message)}\n` };
     const result = cliErrorResult(new CliError("AAO_CLI_INTERNAL_ERROR", "the command failed unexpectedly"));
     return args[0] === "run" ? { ...result, exitCode: 5 } : result;
   }

@@ -18,7 +18,10 @@ aao approvals inspect <approval-id> --format json
 aao approvals approve <approval-id> --host dist/reviewer-host.js --trust-host --format json
 aao resume <run-id> --host dist/requester-host.js --trust-host --format json
 aao cancel <run-id> --host dist/host.js --trust-host --format json
+aao store upgrade [--allow-waiting]
 ```
+
+`aao store upgrade` moves the local store to the version of this AAO ([ADR-055](../decisions/ADR-055-store-version.md)). Every other command, Studio, and the project host refuse a store of another version with `DURABILITY_STORE_VERSION` and exit code `2`. The upgrade refuses while another process holds the store, and while Runs are not finished. With `--allow-waiting` it goes on, but a waiting Run whose Workflow changed cannot continue afterwards.
 
 List/inspect open the store read-only and never import host code. `aao runs inspect` includes `externalActions` when the Run journaled a governed external action. Approve, reject, resume, and cancel require `--host` matching `host.entry` or optional `host.reviewEntry` plus `--trust-host`. The reviewer identity is `createProjectHost().attestedPrincipal`. In-memory hosts still wait in-process only. There is no separate external-execution CLI.
 
@@ -33,6 +36,8 @@ aao
 ├── run <workflow-id> --input <json> --host <entry> --trust-host [--run-id <id>] [--version <semver>] [--format text|json]
 ├── resume <run-id> --host <entry> --trust-host [--version <semver>] [--format text|json]
 ├── cancel <run-id> --host <entry> --trust-host [--format text|json]
+├── store
+│   └── upgrade [--project <dir>] [--allow-waiting]
 ├── runs
 │   ├── list [--project <dir>] [--format text|json]
 │   └── inspect <run-id> [--project <dir>] [--format text|json]

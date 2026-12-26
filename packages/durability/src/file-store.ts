@@ -5,8 +5,10 @@ import { z, type ZodType } from "zod";
 import { ApprovalIdSchema, ApprovalRecordSchema, ExternalActionRecordSchema, RunIdSchema, isoTimestampSchema, type ApprovalRecord, type ExternalActionRecord } from "@aao/contracts";
 import type { ApprovalRepository } from "@aao/approval";
 import { isJsonSafe, parseNodeAttemptOutcome, type NodeAttemptOutcome } from "@aao/runtime";
-import { CancellationRecordSchema, DurabilityError, DurableCheckpointSchema, DurableOperationSchema, MAX_RECOVERY_REPLAYS, RunManifestSchema, durabilityCodeOf, type CancellationRecord, type DurableCheckpoint, type DurableOperation, type RunManifest } from "./contracts.js";
+import { CancellationRecordSchema, DurabilityError, DurableCheckpointSchema, DurableOperationSchema, MAX_RECOVERY_REPLAYS, RunManifestSchema, type CancellationRecord, type DurableCheckpoint, type DurableOperation, type RunManifest } from "./contracts.js";
 import type { DurabilityStore } from "./store.js";
+import { listDurableRuns } from "./inspection.js";
+import { STORE_VERSION, wrongStoreVersion } from "./store-version.js";
 
 /**
  * Local filesystem reference `DurabilityStore` (ADR-019): local,
@@ -16,6 +18,7 @@ import type { DurabilityStore } from "./store.js";
  * Layout (boring and inspectable; directory names are SHA-256 hex of the
  * validated identifier, so no caller-supplied text ever becomes a path):
  *
+ *   <root>/store.json                  the store version (ADR-055)
  *   <root>/.writer.lock/owner.json     exclusive single-host writer (directory lock)
  *   <root>/runs/<sha256(runId)>/manifest.json
  *                              /checkpoints/000000.json, 000001.json, …   (immutable)
@@ -32,9 +35,34 @@ import type { DurabilityStore } from "./store.js";
  * its manifest and checkpoint 0 or does not exist at all.
  */
 const MAX_ENUMERATION = 10_000;
-const WriterLockSchema = z.object({ schemaVersion: z.literal(1), pid: z.number().int().positive(), token: z.string().min(8).max(64) }).strict();
+const token = z.string().min(8).max(64);
+const pid = z.number().int().positive();
+/**
+ * Version 1 is the lock of AAO 0.1.0-alpha.9 and earlier, which know no store
+ * version. They cannot read version 2 and refuse to write, so the lock stays
+ * in the store for good: a process that lets go of it only marks it released.
+ */
+const WriterLockSchema = z.union([
+  z.object({ schemaVersion: z.literal(1), pid, token }).strict(),
+  z.object({ schemaVersion: z.literal(2), pid, token }).strict(),
+  z.object({ schemaVersion: z.literal(2), released: z.literal(true), token }).strict(),
+]);
+const StoreMarkerSchema = z.object({ schemaVersion: z.literal(1), storeVersion: z.number().int().positive() }).strict();
+const MIGRATE = "npx aao store upgrade";
+
+/** Refuses a store of another version. An empty one has no version yet and gets it with its first write. */
+function assertStoreVersion(root: string): "current" | "empty" {
+  const found = readRecord(join(root, "store.json"), StoreMarkerSchema)?.storeVersion;
+  if (found === STORE_VERSION) return "current";
+  if (found === undefined && !["runs", "approvals"].some((name) => exists(join(root, name)) && listRecords(join(root, name)).length > 0)) return "empty";
+  throw wrongStoreVersion(found, MIGRATE);
+}
 
 export function createFileDurabilityStore(options: { root: string; access?: "readwrite" | "readonly" }): DurabilityStore {
+  return openFileStore(options).store;
+}
+
+function openFileStore(options: { root: string; access?: "readwrite" | "readonly" }, upgrading = false): { store: DurabilityStore; claimWriter: () => void } {
   if (typeof options?.root !== "string" || options.root.length === 0) throw new DurabilityError("DURABILITY_INVALID_INPUT");
   const readonly = options.access === "readonly";
   let root: string | undefined;
@@ -45,15 +73,17 @@ export function createFileDurabilityStore(options: { root: string; access?: "rea
         assertDirectory(root);
         if (exists(join(root, "runs"))) assertDirectory(join(root, "runs"));
         if (exists(join(root, "approvals"))) assertDirectory(join(root, "approvals"));
+        if (!upgrading) assertStoreVersion(root);
       }
     } else {
       mkdirSync(options.root, { recursive: true });
       root = realpathSync(options.root);
+      if (!upgrading) assertStoreVersion(root);
       ensureDirectory(join(root, "runs"));
       ensureDirectory(join(root, "approvals"));
     }
   } catch (error) {
-    throw new DurabilityError(durabilityCodeOf(error));
+    throw redact(error);
   }
   const runsDir = root === undefined ? undefined : join(root, "runs");
   const approvalsDir = root === undefined ? undefined : join(root, "approvals");
@@ -83,9 +113,15 @@ export function createFileDurabilityStore(options: { root: string; access?: "rea
   function claimWriter(): void {
     if (readonly) throw new DurabilityError("DURABILITY_INVALID_INPUT");
     if (root === undefined || runsDir === undefined) throw new DurabilityError("DURABILITY_INVALID_INPUT");
+    // Again before every write: the store can be upgraded while this process runs.
+    if (!upgrading) assertStoreVersion(root);
+    claimLock(root);
+    if (!upgrading && assertStoreVersion(root) === "empty") writeRecord(join(root, "store.json"), StoreMarkerSchema, { schemaVersion: 1, storeVersion: STORE_VERSION }, "create-if-absent");
+  }
+  function claimLock(root: string): void {
     const lockDir = join(root, ".writer.lock");
     const ownerPath = join(lockDir, "owner.json");
-    const record = { schemaVersion: 1 as const, pid: process.pid, token: randomUUID() };
+    const record = { schemaVersion: 2 as const, pid: process.pid, token: randomUUID() };
     const adopt = (): void => {
       mkdirSync(lockDir);
       writeRecord(ownerPath, WriterLockSchema, record, "create-if-absent");
@@ -104,9 +140,11 @@ export function createFileDurabilityStore(options: { root: string; access?: "rea
       } else {
         const existing = readRecord(ownerPath, WriterLockSchema);
         if (!existing) throw new DurabilityError("DURABILITY_CORRUPT_STATE");
-        if (existing.pid === process.pid) return;
-        const alive = processAlive(existing.pid);
-        if (alive !== false) throw new DurabilityError("DURABILITY_CONCURRENT_WRITER");
+        if ("pid" in existing) {
+          if (existing.pid === process.pid && existing.schemaVersion === 2) return;
+          if (existing.pid === process.pid) return writeRecord(ownerPath, WriterLockSchema, record, "replace");
+          if (processAlive(existing.pid) !== false) throw new DurabilityError("DURABILITY_CONCURRENT_WRITER");
+        }
         // Grave path is determined only by the dead owner's token so two
         // takers cannot both rename: the second hits EEXIST on a live lock
         // (or ENOENT if the source already moved). Unique graves would let
@@ -240,7 +278,7 @@ export function createFileDurabilityStore(options: { root: string; access?: "rea
     return join(approvalsDir, `${keyFor("approval", approvalId)}.json`);
   }
 
-  return Object.freeze({
+  const store = Object.freeze({
     approvals,
 
     createRun(manifest: RunManifest, initialCheckpoint: DurableCheckpoint): Promise<void> {
@@ -396,6 +434,41 @@ export function createFileDurabilityStore(options: { root: string; access?: "rea
       });
     },
   });
+  return { store, claimWriter };
+}
+
+/** Lets another process write. The lock itself stays, so that an AAO without store versions still cannot (ADR-055). */
+export function releaseFileStoreLock(root: string): void {
+  const path = join(root, ".writer.lock", "owner.json");
+  try {
+    const owner = readRecord(path, WriterLockSchema);
+    if (owner && "pid" in owner && owner.pid === process.pid) writeRecord(path, WriterLockSchema, { schemaVersion: 2, released: true, token: owner.token }, "replace");
+  } catch {
+    // Reading goes on. The next writer reports the lock that is still held.
+  }
+}
+
+/**
+ * Moves a store without a version to version 1 (ADR-055). The records are the
+ * same, so only the marker and the new lock are written. It refuses while
+ * another process holds the lock, and while Runs are not finished unless the
+ * operator accepts them.
+ */
+export async function upgradeFileStore(options: { root: string; allowWaiting?: boolean }): Promise<{ upgraded: boolean; unfinishedRunIds: readonly string[] }> {
+  let root: string;
+  try { root = realpathSync(options.root); assertDirectory(root); } catch (error) { throw redact(error); }
+  const path = join(root, "store.json");
+  const found = readRecord(path, StoreMarkerSchema)?.storeVersion;
+  if (found === STORE_VERSION) return { upgraded: false, unfinishedRunIds: [] };
+  if (found !== undefined) throw wrongStoreVersion(found, MIGRATE);
+  const runs = await listDurableRuns(openFileStore({ root, access: "readonly" }, true).store);
+  const unfinishedRunIds = runs.filter((run) => !["COMPLETED", "FAILED", "CANCELLED"].includes(run.status)).map((run) => run.runId);
+  if (unfinishedRunIds.length > 0 && !options.allowWaiting) return { upgraded: false, unfinishedRunIds };
+  try {
+    openFileStore({ root }, true).claimWriter();
+    writeRecord(path, StoreMarkerSchema, { schemaVersion: 1, storeVersion: STORE_VERSION }, "create-if-absent");
+  } catch (error) { throw redact(error); } finally { releaseFileStoreLock(root); }
+  return { upgraded: true, unfinishedRunIds };
 }
 
 /** Directory/file key for a validated identifier: domain-separated SHA-256 hex, so no identifier text reaches a path. */

@@ -58,7 +58,7 @@ export class Browser {
 }
 
 /** A hosted installation with two tenants, real processes, real Postgres, and doubles for the provider, the target systems, and the model. */
-export async function startHosted(project: ProjectName = "account-qualification") {
+export async function startHosted(project: ProjectName = "account-qualification", databaseUrl = inject("runtimeDatabaseUrl")) {
   const root = copyProject("aao-hosted-", project);
   const triage = project === "issue-triage";
   const [idp, model, port] = [await startIdentityProvider(), await startModelDouble(), await freePort()];
@@ -87,7 +87,6 @@ export async function startHosted(project: ProjectName = "account-qualification"
   manifest.requirements.environment = [triage ? "AAO_GITHUB_TOKEN" : "AAO_ESPOCRM_API_KEY"];
   writeFileSync(join(root, "aao.project.json"), JSON.stringify(manifest));
   const projectId = `project.${randomBytes(6).toString("hex")}`;
-  const databaseUrl = inject("runtimeDatabaseUrl");
   const env: Record<string, string> = {
     PATH: process.env.PATH!, HOME: process.env.HOME!, AAO_PROJECT_ROOT: root, AAO_AUTH_MODE: "hosted-oidc", AAO_HOSTED_CONFIG: file,
     AAO_DATABASE_URL: databaseUrl, AAO_DATABASE_PROJECT_ID: projectId, AAO_AUTH_SECRET: "a".repeat(40), TEST_OIDC_SECRET: CLIENT.secret, AAO_CONTROL_PLANE_PORT: String(port),

@@ -132,6 +132,7 @@ const MESSAGES: Record<DurabilityFailureCode, string> = {
   DURABILITY_RETRY_OUTCOME_UNKNOWN: "It could not be proven whether the write took effect; nothing was repeated.",
   DURABILITY_RETRY_UNPROTECTED: "The target system offers no version check or idempotency key, so AAO does not repeat this write by itself.",
   DURABILITY_LEASE_LOST: "This process no longer holds the Run's lease; nothing was stored.",
+  DURABILITY_STORE_VERSION: "The store belongs to another version of AAO; nothing was stored.",
   DURABILITY_RETRY_EXHAUSTED: "This write was already retried the maximum number of times; start a new Run.",
 };
 

@@ -158,7 +158,7 @@ export function backendOn(database: Database, { check, close }: Pick<DurableBack
           await database.write(job.runId, "scope", async () => undefined);
           return wanted;
         } catch (error) {
-          if (error instanceof DurabilityError && error.code === "DURABILITY_LEASE_LOST") throw error;
+          if (error instanceof DurabilityError && (error.code === "DURABILITY_LEASE_LOST" || error.code === "DURABILITY_STORE_VERSION")) throw error;
           // Never settle a job whose evidence is incomplete. The next attempt continues from what was stored.
           return wanted.state === "retry" || wanted.state === "release" ? wanted : { state: "retry" as const, code: "DURABILITY_IO_FAILED", delayMs: EVIDENCE_RETRY_MS };
         }

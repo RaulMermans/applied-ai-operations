@@ -1,12 +1,11 @@
 import { createHash, randomUUID } from "node:crypto";
 import { fingerprintApprovalSubject } from "@aao/approval";
-import { createFileDurabilityStore, type DurabilityStore, type DurableBackend, type DurableJobPayload, type DurableTransaction } from "@aao/durability";
+import { createFileDurabilityStore, isStoreVersionError, releaseFileStoreLock, type DurabilityStore, type DurableBackend, type DurableJobPayload, type DurableTransaction } from "@aao/durability";
 import { inspectProject, projectFile, type ProjectManifest } from "@aao/framework/project";
 import { compileWorkflowSource } from "@aao/workflow-dsl";
 import { RunIdSchema, type ApprovalFieldValue, type ApprovalProvenance, type JsonValue, type Principal } from "@aao/contracts";
 import { FRAMEWORK_PIN } from "./pin.js";
 import { consumeToken } from "../remote/ledger.js";
-import { releaseLocalWriterLock } from "./lock-release.js";
 import { loadTrustedHost, readWorkflowSource, type TrustedHost } from "./trusted-host.js";
 import type { StudioBoundIdentity } from "./session.js";
 
@@ -78,7 +77,7 @@ export async function withWriter<T>(storeRoot: string | undefined | (() => strin
       return await work();
     } finally {
       const root = typeof storeRoot === "function" ? storeRoot() : storeRoot;
-      if (root) releaseLocalWriterLock(root);
+      if (root) releaseFileStoreLock(root);
     }
   };
   const next = mutationTail.then(run, run);
@@ -125,7 +124,8 @@ export async function createStudioOperationRuntime(projectRoot: string): Promise
   let reviewer: TrustedHost | undefined;
   try {
     requester = await loadTrustedHost(projectRoot, manifest.host.entry);
-  } catch {
+  } catch (error) {
+    if (isStoreVersionError(error)) throw error;
     return disabled("Trusted requester host could not be loaded. Operational controls stay disabled until host.entry is a compiled createProjectHost module.");
   }
   if (manifest.host.reviewEntry) {
@@ -144,8 +144,10 @@ export async function createStudioOperationRuntime(projectRoot: string): Promise
   }
   if (backend) {
     try { await backend.check(); } catch (error) {
+      // Another version of AAO owns this store. Studio must not start beside it, not even to show it.
+      if (isStoreVersionError(error)) { await backend.close().catch(() => undefined); throw error; }
       // The backend stays attached, so inspection reports it as unavailable and never falls back to local files.
-      // Only a schema mismatch is a plain error. A driver error has a code, and its text is never shown.
+      // Only a wrong setup is a plain error. A driver error has a code, and its text is never shown.
       const reason = error instanceof Error && !("code" in error) ? error.message.slice(0, 200) : "The durable backend is not reachable. Start the database, then start Studio again.";
       return { ...disabled(reason), backend };
     }

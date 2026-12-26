@@ -20,13 +20,27 @@ async function main(): Promise<void> {
   const worker = new Worker(workerId);
 
   let stopJobs: () => Promise<void> = async () => undefined;
+  let exitCode = 0;
   let keepAlive: NodeJS.Timeout | undefined;
+  let shuttingDown = false;
+  const shutdown = async (signal: string): Promise<void> => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    log("shutting_down", { signal });
+    clearInterval(keepAlive);
+    try { await stopJobs(); } catch { log("shutdown_incomplete"); }
+    worker.stop();
+    log("stopped");
+    process.exit(exitCode);
+  };
+
   if (execution.projectRoot) {
     const root = resolve(execution.projectRoot);
     const project = loadAuthMode(process.env) === "hosted-oidc" ? await loadHostedWorkerProject(root, process.env) : await loadWorkerProject(root);
     await project.check();
     const runner = createJobRunner({
       backends: project.backends, workerId, log,
+      onWrongStoreVersion: () => { exitCode = 1; void shutdown("store_version"); },
       concurrency: execution.concurrency, pollMs: execution.pollMs, leaseMs: execution.leaseMs, heartbeatMs: execution.heartbeatMs,
       execute: async (job, tenantId) => {
         const host = await project.hostFor(job, tenantId);
@@ -53,17 +67,6 @@ async function main(): Promise<void> {
   worker.start();
   log("started", { environment: config.env, worker_id: worker.getWorkerId() });
 
-  let shuttingDown = false;
-  const shutdown = async (signal: string): Promise<void> => {
-    if (shuttingDown) return;
-    shuttingDown = true;
-    log("shutting_down", { signal });
-    clearInterval(keepAlive);
-    try { await stopJobs(); } catch { log("shutdown_incomplete"); }
-    worker.stop();
-    log("stopped");
-    process.exit(0);
-  };
   process.once("SIGINT", () => void shutdown("SIGINT"));
   process.once("SIGTERM", () => void shutdown("SIGTERM"));
 }

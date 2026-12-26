@@ -1,7 +1,7 @@
 import type { Pool } from "pg";
 import { DurabilityError, LOCAL_TENANT, TenantIdSchema, type ApiKeyRecord, type LoginAttempts, type MemberRole, type TenancyBackend, type TenantDirectory, type TenantMember, type TenantParticipant, type TenantScope } from "@aao/durability";
 import { backendOn, type PostgresBackendOptions } from "./backend.js";
-import { createDatabase, createPool, sqlStateOf, type Database, type Tx } from "./database.js";
+import { createDatabase, createPool, databaseFailure, type Database, type Tx } from "./database.js";
 import { assertSchema } from "./migrate.js";
 
 interface MemberRow { actor_id: string; roles: MemberRole[]; status: "active" | "disabled"; display_name: string | null; email: string | null; last_sign_in_at: Date }
@@ -109,14 +109,12 @@ export function createPostgresTenancy(options: PostgresBackendOptions): TenancyB
     await assertSchema(pool);
     try { await assertTenantIsolation(pool); } catch (error) {
       if (error instanceof Error && !("code" in error)) throw error;
-      onDatabaseError(sqlStateOf(error));
-      throw new DurabilityError("DURABILITY_IO_FAILED");
+      throw databaseFailure(error, onDatabaseError);
     }
   };
   const query = async <R extends object>(text: string, values: unknown[]) => {
     try { return await pool.query<R>(text, values); } catch (error) {
-      onDatabaseError(sqlStateOf(error));
-      throw new DurabilityError("DURABILITY_IO_FAILED");
+      throw databaseFailure(error, onDatabaseError);
     }
   };
   const logins: LoginAttempts = Object.freeze({

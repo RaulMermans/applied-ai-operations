@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 import { resolve } from "node:path";
 import { loadAuthMode, loadControlPlaneConfig } from "@aao/config";
-import { buildHostedOidcApp } from "./auth/hosted-app.js";
+import { WRONG_STORE_VERSION } from "@aao/durability-postgres";
+import { buildHostedOidcApp, type HostedApp } from "./auth/hosted-app.js";
 import { studioDistRoot } from "./studio/dist-root.js";
 
 const REMOTE_REQUEST_POLL_MS = 2_000;
@@ -15,21 +16,27 @@ async function main(): Promise<void> {
   const dist = studioDistRoot(process.cwd());
   if (!dist) throw new Error("Studio assets have not been built.");
   const { host, port } = loadControlPlaneConfig(process.env);
-  const hosted = await buildHostedOidcApp({ root: resolve(root), env: process.env, studioDistRoot: dist, onDatabaseError: (code) => log("database_error", { code }), onSignInRefused: (code) => log("sign_in_refused", { code }) });
-  await hosted.app.listen({ host, port });
+  const running: { hosted?: HostedApp; sender?: NodeJS.Timeout } = {};
   let sending: Promise<void> | undefined;
-  const sender = setInterval(() => { sending ??= hosted.sendWaiting().catch(() => undefined).finally(() => { sending = undefined; }); }, REMOTE_REQUEST_POLL_MS);
-  log("started", { mode: "hosted-oidc", host, port });
-
   let closing = false;
-  const shutdown = (): void => {
+  const shutdown = (exitCode: number): void => {
     if (closing) return;
     closing = true;
-    clearInterval(sender);
-    void Promise.resolve(sending).then(() => hosted.close()).then(() => process.exit(0), () => process.exit(1));
+    clearInterval(running.sender);
+    void Promise.resolve(sending).then(() => running.hosted?.close()).then(() => process.exit(exitCode), () => process.exit(1));
   };
-  process.once("SIGTERM", shutdown);
-  process.once("SIGINT", shutdown);
+  const onDatabaseError = (code: string): void => {
+    log("database_error", { code });
+    // The database was upgraded under this process, so nothing it does can be stored any more.
+    if (code === WRONG_STORE_VERSION) { log("shutting_down", { reason: "store_version" }); shutdown(1); }
+  };
+  const hosted = running.hosted = await buildHostedOidcApp({ root: resolve(root), env: process.env, studioDistRoot: dist, onDatabaseError, onSignInRefused: (code) => log("sign_in_refused", { code }) });
+  await hosted.app.listen({ host, port });
+  running.sender = setInterval(() => { sending ??= hosted.sendWaiting().catch(() => undefined).finally(() => { sending = undefined; }); }, REMOTE_REQUEST_POLL_MS);
+  log("started", { mode: "hosted-oidc", host, port });
+
+  process.once("SIGTERM", () => shutdown(0));
+  process.once("SIGINT", () => shutdown(0));
 }
 
 main().catch((error: unknown) => {

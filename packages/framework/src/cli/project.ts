@@ -1,3 +1,4 @@
+import { isStoreVersionError } from "@aao/durability";
 import { randomUUID } from "node:crypto";
 import { lstatSync, readFileSync } from "node:fs";
 import { extname } from "node:path";
@@ -38,7 +39,10 @@ export async function loadHost(root: string, manifest: ProjectManifest, entry: s
     const factory = (module as { createProjectHost?: unknown }).createProjectHost;
     if (typeof factory !== "function") throw new Error("missing factory");
     host = await factory();
-  } catch { throw new CliError("AAO_CLI_INTERNAL_ERROR", "trusted host failed to initialize; inspect local host code"); }
+  } catch (error) {
+    if (isStoreVersionError(error)) throw error;
+    throw new CliError("AAO_CLI_INTERNAL_ERROR", "trusted host failed to initialize; inspect local host code");
+  }
   try { return checkHost(host, manifest); } catch (reason) { throw new CliError("AAO_CLI_INVALID_OPTION", (reason as Error).message); }
 }
 

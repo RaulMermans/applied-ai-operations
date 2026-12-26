@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import pg, { type Pool, type PoolClient, type QueryResult, type QueryResultRow } from "pg";
-import { DurabilityError, durabilityCodeOf, type DurabilityFailureCode, type JobLease } from "@aao/durability";
+import { DurabilityError, STORE_VERSION, durabilityCodeOf, type DurabilityFailureCode, type JobLease } from "@aao/durability";
 import type { AuditRecorder, TraceRecorder } from "@aao/observability";
 import type { ApprovalBuffer } from "./approvals.js";
 
@@ -44,6 +44,8 @@ export function createPool(options: PoolOptions): Pool {
     lock_timeout: 10_000,
     idle_in_transaction_session_timeout: 10_000,
     application_name: "aao",
+    // The database compares this with its own version before every write (ADR-055).
+    onConnect: async (client) => { await client.query("SELECT set_config('aao.store_version', $1, false)", [String(STORE_VERSION)]); },
   });
   // An idle connection that the server closed is replaced on next use. Without a listener it would end the process.
   pool.on("error", (error) => options.onDatabaseError?.(sqlStateOf(error)));
@@ -54,6 +56,15 @@ export const sqlStateOf = (error: unknown): string => {
   const code = (error as { code?: unknown } | null)?.code;
   return typeof code === "string" && /^[A-Z0-9_]{1,32}$/.test(code) ? code : "UNKNOWN";
 };
+
+/** What the trigger of migration 3 raises when this process has another store version than the database. */
+export const WRONG_STORE_VERSION = "AAOSV";
+/** No driver text leaves this package: a database failure becomes a redacted `DurabilityError`. */
+export function databaseFailure(error: unknown, onDatabaseError: (sqlState: string) => void): DurabilityError {
+  const state = sqlStateOf(error);
+  onDatabaseError(state);
+  return new DurabilityError(state === WRONG_STORE_VERSION ? "DURABILITY_STORE_VERSION" : "DURABILITY_IO_FAILED");
+}
 
 const ACTIVE_LEASE = "tenant_id = $1 AND job_id = $2 AND worker_id = $3 AND lease_epoch = $4 AND state = 'leased' AND lease_expires_at > clock_timestamp()";
 export const leaseValues = (tenantId: string, lease: JobLease): unknown[] => [tenantId, dbJobId(lease.jobId), lease.workerId, lease.leaseEpoch];
@@ -70,12 +81,10 @@ export function dbJobId(jobId: string): string {
 export function createDatabase(pool: Pool, tenantId: string, projectId: string, onDatabaseError: (sqlState: string) => void = () => undefined) {
   const scopes = new AsyncLocalStorage<Scope>();
 
-  /** No driver text leaves this module: a database failure becomes a redacted `DurabilityError`. */
   async function guarded<T>(work: () => Promise<T>): Promise<T> {
     try { return await work(); } catch (error) {
       if (error instanceof DurabilityError) throw error;
-      onDatabaseError(sqlStateOf(error));
-      throw new DurabilityError("DURABILITY_IO_FAILED");
+      throw databaseFailure(error, onDatabaseError);
     }
   }
   /** One connection runs one statement at a time, so concurrent callers queue here. */
@@ -150,7 +159,7 @@ export function createDatabase(pool: Pool, tenantId: string, projectId: string, 
       // The rollback also undid Approvals and evidence that memory still counts as stored, so this scope is over.
       // A refused write, such as a conflict, is the exception: it is the caller's answer, and nothing was undone.
       const code = durabilityCodeOf(error);
-      if (touched.value || (error instanceof DurabilityError && (code === "DURABILITY_LEASE_LOST" || code === "DURABILITY_IO_FAILED"))) scope.state.failed ??= code;
+      if (touched.value || (error instanceof DurabilityError && (code === "DURABILITY_LEASE_LOST" || code === "DURABILITY_IO_FAILED" || code === "DURABILITY_STORE_VERSION"))) scope.state.failed ??= code;
       throw error;
     }
   }
