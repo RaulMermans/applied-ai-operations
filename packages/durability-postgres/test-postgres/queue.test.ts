@@ -198,3 +198,27 @@ describe("migrations", () => {
     }
   });
 });
+
+describe("a lost connection", () => {
+  it("between two statements of a transaction fails that transaction only, not the process", async () => {
+    const backend = backendFor(newProject());
+    const uncaught: unknown[] = [];
+    const listener = (error: unknown) => { uncaught.push(error); };
+    const others = process.listeners("uncaughtException");
+    process.removeAllListeners("uncaughtException").on("uncaughtException", listener);
+    try {
+      const cut = backend.transact({ runId: "run.a" }, async (transaction) => {
+        // This transaction holds the Run's lock and sends nothing, as while a model or a target system answers.
+        await sql.query("SELECT pg_terminate_backend(pid) FROM pg_locks WHERE locktype = 'advisory' AND granted AND database = (SELECT oid FROM pg_database WHERE datname = current_database())");
+        await new Promise((done) => setTimeout(done, 200));
+        return transaction.activeJobs();
+      });
+      expect(await codeOf(cut)).toBe("DURABILITY_IO_FAILED");
+      expect(uncaught).toEqual([]);
+    } finally {
+      process.removeListener("uncaughtException", listener);
+      for (const other of others) process.on("uncaughtException", other);
+    }
+    expect((await enqueue(backend, "run.a")).runId).toBe("run.a");
+  });
+});

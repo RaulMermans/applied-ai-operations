@@ -8,8 +8,8 @@ import { WORKFLOW, claim, codeOf, databaseUrl, enqueue, leased, sql } from "./su
 
 const setVersion = (pool: pg.Pool, version: number) => pool.query("UPDATE aao.store_meta SET store_version = $1", [version]);
 const contents = async (pool: pg.Pool) => (await pool.query("SELECT (SELECT count(*) FROM aao.runs)::int AS runs, (SELECT count(*) FROM aao.jobs)::int AS jobs, (SELECT count(*) FROM aao.job_events)::int AS events, (SELECT count(*) FROM aao.audit_events)::int AS audit")).rows[0] as unknown;
-const checkpoint = (pool: pg.Pool, runId: string, status: string) => pool.query("INSERT INTO aao.runs (tenant_id, project_id, run_id, manifest) VALUES ('default', 'p', $1, '{}')", [runId])
-  .then(() => pool.query("INSERT INTO aao.checkpoints (tenant_id, project_id, run_id, sequence, checkpoint) VALUES ('default', 'p', $1, 0, $2)", [runId, JSON.stringify({ executionSnapshot: { run: { status } } })]));
+const checkpoint = (pool: pg.Pool, runId: string, status: string, approvalId?: string) => pool.query("INSERT INTO aao.runs (tenant_id, project_id, run_id, manifest) VALUES ('default', 'p', $1, '{}')", [runId])
+  .then(() => pool.query("INSERT INTO aao.checkpoints (tenant_id, project_id, run_id, sequence, checkpoint) VALUES ('default', 'p', $1, 0, $2)", [runId, JSON.stringify({ executionSnapshot: { run: { status }, ...(approvalId ? { wait: { referenceId: approvalId } } : {}) } })]));
 
 describe("the store version (ADR-055)", () => {
   it("the same version starts, claims, and writes, for the local and for the hosted runtime", () => withDatabase(async ({ url, pool, role, runtimeUrl }) => {
@@ -103,6 +103,10 @@ describe("the upgrade needs a store that nobody is working on", () => {
       await pool.query("UPDATE aao.jobs SET state = 'done'");
       await expect(migrate(owner)).rejects.toThrow("1 Runs are not finished (run.waits)");
       expect((await pool.query("SELECT max(version)::int AS version, to_regclass('aao.store_meta') AS meta FROM aao.schema_migrations")).rows).toEqual([{ version: 2, meta: null }]);
+      // A second Run waits too, but a reviewer rejected it. It does not count.
+      await checkpoint(pool, "run.rejected", "WAITING_FOR_APPROVAL", "approval.no");
+      await pool.query("INSERT INTO aao.approvals (tenant_id, project_id, approval_id, run_id, status, approval) SELECT tenant_id, project_id, 'approval.no', run_id, 'rejected', '{}' FROM aao.runs WHERE run_id = 'run.rejected'");
+      await expect(migrate(owner)).rejects.toThrow("1 Runs are not finished (run.waits)");
       expect(await migrate(owner, undefined, { allowWaiting: true })).toEqual({ applied: [3], version: 3 });
       expect((await pool.query("SELECT count(*)::int AS open FROM pg_class WHERE relnamespace = 'aao'::regnamespace AND relrowsecurity AND NOT relforcerowsecurity")).rows).toEqual([{ open: 0 }]);
     } finally { await owner.end(); }

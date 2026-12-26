@@ -88,6 +88,15 @@ describe("the upgrade of a file store", () => {
     expect(await upgradeFileStore({ root })).toEqual({ upgraded: false, unfinishedRunIds: [] });
   });
 
+  it("does not wait for a Run that a reviewer rejected", async () => {
+    const root = await unversionedStore();
+    const folder = join(root, "approvals");
+    const [file] = readdirSync(folder);
+    const record = JSON.parse(readFileSync(join(folder, file!), "utf8")) as { requestedAt: string };
+    writeFileSync(join(folder, file!), JSON.stringify({ ...record, status: "rejected", resolvedAt: record.requestedAt, resolvedBy: { id: "user.bob", type: "user" } }));
+    expect(await upgradeFileStore({ root })).toEqual({ upgraded: true, unfinishedRunIds: [] });
+  });
+
   it("refuses while another process holds the lock, and refuses a newer store", async () => {
     const root = await unversionedStore();
     const other = spawn("sleep", ["30"]);

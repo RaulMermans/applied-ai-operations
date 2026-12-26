@@ -3,7 +3,7 @@ import type pg from "pg";
 import { inject } from "vitest";
 import { createPool } from "../src/index.js";
 
-/** A database of its own, for tests that change its version. */
+/** A database of its own, for tests that change its version or cut its connections. */
 export async function withDatabase(work: (at: { url: string; pool: pg.Pool; role: string; runtimeUrl: string }) => Promise<void>): Promise<void> {
   const name = `aao_version_${randomBytes(4).toString("hex")}`;
   const databaseUrl = inject("databaseUrl");

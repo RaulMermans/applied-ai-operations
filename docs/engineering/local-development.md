@@ -68,6 +68,8 @@ The tests for this mode need a database too, and fail without one. They create a
 AAO_TEST_DATABASE_URL=postgres://aao:local-development-only@127.0.0.1:54320/aao pnpm test:postgres
 ```
 
+`pnpm test:soak` needs the same variable. It runs both example Workflows for about a minute while processes die and target systems fail. See [what it checks and how to make it longer](../testing/security-regressions.md#all-of-it-at-once).
+
 `pnpm check` never needs a database.
 
 ## Tests

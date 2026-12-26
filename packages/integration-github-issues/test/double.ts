@@ -18,6 +18,8 @@ export async function startGitHubDouble(repository = "acme/widgets", token = TOK
     refused: 0,
     /** The next answers, by `METHOD kind`, for example `POST comments`. */
     faults: new Map<string, Fault[]>(),
+    /** Decides per request and before `faults`, for tests with many issues. */
+    plan: undefined as ((key: string, issue: number) => Fault | undefined) | undefined,
   };
   const fail = (key: string, ...faults: Fault[]) => { state.faults.set(key, [...(state.faults.get(key) ?? []), ...faults]); };
   const count = (key: string) => state.requests.filter((item) => `${item.method} ${kindOf(item.path)}` === key).length;
@@ -69,7 +71,7 @@ export async function startGitHubDouble(repository = "acme/widgets", token = TOK
       const body = await read(request);
       state.requests.push({ method, path: request.url!, authorization: request.headers.authorization, ...(body === undefined ? {} : { body }) });
       if (request.headers.authorization !== `Bearer ${token}`) { state.refused += 1; return send(response, 401, { message: "Bad credentials" }); }
-      const fault = state.faults.get(`${method} ${kind}`)?.shift();
+      const fault = state.plan?.(`${method} ${kind}`, Number(/\/issues\/(\d+)/.exec(url.pathname)?.[1])) ?? state.faults.get(`${method} ${kind}`)?.shift();
       if (fault) {
         if (fault.apply) handle(method, url, kind, body);
         if (fault.delayMs) await new Promise((done) => setTimeout(done, fault.delayMs));

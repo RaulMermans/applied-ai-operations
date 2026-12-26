@@ -43,6 +43,9 @@ describe("hosted read-only fixture boundary", () => {
     // 503 only when the frontend has not been built; access is never refused.
     expect([200, 503]).toContain(page.statusCode);
     const runs = await app.inject("/api/v1/studio/runs");
+    const statuses = (runs.json().runs as { status: string }[]).map((run) => run.status);
+    expect(statuses).toContain("WAITING_FOR_APPROVAL");
+    expect(statuses).not.toContain("WAITING");
     const runId = runs.json().runs[0].runId as string;
     const detail = await app.inject(`/api/v1/studio/runs/${runId}`);
     expect(detail.statusCode).toBe(200);

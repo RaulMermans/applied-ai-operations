@@ -44,8 +44,13 @@ export function createPool(options: PoolOptions): Pool {
     lock_timeout: 10_000,
     idle_in_transaction_session_timeout: 10_000,
     application_name: "aao",
-    // The database compares this with its own version before every write (ADR-055).
-    onConnect: async (client) => { await client.query("SELECT set_config('aao.store_version', $1, false)", [String(STORE_VERSION)]); },
+    onConnect: async (client) => {
+      // The pool listens only while a connection is idle. One that breaks between two statements of a transaction would end
+      // the process. The next statement fails anyway, and the pool replaces the connection.
+      client.on("error", () => undefined);
+      // The database compares this with its own version before every write (ADR-055).
+      await client.query("SELECT set_config('aao.store_version', $1, false)", [String(STORE_VERSION)]);
+    },
   });
   // An idle connection that the server closed is replaced on next use. Without a listener it would end the process.
   pool.on("error", (error) => options.onDatabaseError?.(sqlStateOf(error)));

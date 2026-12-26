@@ -55,9 +55,13 @@ async function assertDrained(client: PoolClient, allowWaiting: boolean): Promise
   const forced = tables.filter((table) => table.forced).map((table) => table.name);
   for (const name of forced) await client.query(`ALTER TABLE ${name} NO FORCE ROW LEVEL SECURITY`);
   const { rows: jobs } = await client.query<{ run_id: string }>("SELECT run_id FROM aao.jobs WHERE state IN ('queued', 'leased') ORDER BY job_id");
+  // A rejected Run keeps waiting until someone resumes it, and then it can only fail. Nothing is lost if nobody does.
   const { rows: runs } = await client.query<{ run_id: string }>(`SELECT run_id FROM (
-      SELECT DISTINCT ON (tenant_id, project_id, run_id) run_id, checkpoint #>> '{executionSnapshot,run,status}' AS status FROM aao.checkpoints ORDER BY tenant_id, project_id, run_id, sequence DESC
-    ) AS latest WHERE status IS NULL OR status NOT IN ('COMPLETED', 'FAILED', 'CANCELLED') ORDER BY run_id`);
+      SELECT DISTINCT ON (tenant_id, project_id, run_id) tenant_id, project_id, run_id, checkpoint #>> '{executionSnapshot,run,status}' AS status, checkpoint #>> '{executionSnapshot,wait,referenceId}' AS approval_id
+      FROM aao.checkpoints ORDER BY tenant_id, project_id, run_id, sequence DESC
+    ) AS latest WHERE (status IS NULL OR status NOT IN ('COMPLETED', 'FAILED', 'CANCELLED'))
+      AND NOT EXISTS (SELECT 1 FROM aao.approvals a WHERE a.tenant_id = latest.tenant_id AND a.project_id = latest.project_id AND a.approval_id = latest.approval_id AND a.status = 'rejected' AND latest.status = 'WAITING_FOR_APPROVAL')
+    ORDER BY run_id`);
   for (const name of forced) await client.query(`ALTER TABLE ${name} FORCE ROW LEVEL SECURITY`);
   const list = (rows: readonly { run_id: string }[]) => `${rows.slice(0, LISTED_RUNS).map((row) => row.run_id).join(", ")}${rows.length > LISTED_RUNS ? ", …" : ""}`;
   if (jobs.length > 0) throw new Error(`${jobs.length} jobs are queued or running (${list(jobs)}). Let the workers of the old version finish them, stop every AAO process, then migrate again. Nothing was changed.`);

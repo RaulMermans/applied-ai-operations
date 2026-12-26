@@ -17,6 +17,8 @@
     "lint": "eslint . --max-warnings=0",
     "test": "vitest run",
     "test:postgres": "vitest run -c vitest.postgres.config.ts",
+    "smoke:hosted-demo": "node scripts/smoke-hosted-demo.mjs",
+    "test:soak": "vitest run -c vitest.soak.config.ts",
     "test:watch": "vitest",
     "build": "pnpm -r --if-present run build",
     "build:framework": "pnpm --silent --filter \"@aao/framework...\" run build 1>&2",

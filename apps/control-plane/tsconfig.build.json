@@ -6,6 +6,6 @@
     "rootDir": "src",
     "declaration": true
   },
-  "exclude": ["test/**", "test-postgres/**"],
+  "exclude": ["test/**", "test-postgres/**", "test-soak/**"],
   "files": []
 }

@@ -30,7 +30,8 @@ on:
 # skipped when CI=true. The `postgres` job is separate (Sprint 43, ADR-051):
 # it runs the multi-worker suite against a real Postgres, with real processes,
 # and fails if there is no database. It also runs hosted sign-in and tenant
-# isolation (Sprint 44, ADR-052) against a local OIDC provider double.
+# isolation (Sprint 44, ADR-052) against a local OIDC provider double. The
+# `soak` job (Sprint 47) prints its seed; a failed run is not tried again.
 # Nothing in `verify` needs a database.
 jobs:
   verify:
@@ -86,6 +87,9 @@ jobs:
       - name: Eval aliases without a prior build (deletes the framework closure's dist/)
         run: pnpm --filter @aao/framework smoke:no-build
 
+      - name: Public demo, started with the container's own command
+        run: pnpm smoke:hosted-demo
+
       - name: Local V1 release qualification (flagship smokes, proofs, security, consumer)
         run: pnpm release:verify:local-v1
 
@@ -127,5 +131,46 @@ jobs:
 
       - name: Multi-worker runtime, tenant isolation, and hosted OIDC sign-in on Postgres
         run: pnpm test:postgres
+        env:
+          AAO_TEST_DATABASE_URL: postgres://postgres:ci-only@127.0.0.1:5432/postgres
+
+  soak:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16.10-alpine@sha256:029660641a0cfc575b14f336ba448fb8a75fd595d42e1fa316b9fb4378742297
+        env:
+          POSTGRES_PASSWORD: ci-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.26.0
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm build
+
+      - name: Both Workflows, three tenants, and six workers, while processes die and targets fail
+        run: pnpm test:soak
         env:
           AAO_TEST_DATABASE_URL: postgres://postgres:ci-only@127.0.0.1:5432/postgres

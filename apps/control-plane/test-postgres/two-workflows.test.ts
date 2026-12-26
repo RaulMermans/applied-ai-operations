@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { startHosted, tokenOf, type Browser, type Hosted, type TenantName } from "./hosted.js";
+import { startHosted, tokenOf, type Browser, type Hosted } from "./hosted.js";
 import { repositoryFile } from "../../worker/test-postgres/harness.js";
 
 /**
@@ -12,14 +12,15 @@ import { repositoryFile } from "../../worker/test-postgres/harness.js";
  */
 let crm: Hosted;
 let github: Hosted;
-type People = Record<TenantName, { requester: Browser; reviewer: Browser }>;
+type Tenant = "acme" | "globex";
+type People = Record<Tenant, { requester: Browser; reviewer: Browser }>;
 let crmPeople: People;
 let githubPeople: People;
 const TENANTS = ["acme", "globex"] as const;
 const NUMBERS = [11, 12, 13];
 
 async function people(hosted: Hosted): Promise<People> {
-  const of = async (tenant: TenantName) => {
+  const of = async (tenant: Tenant) => {
     hosted.person(`req-${tenant}`, tenant, "requester", "reviewer");
     hosted.person(`rev-${tenant}`, tenant, "reviewer");
     return { requester: await hosted.signIn(`req-${tenant}`), reviewer: await hosted.signIn(`rev-${tenant}`) };
@@ -40,7 +41,7 @@ afterAll(() => Promise.all([crm?.stop(), github?.stop()]));
 
 describe("both Workflows for two tenants at the same time", () => {
   it("every Run completes once, with its own tenant's data, credential, requester, and evidence", async () => {
-    const approve = async (hosted: Hosted, tenant: TenantName, who: People[TenantName], runId: string, changes?: object[]) => {
+    const approve = async (hosted: Hosted, tenant: Tenant, who: People[Tenant], runId: string, changes?: object[]) => {
       const { approvalId, expectedFingerprint } = await hosted.waiting(tenant, runId);
       const { text } = await who.reviewer.studio(`/runs/${runId}/workspace`);
       expect(text).toContain(`secret of ${tenant}`);
@@ -52,8 +53,8 @@ describe("both Workflows for two tenants at the same time", () => {
       await hosted.reaches(tenant, runId, "COMPLETED");
       return runId;
     };
-    const crmRuns = (tenant: TenantName) => Promise.all(["acc002", "acc003", "acc004"].map(async (account) => approve(crm, tenant, crmPeople[tenant], await crm.start(crmPeople[tenant].requester, account))));
-    const githubRuns = (tenant: TenantName) => Promise.all(NUMBERS.map(async (number) => approve(github, tenant, githubPeople[tenant], await github.startIssue(githubPeople[tenant].requester, tenant, number),
+    const crmRuns = (tenant: Tenant) => Promise.all(["acc002", "acc003", "acc004"].map(async (account) => approve(crm, tenant, crmPeople[tenant], await crm.start(crmPeople[tenant].requester, account))));
+    const githubRuns = (tenant: Tenant) => Promise.all(NUMBERS.map(async (number) => approve(github, tenant, githubPeople[tenant], await github.startIssue(githubPeople[tenant].requester, tenant, number),
       [{ path: "arguments.priority", value: "p0" }, { path: "arguments.labels", value: ["bug", "security"] }, { path: "arguments.commentBody", value: `Edited by ${tenant} for ${number}.` }])));
     const [crmAcme, crmGlobex, githubAcme, githubGlobex] = await Promise.all([crmRuns("acme"), crmRuns("globex"), githubRuns("acme"), githubRuns("globex")]);
 

@@ -15,8 +15,10 @@ type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-ex
 export interface Reply { status: number; body: Json; text: string; headers: Headers }
 export interface RemoteRequest { runId: string; approvalId: string; payloadDigest: string; reviewerId: string; requestedBy: string; tenant?: { id: string }; callback?: unknown; links: { approve: string; reject: string } }
 
-const TENANTS = ["acme", "globex"] as const;
-export type TenantName = (typeof TENANTS)[number];
+export type TenantName = "acme" | "globex" | "initech";
+const REPOSITORIES: Record<TenantName, string> = { acme: "acme/widgets", globex: "globex/gears", initech: "initech/reports" };
+/** One double of a kind for each tenant. */
+const each = async <T>(tenants: readonly TenantName[], make: (tenant: TenantName) => Promise<T>) => Object.fromEntries(await Promise.all(tenants.map(async (tenant) => [tenant, await make(tenant)]))) as Record<TenantName, T>;
 
 /** A browser: it keeps cookies, does not follow redirects by itself, and sends the page's origin with a mutation. */
 export class Browser {
@@ -57,17 +59,18 @@ export class Browser {
   }
 }
 
-/** A hosted installation with two tenants, real processes, real Postgres, and doubles for the provider, the target systems, and the model. */
-export async function startHosted(project: ProjectName = "account-qualification", databaseUrl = inject("runtimeDatabaseUrl")) {
+/** A hosted installation with several tenants, real processes, real Postgres, and doubles for the provider, the target systems, and the model. */
+export async function startHosted(project: ProjectName = "account-qualification", databaseUrl = inject("runtimeDatabaseUrl"), { tenants: TENANTS = ["acme", "globex"], accounts = 9 }: { tenants?: readonly TenantName[]; accounts?: number } = {}) {
   const root = copyProject("aao-hosted-", project);
   const triage = project === "issue-triage";
   const [idp, model, port] = [await startIdentityProvider(), await startModelDouble(), await freePort()];
   const origin = `http://127.0.0.1:${port}`;
-  const crm = { acme: await startEspoDouble("key-of-acme"), globex: await startEspoDouble("key-of-globex") };
-  const github = { acme: await startGitHubDouble("acme/widgets", "token-of-acme"), globex: await startGitHubDouble("globex/gears", "token-of-globex") };
+  const crm = await each(TENANTS, (id) => startEspoDouble(`key-of-${id}`));
+  const github = await each(TENANTS, (id) => startGitHubDouble(REPOSITORIES[id], `token-of-${id}`));
   if (triage) model.state.next = modelAnswer(TRIAGE_DRAFT);
-  const hook = { acme: await startWebhookDouble(), globex: await startWebhookDouble() };
-  for (const name of TENANTS) for (let index = 2; index <= 9; index += 1) crm[name].state.others[`acc00${index}`] = { ...crm[name].state.account, id: `acc00${index}` };
+  const hook = await each(TENANTS, () => startWebhookDouble());
+  const accountIds = Array.from({ length: accounts }, (_, index) => `acc${String(index + 1).padStart(3, "0")}`);
+  for (const name of TENANTS) for (const id of accountIds.slice(1)) crm[name].state.others[id] = { ...crm[name].state.account, id };
   const roles = Object.fromEntries(["viewer", "requester", "reviewer", "admin"].map((role) => [role, [`aao-${role}`]]));
   const config = {
     schemaVersion: 1, publicOrigin: origin,
@@ -91,7 +94,7 @@ export async function startHosted(project: ProjectName = "account-qualification"
     PATH: process.env.PATH!, HOME: process.env.HOME!, AAO_PROJECT_ROOT: root, AAO_AUTH_MODE: "hosted-oidc", AAO_HOSTED_CONFIG: file,
     AAO_DATABASE_URL: databaseUrl, AAO_DATABASE_PROJECT_ID: projectId, AAO_AUTH_SECRET: "a".repeat(40), TEST_OIDC_SECRET: CLIENT.secret, AAO_CONTROL_PLANE_PORT: String(port),
     ...Object.fromEntries(TENANTS.flatMap((id) => Object.entries({
-      AAO_EXECUTION_MODE: "live", AAO_ESPOCRM_BASE_URL: crm[id].url, AAO_ESPOCRM_API_KEY: `key-of-${id}`, AAO_ESPOCRM_ALLOWED_ACCOUNT_IDS: Array.from({ length: 9 }, (_, index) => `acc00${index + 1}`).join(","),
+      AAO_EXECUTION_MODE: "live", AAO_ESPOCRM_BASE_URL: crm[id].url, AAO_ESPOCRM_API_KEY: `key-of-${id}`, AAO_ESPOCRM_ALLOWED_ACCOUNT_IDS: accountIds.join(","),
       AAO_GITHUB_API_URL: github[id].url, AAO_GITHUB_TOKEN: `token-of-${id}`, AAO_GITHUB_ALLOWED_REPOSITORIES: github[id].repository,
       AAO_MODEL_PROVIDER: "ollama", AAO_OLLAMA_BASE_URL: model.url, AAO_OLLAMA_MODEL: "double", HOOK_URL: hook[id].url, HOOK_SECRET: `hook-secret-${id}`.padEnd(32, "x"),
     }).map(([name, value]) => [`${id.toUpperCase()}_${name}`, value]))),
@@ -103,8 +106,12 @@ export async function startHosted(project: ProjectName = "account-qualification"
     return program;
   };
   const SERVER = "apps/control-plane/dist/hosted-oidc-server.js";
-  const server = launch(SERVER);
-  await until("the hosted control plane", () => { if (server.child.exitCode !== null) throw new Error(server.output); return server.events("started").length > 0; });
+  const startServer = async () => {
+    const program = launch(SERVER);
+    await until("the hosted control plane", () => { if (program.child.exitCode !== null) throw new Error(program.output); return program.events("started").length > 0; });
+    return program;
+  };
+  const server = await startServer();
 
   const tenancy = createPostgresTenancy({ connectionString: databaseUrl, projectId, poolSize: 2 });
   const person = (name: string, tenant: TenantName, ...own: string[]) => { idp.state.people[name] = { sub: `sub-${name}`, name, email: `${name}@example.test`, org: `org-${tenant}`, groups: own.map((role) => `aao-${role}`) }; };
@@ -121,9 +128,9 @@ export async function startHosted(project: ProjectName = "account-qualification"
   const backend = (tenant: TenantName) => tenancy.forTenant(tenant).backend;
   const messages = (tenant: TenantName) => hook[tenant].state.received.map((item) => JSON.parse(item.body) as RemoteRequest);
   return {
-    origin, idp, crm, github, hook, model, env, root, projectId, server, tenancy, person, signIn, backend, messages, launch, SERVER,
-    async startWorker(name: string) {
-      const worker = launch("apps/worker/dist/main.js", { AAO_WORKER_ID: name, AAO_WORKER_POLL_MS: "50", AAO_WORKER_RETRY_BASE_MS: "100", AAO_WORKER_RETRY_MAX_MS: "500" });
+    origin, idp, crm, github, hook, model, env, root, projectId, server, tenancy, person, signIn, backend, messages, launch, startServer, accountIds, SERVER,
+    async startWorker(name: string, extra: Record<string, string> = {}) {
+      const worker = launch("apps/worker/dist/main.js", { AAO_WORKER_ID: name, AAO_WORKER_POLL_MS: "50", AAO_WORKER_RETRY_BASE_MS: "100", AAO_WORKER_RETRY_MAX_MS: "500", ...extra });
       await until(`worker ${name}`, () => { if (worker.child.exitCode !== null) throw new Error(worker.output); return worker.events("started").length > 0; });
       return worker;
     },

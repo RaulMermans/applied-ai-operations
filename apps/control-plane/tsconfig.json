@@ -6,7 +6,8 @@
   "include": [
     "src",
     "test",
-    "test-postgres"
+    "test-postgres",
+    "test-soak"
   ],
   "files": [
     "../../packages/durability-postgres/test-postgres/setup.ts"

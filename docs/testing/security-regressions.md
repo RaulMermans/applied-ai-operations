@@ -1,6 +1,6 @@
 # Security regression testing
 
-The Sprint 29 security suite lives in [`examples/security-hardening`](../../examples/security-hardening) (ADR-034). One scenario module (`src/scenarios.ts`) is executed three ways:
+The Sprint 29 security suite lives in [`examples/security-hardening`](../../examples/security-hardening) (ADR-034). One scenario module (`src/scenarios.ts`) is executed in these ways:
 
 | Command | What it runs |
 |---|---|
@@ -121,9 +121,48 @@ The cases were checked against reintroduced defects. Each mutation below makes i
 | `audit.admission-denial-is-not-tool-denial` | authorization | Company admission refusal fabricates no Tool-access Audit event |
 | `audit.sink-failure-does-not-bypass-or-duplicate` | authorization | Throwing Audit sink does not bypass Governance or duplicate drafts |
 
+## Hosted mode, remote approvals, and workers
+
+These boundaries came with Sprints 40 to 47. Their tests are not part of `examples/security-hardening`, because most of them need a real Postgres and real processes. `pnpm test` runs those without a database, `pnpm test:postgres` the others. The identity provider, the CRM, GitHub, and the model are local doubles.
+
+| Boundary | What is attacked | Test |
+|---|---|---|
+| Sign-in | Forged, expired, and foreign ID tokens; wrong state, replayed answer, wrong PKCE verifier; no tenant or role; open redirect; copied cookie | `apps/control-plane/test-postgres/sign-in.test.ts` |
+| Roles and API keys | Every role on every action, missing CSRF token, other origin or host, claimed identity, revoked, expired, changed, and foreign keys | `apps/control-plane/test-postgres/privileges.test.ts` |
+| Tenants over HTTP | Another tenant's identifiers on every read and action, with claimed headers, on shared connections | `apps/control-plane/test-postgres/isolation.test.ts`, `two-workflows.test.ts` |
+| Tenants in the database | No tenant, another tenant, a role that owns the tables or bypasses row-level security, queries without the policies | `packages/durability-postgres/test-postgres/tenancy.test.ts` |
+| Remote approvals | Forged, altered, expired, used, and stolen links; concurrent callbacks; self-approval; a disabled reviewer | `examples/account-qualification/test/remote-approvals.test.ts`, `apps/control-plane/test-postgres/approvals.test.ts` |
+| Edited approvals, Workspace, Outbox | Locked fields, unlisted values, undeclared and oversized files, another Run's Workspace, hostile text | `packages/approval/test`, `packages/contracts/test/case-workspace.test.ts`, `apps/studio/test/remote-resume.test.tsx` |
+| Leases and crashes | A killed, a paused, and a late worker; a lost answer; a target without protection; a lost database connection | `apps/worker/test-postgres`, `packages/durability-postgres/test-postgres/queue.test.ts` |
+| GitHub | Unlisted repositories, hostile search words, an unsafe address, a changed or doubled marker | `packages/integration-github-issues/test` |
+| Corrections export | Credentials and people in a case, a tenant that did not agree, evidence that the Audit does not prove | `apps/control-plane/test/corrections.test.ts`, `two-workflows.test.ts` |
+| Store version | A newer, older, and unversioned store; an upgrade during work; the code of an earlier version | `packages/durability-postgres/test-postgres/store-version.test.ts`, `packages/durability/test/store-version.test.ts`, `apps/control-plane/test-postgres/store-version.test.ts` |
+| Public demo | Every changing method, spoofed cookies, remote approval settings; the container's own start command | `apps/control-plane/test/hosted-demo.test.ts`, `pnpm smoke:hosted-demo` |
+
+### All of it at once
+
+`pnpm test:soak` runs both Workflows for three tenants with six workers on a real Postgres. Meanwhile it kills and replaces workers, restarts both control planes, cuts every database connection, and lets the target systems answer 429 and 503, lose answers, or write nothing. Every Approval that waits is first attacked by a stranger from another tenant, with a stale proposal, and with a stolen and a forged link. At the end it checks:
+
+1. No target got a write twice, none without an Approval, and none was repeated without a person where the target cannot refuse a second copy.
+2. No approved Run is left behind. Nobody presses "resume" in this suite.
+3. No tenant sees another. Every Audit chain is whole, has one event for each takeover and stop that the database counted, and its digests match the decisions and edits.
+4. Every process ends with exit code 0 on `SIGTERM`, and no connection and no lease is left. A process that ends by itself fails the run.
+
+| Variable | Meaning |
+|---|---|
+| `AAO_TEST_DATABASE_URL` | A server where the suite may create and drop a database. Required |
+| `AAO_SOAK_RUNS` | Runs in total, 84 without a setting |
+| `AAO_SOAK_MINUTES` | Go on for this long instead |
+| `AAO_SOAK_SEED` | Repeats the plan of decisions and faults of an earlier run. Every run prints its seed. The timing of the processes is not repeated |
+| `AAO_SOAK_POSTGRES_RESTART` | A shell command that restarts the server, used once in the middle of a run in minutes |
+
+The suite was checked against two reintroduced defects. When one of five approvals did not queue its Run, it reported the stranded Run. When workers were allowed to repeat an unprotected write, it reported each repeated comment.
+
 ## Known gaps
+
+- The identity provider, GitHub, the CRM, and the model are doubles in every automated test. See the [GA checklist](../release/ga-shakeout-checklist.md) for what a person must still check.
 
 - Admission denials, binding conflicts and invalid continuations have no canonical Audit event yet (see ADR-034); cases assert the thrown reason codes instead.
 - Continuation after a process restart is not exercised as a *resume*, because the proofs keep Approval records in memory; restart is tested for binding recovery and draft idempotency.
-- Concurrency cases exercise in-process interleavings and two store instances sharing one directory, not multiple OS processes.
+- The cases of `examples/security-hardening` exercise in-process interleavings and two store instances sharing one directory. The Postgres and soak suites use real processes.
 - API and CLI privacy coverage for live Runs uses an evidence-backed inspection source built from the Run's real Trace; the shipped Control Center serves demo fixtures only.

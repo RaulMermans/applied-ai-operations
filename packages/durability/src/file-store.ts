@@ -7,7 +7,7 @@ import type { ApprovalRepository } from "@aao/approval";
 import { isJsonSafe, parseNodeAttemptOutcome, type NodeAttemptOutcome } from "@aao/runtime";
 import { CancellationRecordSchema, DurabilityError, DurableCheckpointSchema, DurableOperationSchema, MAX_RECOVERY_REPLAYS, RunManifestSchema, type CancellationRecord, type DurableCheckpoint, type DurableOperation, type RunManifest } from "./contracts.js";
 import type { DurabilityStore } from "./store.js";
-import { listDurableRuns } from "./inspection.js";
+import { listDurableRuns, type DurableRunInspection } from "./inspection.js";
 import { STORE_VERSION, wrongStoreVersion } from "./store-version.js";
 
 /**
@@ -461,8 +461,10 @@ export async function upgradeFileStore(options: { root: string; allowWaiting?: b
   const found = readRecord(path, StoreMarkerSchema)?.storeVersion;
   if (found === STORE_VERSION) return { upgraded: false, unfinishedRunIds: [] };
   if (found !== undefined) throw wrongStoreVersion(found, MIGRATE);
-  const runs = await listDurableRuns(openFileStore({ root, access: "readonly" }, true).store);
-  const unfinishedRunIds = runs.filter((run) => !["COMPLETED", "FAILED", "CANCELLED"].includes(run.status)).map((run) => run.runId);
+  const { store } = openFileStore({ root, access: "readonly" }, true);
+  // A rejected Run keeps waiting until someone resumes it, and then it can only fail. Nothing is lost if nobody does.
+  const rejected = (run: DurableRunInspection) => run.status === "WAITING_FOR_APPROVAL" && run.wait !== undefined && store.approvals.get(run.wait.approvalId)?.status === "rejected";
+  const unfinishedRunIds = (await listDurableRuns(store)).filter((run) => !["COMPLETED", "FAILED", "CANCELLED"].includes(run.status) && !rejected(run)).map((run) => run.runId);
   if (unfinishedRunIds.length > 0 && !options.allowWaiting) return { upgraded: false, unfinishedRunIds };
   try {
     openFileStore({ root }, true).claimWriter();

@@ -16,7 +16,7 @@ Until now, an old and a new AAO could use one store at the same time. The Postgr
 
 **A store without a version is not guessed.** An empty file store gets the number. One with records needs `aao store upgrade`, and a database needs `aao-postgres migrate`.
 
-**An upgrade needs a store that nobody works on.** `migrate` locks all tables, which waits for writes on their way, and refuses if a job is queued or running. Unfinished Runs stop it too, unless the operator accepts them with `--allow-waiting`. The file upgrade has the same rule for Runs, and needs the writer lock.
+**An upgrade needs a store that nobody works on.** `migrate` locks all tables, which waits for writes on their way, and refuses if a job is queued or running. Unfinished Runs stop it too, unless the operator accepts them with `--allow-waiting`. A rejected Run does not count: it still waits for someone to close it, but it can only fail. The file upgrade has the same rules for Runs, and needs the writer lock.
 
 **Local Studio ends as well.** It used to start with its controls switched off, or to show no Runs. Neither told the operator what was wrong.
 

@@ -20,7 +20,7 @@ async function answer(response: ServerResponse, reply: Reply) {
 export async function startEspoDouble(apiKey = "test-key") {
   const account = { id: "acc001", name: "Northwind Labs", type: "Customer", industry: "Software", website: "", description: "Signed a reseller agreement.", versionNumber: 4 };
   /** `others` holds more accounts by ID. `account` stays the one that most tests use. */
-  const state = { account, others: {} as Record<string, typeof account>, puts: 0, applied: 0, /** Requests that used another key. */ refused: 0, nextPuts: [] as Reply[], nextGets: [] as Reply[] };
+  const state = { account, others: {} as Record<string, typeof account>, puts: 0, applied: 0, /** Requests that used another key. */ refused: 0, nextPuts: [] as Reply[], nextGets: [] as Reply[], /** Decides per request and before the lists above, for tests with many accounts. */ plan: undefined as ((method: string, id: string) => Reply | undefined) | undefined };
   const server = createServer((request, response) => {
     void (async () => {
       const body = await read(request);
@@ -28,11 +28,11 @@ export async function startEspoDouble(apiKey = "test-key") {
       const current = () => state.others[id] ?? state.account;
       if (request.headers["x-api-key"] !== apiKey) { state.refused += 1; return answer(response, { status: 401 }); }
       if (request.method === "GET") {
-        const forced = state.nextGets.shift();
+        const forced = state.plan?.("GET", id) ?? state.nextGets.shift();
         return answer(response, forced ?? { status: 200, body: JSON.stringify(current()) });
       }
       state.puts += 1;
-      const forced = state.nextPuts.shift();
+      const forced = state.plan?.("PUT", id) ?? state.nextPuts.shift();
       if (forced?.arriveAfterMs) await new Promise((done) => setTimeout(done, forced.arriveAfterMs));
       else if (forced && !forced.applyFirst) return answer(response, forced);
       if (Number(request.headers["x-version-number"]) !== current().versionNumber) return answer(response, { status: 409 });
