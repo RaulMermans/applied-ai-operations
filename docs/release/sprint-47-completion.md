@@ -33,7 +33,27 @@ Baseline `4620303`. Qualified commit not set yet. This record got its results af
 | Deciding, continuing, and sending loaded every Approval of the tenant | All three would stop above 10,000 Approvals. Found by reading the code after the soak, not by it | Each loads only what it needs |
 | A read during a lost connection answered "empty" or "invalid evidence" | A reviewer could think that nothing waits | 503, "try again in a moment" |
 
-**Pending:** the result of the 20-minute soak run.
+### The 20-minute run
+
+On commit `5abbc28`, with seed 47 and one restart of Postgres in the middle. It passed with 0 violations.
+
+| What | Count |
+| --- | --- |
+| Runs, for three tenants and both workflows | 2,969 |
+| Completed | 2,148 |
+| Rejected, nothing written | 737 |
+| Stopped for a person, with a recorded reason | 84 |
+| Attempts to decide or read without the right, all refused | 13,314 |
+| Workers killed, workers stopped in an orderly way | 384 and 84 |
+| Times that all database connections were cut | 38 |
+| Audit events checked | 20,177 |
+| Connections and leases left at the end | 0 |
+
+Of the 84, 63 had been started with an API key, which cannot ask for another attempt. The other 21 are Runs whose worker died in the middle of a step ([known limits](v1.0.0-rc.1.md#known-limits)). The memory of both control planes stayed below 303 MB. It grew by less than 25 MB in the last three quarters of the run. That is no proof for days of use.
+
+One Run stopped with the reason `TOOL_PERMISSION_UNSUPPORTED`, which is misleading. From the code: when the database is away at the moment AAO looks up its authority for a write, it refuses, sends nothing, and gives this reason. A retry finished the Run. This was not changed.
+
+**Five long runs before it failed.** Two showed the missing links. One started no new worker after the Postgres restart, and one timed out for a reason that its message did not show; it is probably the same. The fifth reported 54 problems. These came from the suite: it read a Run before its job, and it did not expect some safe stops. Its checks were corrected, and one was made stricter: a retry that a person asks for must finish the Run.
 
 ## Verification on the qualified commit
 
