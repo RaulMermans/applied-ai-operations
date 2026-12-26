@@ -39,6 +39,7 @@ The Approval record and Audit hold the channel (`studio`, `remote-link`, or `rem
 - Refused tokens are not written to Audit. Anyone can produce them, and they would let a stranger grow the chain. A refusal by Governance is written.
 - There is no rate limit in the listener. A token cannot be guessed, and requests are bounded in size. A public proxy should still limit requests.
 - One failed delivery is not retried automatically. The requester sends it again.
+- One request that cannot be sent does not hold back the others, and in hosted mode each tenant has its own turn (corrected in Sprint 47).
 
 ## Alternatives rejected
 

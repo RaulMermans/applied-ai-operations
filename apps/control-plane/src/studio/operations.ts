@@ -370,7 +370,7 @@ export function createOperations(setup: OperationSetup): StudioOperationRuntime 
     // The one decision path. Studio and remote links both use it; `provenance` only records which one did.
     async resolveApproval(identity, input, provenance = { channel: "studio" }, link) {
       if (identity.authority !== "review") throw Object.assign(new Error("Approval resolution requires the reviewer host identity."), { code: "STUDIO_FORBIDDEN" });
-      const requestedBy = backend ? (await backend.snapshot()).approvals.get(input.approvalId)?.requestedBy : undefined;
+      const requestedBy = backend ? (await backend.snapshot({ approvalId: input.approvalId })).approvals.get(input.approvalId)?.requestedBy : undefined;
       const host = await hostFor(identity, requestedBy ? [requestedBy.id] : []);
       const principal = requirePrincipal(identity, host);
       /** Checks what the reviewer saw against the stored Run, then decides. Refusals of the decision itself are returned, so their Audit is kept. */

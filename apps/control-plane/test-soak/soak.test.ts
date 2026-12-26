@@ -66,8 +66,18 @@ it("no write is repeated, no approved Run is left behind, and no tenant sees ano
     const exits: Record<string, number> = {};
     const problems: string[] = [];
     let number = 0;
-    const addWorker = async (kind: Kind) => { const name = `${kind}.${number += 1}`; workers[kind].set(name, await installations[kind].startWorker(name, WORKER)); };
     const count = (name: string) => { exits[name] = (exits[name] ?? 0) + 1; };
+    /** What a supervisor does. A process that starts while the database is away ends with an error, and is started again. */
+    const supervised = async (launch: () => Promise<Program>): Promise<Program> => {
+      for (let left = 20; ; left -= 1) {
+        try { return await launch(); } catch (error) {
+          if (left === 0 || !String(error).includes("startup_failed")) throw error;
+          count("starts without a database");
+          await sleep(500);
+        }
+      }
+    };
+    const addWorker = async (kind: Kind) => { const name = `${kind}.${number += 1}`; workers[kind].set(name, await supervised(() => installations[kind].startWorker(name, WORKER))); };
     const killWorker = async (kind: Kind, name: string) => {
       const worker = workers[kind].get(name);
       if (!worker || !workers[kind].delete(name)) return;
@@ -213,6 +223,9 @@ it("no write is repeated, no approved Run is left behind, and no tenant sees ano
         const settled = (what: string) => eventually(`${runId} (${target.decision}, ${target.fault}) ${what}`, async () => {
           const now = await look();
           return (now.job?.state === "done" || now.job?.state === "parked") && now;
+        }).catch(async (error: Error) => {
+          const [{ rows: jobs }, { rows: events }] = await steady(() => Promise.all([sql.query("SELECT job_id, state, worker_id, lease_epoch, attempt, retry_count, available_at, lease_expires_at, last_error_code, clock_timestamp() AS now FROM aao.jobs WHERE run_id = $1 ORDER BY job_id", [runId]), sql.query("SELECT * FROM aao.job_events WHERE run_id = $1 ORDER BY job_event_id DESC LIMIT 12", [runId])]));
+          throw new Error(`${error.message}. After ${Math.round((Date.now() - began) / 1_000)} s. Workers: ${[...workers[lane.kind]].map(([name, { child }]) => `${name}=${child.exitCode ?? child.signalCode ?? "runs"}`).join()}. Jobs: ${JSON.stringify(jobs)}. Events: ${JSON.stringify(events)}`, { cause: error });
         });
         let now = await settled("to wait for its Approval");
         for (let left = 5; left > 0 && now.status !== "WAITING_FOR_APPROVAL"; left -= 1) {
@@ -265,7 +278,7 @@ it("no write is repeated, no approved Run is left behind, and no tenant sees ano
             const server = servers[kind];
             if (server.child.exitCode !== null && !restarting.has(kind)) {
               problems.push(`the control plane of ${kind} ended by itself: ${server.output.slice(-1_500)}`);
-              servers[kind] = await installations[kind].startServer();
+              servers[kind] = await supervised(() => installations[kind].startServer());
             }
             if (tick % 20 === 0) memory[kind].push(size(servers[kind]));
           }
@@ -283,7 +296,7 @@ it("no write is repeated, no approved Run is left behind, and no tenant sees ano
       const restartServer = async (kind: Kind) => {
         restarting.add(kind);
         await stopWell("control plane", servers[kind]);
-        servers[kind] = await installations[kind].startServer();
+        servers[kind] = await supervised(() => installations[kind].startServer());
         restarting.delete(kind);
       };
       const cut = async () => { await steady(() => sql.query("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = $1", [role])); count("all connections cut"); };
@@ -302,12 +315,14 @@ it("no write is repeated, no approved Run is left behind, and no tenant sees ano
           await events[turn % events.length]!();
         }
       })();
-      await Promise.all(lanes.map(async (lane, laneIndex) => {
+      const work = Promise.all(lanes.map(async (lane, laneIndex) => {
         let index = 0;
         await Promise.all(Array.from({ length: PARALLEL }, async () => {
           while (index < PER_LANE && (MINUTES === 0 || Date.now() < until)) await drive(lane, laneIndex, index++);
         }));
       }));
+      // An error of the suite itself must not look like a stranded Run later.
+      await Promise.race([work, Promise.all([watch, turbulence]).then(() => work)]);
       over = true;
       await Promise.all([watch, turbulence]);
       await Promise.all(pending);
@@ -385,6 +400,7 @@ it("no write is repeated, no approved Run is left behind, and no tenant sees ano
       if (leases.length > 0) problems.push(`leases are still held: ${JSON.stringify(leases)}`);
 
       say("finished", { seed: SEED, seconds: Math.round((Date.now() - began) / 1_000), runs: finished.length, summary, faults: systems.seen, turbulence: exits, auditEvents: audited, mostConnections: peak, connectionsLeft: left, largestWorkerMb: largestWorker, controlPlaneMb: memory, problems: problems.length });
+      for (const problem of problems) say("problem", { problem });
       expect(problems, `seed ${SEED}, database ${new URL(url).pathname}`).toEqual([]);
     } finally {
       await stopAll();

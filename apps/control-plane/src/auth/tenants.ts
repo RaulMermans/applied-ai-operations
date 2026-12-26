@@ -56,7 +56,7 @@ export async function createTenantRuntime(options: {
   const operations: StudioOperationRuntime = {
     ...base,
     async resolveApproval(identity, input, provenance, link) {
-      const requester = (await backend.snapshot()).approvals.get(input.approvalId)?.requestedBy;
+      const requester = (await backend.snapshot({ approvalId: input.approvalId })).approvals.get(input.approvalId)?.requestedBy;
       if (requester && (await creatorOf(directory, requester.id)) === identity.principal.id) throw forbidden("You created the key that started this Run. Someone else must decide.");
       return base.resolveApproval(identity, input, provenance, link);
     },

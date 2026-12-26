@@ -114,6 +114,9 @@ export interface RemoteApprovalLedger {
   readDeliveries(approvalId: string): Promise<readonly RemoteDeliveryRecord[]>;
 }
 
+/** The Approvals that a snapshot loads. */
+export type ApprovalScope = { readonly runId: string } | { readonly approvalId: string } | { readonly status: "pending" };
+
 export interface DurableBackend {
   readonly kind: string;
   /** Every read and write of this backend is confined to this tenant (ADR-052). */
@@ -127,8 +130,11 @@ export interface DurableBackend {
   readonly remote: RemoteApprovalLedger;
   /** Rejects if the database is unreachable or its schema is not the expected version. */
   check(): Promise<void>;
-  /** A read-only view whose synchronous Approval reads come from one loaded snapshot. */
-  snapshot(): Promise<DurabilityStore>;
+  /**
+   * A read-only view whose synchronous Approval reads come from one loaded snapshot. Without a scope it loads every
+   * Approval, which has a limit. Whatever decides, continues, or sends must name what it needs.
+   */
+  snapshot(scope?: ApprovalScope): Promise<DurabilityStore>;
   readTrace(runId: string): Promise<TraceEvent[]>;
   readAudit(runIds: readonly string[]): Promise<{ events: AuditEvent[]; valid: boolean }>;
   /**

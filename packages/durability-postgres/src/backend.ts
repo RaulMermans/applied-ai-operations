@@ -32,7 +32,7 @@ export function backendOn(database: Database, { check, close }: Pick<DurableBack
   const scopeFor = (runId: string, lease?: JobLease): Scope => ({
     runId,
     ...(lease ? { lease } : {}),
-    approvals: new ApprovalBuffer(tenantId, projectId, (tx) => loadApprovals(tx, tenantId, projectId, runId)),
+    approvals: new ApprovalBuffer(tenantId, projectId, (tx) => loadApprovals(tx, tenantId, projectId, { runId })),
     audit: createAuditRecorder({ store: auditStore }),
     trace: createTraceRecorder({ store: traceStore }),
     pending: new Set(),
@@ -114,8 +114,8 @@ export function backendOn(database: Database, { check, close }: Pick<DurableBack
     }),
     check,
 
-    async snapshot(): Promise<DurabilityStore> {
-      const buffer = new ApprovalBuffer(tenantId, projectId, (tx) => loadApprovals(tx, tenantId, projectId));
+    async snapshot(scope): Promise<DurabilityStore> {
+      const buffer = new ApprovalBuffer(tenantId, projectId, (tx) => loadApprovals(tx, tenantId, projectId, scope));
       await buffer.load(database.read());
       const refuse = (): never => { throw new DurabilityError("DURABILITY_INVALID_INPUT"); };
       return createPostgresStore(database, Object.freeze({ get: (id: string) => buffer.get(id), list: () => buffer.list(), create: refuse, compareAndSetResolution: refuse }));

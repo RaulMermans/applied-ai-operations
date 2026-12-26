@@ -8,6 +8,7 @@ import {
   listDurableApprovals,
   listDurableRuns,
   runCondition,
+  type ApprovalScope,
   type DurabilityStore,
   type DurableApprovalInspection,
   type DurableBackend,
@@ -304,19 +305,16 @@ export function createProjectStudioAggregation(projectRoot: string, storeRootOve
     return out;
   };
 
-  const openStore = async (): Promise<OpenedStore | undefined> => {
+  const openStore = async (scope?: ApprovalScope): Promise<OpenedStore | undefined> => {
     if (backend) {
-      try {
-        return {
-          store: await backend.snapshot(),
-          trace: (runId) => loadBackendTrace(backend, runId),
-          audit: (runIds) => loadBackendAudit(backend, runIds),
-          delivery: async (approvalId) => (await backend.remote.readDeliveries(approvalId))[0],
-          jobs: (runIds) => backend.queue.latest(runIds),
-        };
-      } catch {
-        return undefined;
-      }
+      // Rejects if the database is away. An empty answer would look like "nothing waits for you".
+      return {
+        store: await backend.snapshot(scope),
+        trace: (runId) => loadBackendTrace(backend, runId),
+        audit: (runIds) => loadBackendAudit(backend, runIds),
+        delivery: async (approvalId) => (await backend.remote.readDeliveries(approvalId))[0],
+        jobs: (runIds) => backend.queue.latest(runIds),
+      };
     }
     const inspected = inspectProject(projectRoot, sdkVersion, environment);
     const relative = inspected.manifest?.durability?.store.root;
@@ -338,10 +336,16 @@ export function createProjectStudioAggregation(projectRoot: string, storeRootOve
     }
   };
 
+  /** For the pages that say themselves that the store is not available. */
+  const openIfReachable = () => openStore().catch((error: unknown) => {
+    if (isStoreVersionError(error)) throw error;
+    return undefined;
+  });
+
   return {
     async project() {
       const inspected = inspectProject(projectRoot, sdkVersion, environment);
-      const opened = await openStore();
+      const opened = await openIfReachable();
       const workflowSource = inspected.manifest !== undefined;
       const runSource = opened !== undefined;
       const missing = backend ? "The durable backend is not reachable." : undefined;
@@ -379,7 +383,7 @@ export function createProjectStudioAggregation(projectRoot: string, storeRootOve
     },
     async overview() {
       const project = await this.project();
-      const opened = await openStore();
+      const opened = await openIfReachable();
       const runs = opened ? await listDurableRuns(opened.store) : undefined;
       const approvals = opened ? listDurableApprovals(opened.store) : undefined;
       const jobs = opened && backend ? [...(await opened.jobs()).values()].map(executionOf) : undefined;
@@ -442,7 +446,7 @@ export function createProjectStudioAggregation(projectRoot: string, storeRootOve
       return items.slice(0, 100);
     },
     async run(id) {
-      const opened = await openStore();
+      const opened = await openStore({ runId: id });
       if (!opened) return undefined;
       const durable = await inspectDurableRun(opened.store, id);
       const job = (await opened.jobs([id])).get(id);
@@ -520,7 +524,7 @@ export function createProjectStudioAggregation(projectRoot: string, storeRootOve
       };
     },
     async approvals({ pendingOnly = false } = {}) {
-      const opened = await openStore();
+      const opened = await openStore(pendingOnly ? { status: "pending" } : undefined);
       if (!opened) return [];
       const items = listDurableApprovals(opened.store).filter((item) => !pendingOnly || item.status === "pending");
       const runs = pendingOnly ? await Promise.all([...new Set(items.map((item) => item.runId))].map((runId) => inspectDurableRun(opened.store, runId))) : await listDurableRuns(opened.store);
@@ -528,7 +532,7 @@ export function createProjectStudioAggregation(projectRoot: string, storeRootOve
       return items.map((item) => approvalRow(item, byRun.get(item.runId)));
     },
     async approval(id) {
-      const opened = await openStore();
+      const opened = await openStore({ approvalId: id });
       const record = opened?.store.approvals.get(id);
       if (!opened || !record) return undefined;
       const row = approvalRow(inspectApprovalRecord(record), await inspectDurableRun(opened.store, record.runId));

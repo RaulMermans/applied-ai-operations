@@ -1,7 +1,7 @@
 import type { ZodType } from "zod";
 import type { ApprovalRepository } from "@aao/approval";
 import { ApprovalIdSchema, ExternalActionRecordSchema, RunIdSchema, isJsonSafe, isoTimestampSchema, type ApprovalRecord } from "@aao/contracts";
-import { CancellationRecordSchema, DurabilityError, DurableCheckpointSchema, DurableOperationSchema, MAX_RECOVERY_REPLAYS, RunManifestSchema, type DurabilityStore, type DurableOperation } from "@aao/durability";
+import { CancellationRecordSchema, DurabilityError, DurableCheckpointSchema, DurableOperationSchema, MAX_RECOVERY_REPLAYS, RunManifestSchema, type ApprovalScope, type DurabilityStore, type DurableOperation } from "@aao/durability";
 import { parseNodeAttemptOutcome } from "@aao/runtime";
 import { validRecord } from "./approvals.js";
 import { dbJobId, type Database, type Tx } from "./database.js";
@@ -22,8 +22,9 @@ function operationKey(operationId: string): [step: number, attempt: number] {
   return [Number(match[1]), Number(match[2])];
 }
 
-export async function loadApprovals(tx: Tx, tenantId: string, projectId: string, runId?: string): Promise<ApprovalRecord[]> {
-  const { rows } = await tx.query<{ approval_id: string; run_id: string; status: string; approval: unknown }>(`SELECT approval_id, run_id, status, approval FROM aao.approvals WHERE tenant_id = $1 AND project_id = $2 ${runId === undefined ? "" : "AND run_id = $3"} LIMIT ${MAX_ENUMERATION + 1}`, runId === undefined ? [tenantId, projectId] : [tenantId, projectId, runId]);
+export async function loadApprovals(tx: Tx, tenantId: string, projectId: string, scope: ApprovalScope | Record<string, never> = {}): Promise<ApprovalRecord[]> {
+  const [column, value] = "runId" in scope ? ["run_id", scope.runId] : "approvalId" in scope ? ["approval_id", scope.approvalId] : "status" in scope ? ["status", scope.status] : [];
+  const { rows } = await tx.query<{ approval_id: string; run_id: string; status: string; approval: unknown }>(`SELECT approval_id, run_id, status, approval FROM aao.approvals WHERE tenant_id = $1 AND project_id = $2 ${column ? `AND ${column} = $3` : ""} LIMIT ${MAX_ENUMERATION + 1}`, column ? [tenantId, projectId, value] : [tenantId, projectId]);
   if (rows.length > MAX_ENUMERATION) throw new DurabilityError("DURABILITY_CORRUPT_STATE");
   return rows.map((row) => {
     const record = validRecord(row.approval, "DURABILITY_CORRUPT_STATE");

@@ -72,7 +72,7 @@ export async function loadHostedWorkerProject(root: string, env: EnvRecord): Pro
       const requester = (await backend.store.getRun(job.runId))?.requester ?? job.requester;
       if (!requester) return { refused: "REQUESTER_UNKNOWN" };
       if (job.requester?.id !== requester.id || job.requester.type !== requester.type) return { refused: "DURABLE_RUN_OWNER_MISMATCH" };
-      const approver = job.payload.kind === "start" ? [] : (await backend.snapshot()).approvals.list!().flatMap((item) => (item.runId === job.runId && item.resolvedBy ? [item.resolvedBy.id] : []));
+      const approver = job.payload.kind === "start" ? [] : (await backend.snapshot({ runId: job.runId })).approvals.list!().flatMap((item) => (item.resolvedBy ? [item.resolvedBy.id] : []));
       try {
         const { host } = await loadTenantHost({ root, entry: manifest.host.entry, installedFrameworkVersion: AAO_SDK_PRERELEASE, tenant, environment: installation.environments.get(tenantId)!, principal: requester, role: "requester", involves: approver });
         return { app: host.app, backend };

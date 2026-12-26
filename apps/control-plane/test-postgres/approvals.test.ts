@@ -1,5 +1,10 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createProjectStudioAggregation } from "../src/studio/project-source.js";
+import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
+import Fastify from "fastify";
+import { DurabilityError } from "@aao/durability";
+import { createPool } from "@aao/durability-postgres";
+import { registerStudioApi } from "../src/studio/routes.js";
+import type { StudioSessionRecord } from "../src/studio/session.js";
+import { createProjectStudioAggregation, type StudioHostContext } from "../src/studio/project-source.js";
 import { startHosted, tokenOf, until, Browser, type Hosted } from "./hosted.js";
 
 /** Attacks 2 and 3 of ADR-052: approving one's own Run, and using a link that belongs to someone else. */
@@ -137,8 +142,8 @@ describe("sending the links", () => {
     const read = new Set<string>();
     let listed = 0;
     const backend = hosted.backend("acme");
-    const studio = createProjectStudioAggregation(hosted.root, undefined, { ...backend, snapshot: async () => {
-      const store = await backend.snapshot();
+    const studio = createProjectStudioAggregation(hosted.root, undefined, { ...backend, snapshot: async (scope) => {
+      const store = await backend.snapshot(scope);
       return { ...store, listRunIds: () => { listed += 1; return store.listRunIds(); }, getLatestCheckpoint: (id: string) => { read.add(id); return store.getLatestCheckpoint(id); } };
     } }, hosted.env);
     const all = (await studio.approvals()).filter((item) => item.status === "pending");
@@ -153,5 +158,45 @@ describe("sending the links", () => {
     expect(await studio.approval(approvalId)).toMatchObject({ runId, status: "pending", resolutionEnabled: true, proposalSummary: all.find((item) => item.runId === runId)!.proposalSummary });
     expect([...read]).toEqual([runId]);
     expect(listed).toBe(1);
+  });
+
+  it("still sends, decides, and continues when a tenant has more Approvals than one list may hold", async () => {
+    const owner = createPool({ connectionString: inject("databaseUrl"), poolSize: 1 });
+    try {
+      const old = hosted.messages("acme")[0]!; // Decided long ago. 10,001 copies of it stand for years of use.
+      await owner.query("CREATE TEMP TABLE ids AS SELECT 'old.' || n AS id FROM generate_series(1, 10001) n");
+      const key = [hosted.projectId, old.runId];
+      await owner.query("INSERT INTO aao.runs SELECT (jsonb_populate_record(r, jsonb_build_object('run_id', ids.id))).* FROM aao.runs r, ids WHERE r.tenant_id = 'acme' AND r.project_id = $1 AND r.run_id = $2", key);
+      await owner.query("INSERT INTO aao.approvals SELECT (jsonb_populate_record(a, jsonb_build_object('run_id', ids.id, 'approval_id', ids.id))).* FROM aao.approvals a, ids WHERE a.tenant_id = 'acme' AND a.project_id = $1 AND a.run_id = $2 AND a.status <> 'pending'", key);
+    } finally { await owner.end(); }
+    await expect(hosted.backend("acme").snapshot()).rejects.toMatchObject({ code: "DURABILITY_CORRUPT_STATE" });
+    const byLink = await hosted.start(alice, "acc006");
+    expect((await decide(bob, tokenOf((await hosted.link("acme", byLink, bob.id)).links.approve))).body.status).toBe("approved");
+    const inStudio = await hosted.start(alice, "acc007");
+    const { approvalId } = await hosted.link("acme", inStudio, bob.id);
+    const shown = await bob.studio(`/approvals/${approvalId}`);
+    expect((await bob.act(`/approvals/${approvalId}/resolve`, { decision: "approved", expectedFingerprint: (shown.body.approval as { requestFingerprint: string }).requestFingerprint })).status).toBe(200);
+    for (const runId of [byLink, inStudio]) {
+      await hosted.reaches("acme", runId, "COMPLETED");
+      expect((await alice.studio(`/runs/${runId}`)).status).toBe(200);
+    }
+  }, 60_000);
+});
+
+describe("a database that is away for a moment", () => {
+  it("is reported as unavailable, not as an empty list or as invalid evidence", async () => {
+    const backend = hosted.backend("acme");
+    const { runId, approvalId } = hosted.messages("acme").at(-1)!;
+    const away = () => Promise.reject(new DurabilityError("DURABILITY_IO_FAILED"));
+    const studioWith = (changed: Partial<typeof backend>) => createProjectStudioAggregation(hosted.root, undefined, { ...backend, ...changed }, hosted.env);
+    const never = studioWith({ snapshot: away });
+    for (const read of [never.approvals(), never.approval(approvalId), never.runs({}), never.run(runId), never.audit({ runId })]) await expect(read).rejects.toMatchObject({ code: "DURABILITY_IO_FAILED" });
+    expect((await never.overview()).metrics[0]).toMatchObject({ value: null, unavailableReason: "Durability store unavailable" });
+
+    const app = Fastify();
+    registerStudioApi(app, { boundHost: "hosted-oidc", authenticate: async () => ({ host: { studio: never } as unknown as StudioHostContext, session: {} as StudioSessionRecord }) });
+    const answer = await app.inject(`/api/v1/studio/approvals/${approvalId}`);
+    expect([answer.statusCode, answer.json().error.code]).toEqual([503, "STUDIO_STORE_UNAVAILABLE"]);
+    await app.close();
   });
 });

@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { OperatorInspectionError, executionCounterRows, formatTokenUsageText, normalizeInspectionError } from "@aao/operator-inspection";
 import { ApprovalFieldValueSchema } from "@aao/contracts";
+import { DurabilityError } from "@aao/durability";
 import { StudioOverviewSchema, StudioProjectSchema, StudioSessionSchema } from "./contracts.js";
 import { identityAs, parseCookie, type StudioAuthority, type StudioBoundIdentity, type StudioSessionRecord, type StudioSessionStore } from "./session.js";
 import type { StudioHostContext } from "./project-source.js";
@@ -175,7 +176,8 @@ export function registerStudioApi(app: FastifyInstance, gate: StudioGate): void 
       try {
         return reply.header("cache-control", "no-store").send(await handler(entry.host, request));
       } catch (err) {
-        if (err instanceof OperatorInspectionError) return sendError(reply, err);
+        // The records may be perfectly valid, so this must not be reported as invalid evidence.
+        if (err instanceof DurabilityError && err.code === "DURABILITY_IO_FAILED") return studioError(reply, 503, "STUDIO_STORE_UNAVAILABLE", "The store cannot be read right now. Try again in a moment.");
         return sendError(reply, err);
       }
     };
