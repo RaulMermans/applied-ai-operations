@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { startHosted, tokenOf, Browser, type Hosted } from "./hosted.js";
+import { createProjectStudioAggregation } from "../src/studio/project-source.js";
+import { startHosted, tokenOf, until, Browser, type Hosted } from "./hosted.js";
 
 /** Attacks 2 and 3 of ADR-052: approving one's own Run, and using a link that belongs to someone else. */
 let hosted: Hosted;
@@ -108,8 +109,49 @@ describe("3. a link in the wrong hands", () => {
     const before = hosted.crm.acme.state.puts;
     await root.act(`/admin/members/${fred.id}/status`, { status: "disabled" });
     expect((await bob.act(`/approvals/${approvalId}/resolve`, { decision: "approved", expectedFingerprint })).status).toBe(200);
-    const { until } = await import("./hosted.js");
     await until("the job to be parked", async () => (await hosted.backend("acme").queue.latest([runId])).get(runId)?.lastErrorCode === "REQUESTER_NOT_ACTIVE");
     expect(hosted.crm.acme.state.puts).toBe(before);
+  });
+});
+
+describe("sending the links", () => {
+  it("does not make one tenant wait for the slow webhook of another", async () => {
+    hosted.person("gina", "globex", "requester");
+    hosted.person("eve", "globex", "reviewer");
+    await hosted.signIn("eve");
+    const gina = await hosted.signIn("gina");
+    const hook = hosted.hook.globex.state;
+    const before = hook.received.length;
+    hook.delayMs = 30_000; // AAO gives up after five seconds for each message.
+    const slow = [];
+    for (const account of ["acc005", "acc006", "acc007", "acc008"]) slow.push(await hosted.start(gina, account));
+    await Promise.all(slow.map((runId) => hosted.waiting("globex", runId)));
+    await until("globex to be busy", () => hook.received.length > before);
+    await hosted.link("acme", await hosted.start(alice, "acc005"), bob.id);
+    expect(hook.received.length - before).toBeLessThan(slow.length);
+    hook.delayMs = 0;
+  }, 60_000);
+
+  it("reads only the Runs that wait, however many there were before", async () => {
+    const { runId, approvalId } = hosted.messages("acme").at(-1)!;
+    const read = new Set<string>();
+    let listed = 0;
+    const backend = hosted.backend("acme");
+    const studio = createProjectStudioAggregation(hosted.root, undefined, { ...backend, snapshot: async () => {
+      const store = await backend.snapshot();
+      return { ...store, listRunIds: () => { listed += 1; return store.listRunIds(); }, getLatestCheckpoint: (id: string) => { read.add(id); return store.getLatestCheckpoint(id); } };
+    } }, hosted.env);
+    const all = (await studio.approvals()).filter((item) => item.status === "pending");
+    expect(listed).toBe(1);
+    const everyRun = read.size;
+    read.clear();
+    expect(await studio.approvals({ pendingOnly: true })).toEqual(all);
+    expect(all.map((item) => item.runId)).toContain(runId);
+    expect([...read].sort()).toEqual(all.map((item) => item.runId).sort());
+    expect(read.size).toBeLessThan(everyRun);
+    read.clear();
+    expect(await studio.approval(approvalId)).toMatchObject({ runId, status: "pending", resolutionEnabled: true, proposalSummary: all.find((item) => item.runId === runId)!.proposalSummary });
+    expect([...read]).toEqual([runId]);
+    expect(listed).toBe(1);
   });
 });

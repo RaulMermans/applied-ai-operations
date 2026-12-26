@@ -3,6 +3,7 @@ import { extname } from "node:path";
 import {
   createFileDurabilityStore,
   isStoreVersionError,
+  inspectApprovalRecord,
   inspectDurableRun,
   listDurableApprovals,
   listDurableRuns,
@@ -71,7 +72,8 @@ export interface StudioAggregation {
   workflow(id: string): Promise<WorkflowSummary | undefined>;
   runs(query: { search?: string; status?: string; workflowId?: string; sort?: "updatedAt" | "createdAt" }): Promise<RunSummary[]>;
   run(id: string): Promise<StudioRunDetail | undefined>;
-  approvals(): Promise<StudioApprovalRow[]>;
+  /** With `pendingOnly`, the cost follows the number of open requests, not the number of Runs that ever existed. */
+  approvals(query?: { pendingOnly?: boolean }): Promise<StudioApprovalRow[]>;
   approval(id: string): Promise<StudioApprovalDetail | undefined>;
   integrations(): Promise<StudioIntegrationRow[]>;
   audit(query?: { runId?: string; type?: string }): Promise<StudioAuditEvent[]>;
@@ -231,6 +233,12 @@ function runSummaryFromDurable(view: DurableRunInspection): RunSummary {
     approvalIds: view.wait?.kind === "approval" ? [view.wait.approvalId] : [],
   };
 }
+
+const approvalRow = (item: DurableApprovalInspection, run: DurableRunInspection | undefined): StudioApprovalRow => ({
+  ...approvalSummary(item),
+  proposalSummary: proposalSummary(run, item),
+  associatedWorkflowId: run?.workflowId,
+});
 
 function proposalSummary(run: DurableRunInspection | undefined, approval: DurableApprovalInspection): string {
   const action = run?.externalActions?.find((item) => item.approvalId === approval.approvalId);
@@ -511,27 +519,19 @@ export function createProjectStudioAggregation(projectRoot: string, storeRootOve
           : {}),
       };
     },
-    async approvals() {
+    async approvals({ pendingOnly = false } = {}) {
       const opened = await openStore();
       if (!opened) return [];
-      const runs = await listDurableRuns(opened.store);
-      const byRun = new Map(runs.map((item) => [item.runId, item]));
-      return listDurableApprovals(opened.store).map((item) => {
-        const summary = approvalSummary(item);
-        return {
-          ...summary,
-          proposalSummary: proposalSummary(byRun.get(item.runId), item),
-          associatedWorkflowId: byRun.get(item.runId)?.workflowId,
-        };
-      });
+      const items = listDurableApprovals(opened.store).filter((item) => !pendingOnly || item.status === "pending");
+      const runs = pendingOnly ? await Promise.all([...new Set(items.map((item) => item.runId))].map((runId) => inspectDurableRun(opened.store, runId))) : await listDurableRuns(opened.store);
+      const byRun = new Map(runs.flatMap((item) => (item ? [[item.runId, item]] : [])));
+      return items.map((item) => approvalRow(item, byRun.get(item.runId)));
     },
     async approval(id) {
-      const rows = await this.approvals();
-      const row = rows.find((item) => item.approvalId === id);
-      if (!row) return undefined;
       const opened = await openStore();
-      if (!opened) return { ...row, subjectAvailable: false, resolutionEnabled: false, resolutionBlockReason: "Durability store is unavailable." };
-      const record = opened.store.approvals.get(id);
+      const record = opened?.store.approvals.get(id);
+      if (!opened || !record) return undefined;
+      const row = approvalRow(inspectApprovalRecord(record), await inspectDurableRun(opened.store, record.runId));
       const checkpoint = await opened.store.getLatestCheckpoint(row.runId);
       const compiled = loadCompiled(row.associatedWorkflowId ?? "");
       const actions = await opened.store.listExternalActions?.(row.runId);

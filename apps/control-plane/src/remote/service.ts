@@ -153,18 +153,18 @@ export function createRemoteApprovals(options: {
   };
 
   const sendUnsent = async (selected: (item: { runId: string }) => boolean) => {
-    try {
-      const waiting = (await studio.approvals()).filter((item) => item.status === "pending" && selected(item));
-      for (const item of waiting) {
+    const waiting = await studio.approvals({ pendingOnly: true }).then((items) => items.filter(selected), () => []);
+    for (const item of waiting) {
+      try {
         const asked = new Set((await ledger.read(item.approvalId)).map((delivery) => delivery.reviewerId));
         // In hosted mode this also reaches a reviewer who signs in for the first time while the Run waits.
         const missing = (await reviewersOf(item.requestedBy.id)).filter((id) => !asked.has(id));
         if (missing.length === 0 || (!tenant && asked.size > 0)) continue;
         const detail = await pending(item.approvalId);
         for (const reviewerId of missing) await sendTo(detail, reviewerId);
+      } catch {
+        // Somebody may have decided it meanwhile. The others still wait for their request.
       }
-    } catch {
-      // The Run is already durable. The requester can send the request again from Studio.
     }
   };
 

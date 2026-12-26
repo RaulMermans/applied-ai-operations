@@ -168,7 +168,9 @@ it("no write is repeated, no approved Run is left behind, and no tenant sees ano
         const [one, two] = lane.reviewers;
         const runId = target.runId!;
         const record = async () => steady(() => lane.hosted.approval(lane.tenant, approvalId));
-        const token = async (which: "approve" | "reject") => tokenOf((await eventually(`the link for ${runId}`, async () => lane.hosted.messages(lane.tenant).find((item) => item.runId === runId && item.reviewerId === one.id))).links[which]);
+        const message = () => eventually(`the link for ${runId}`, async () => lane.hosted.messages(lane.tenant).find((item) => item.runId === runId && item.reviewerId === one.id))
+          .catch(async (error: Error) => { throw new Error(`${error.message}. Deliveries: ${JSON.stringify(await steady(() => lane.hosted.backend(lane.tenant).remote.readDeliveries(approvalId)))}`, { cause: error }); });
+        const token = async (which: "approve" | "reject") => tokenOf((await message()).links[which]);
         const remote = (value: string) => () => one.send("POST", "/api/v1/remote/decision", { token: value, reason: "Checked." });
         const resolve = (who: Browser, decision: string) => () => who.act(`/approvals/${approvalId}/resolve`, { decision, expectedFingerprint });
         const isRemote = target.decision === "remote" || target.decision === "remote-reject" || target.decision === "race";

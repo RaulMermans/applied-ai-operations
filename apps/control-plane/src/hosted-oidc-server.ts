@@ -17,13 +17,12 @@ async function main(): Promise<void> {
   if (!dist) throw new Error("Studio assets have not been built.");
   const { host, port } = loadControlPlaneConfig(process.env);
   const running: { hosted?: HostedApp; sender?: NodeJS.Timeout } = {};
-  let sending: Promise<void> | undefined;
   let closing = false;
   const shutdown = (exitCode: number): void => {
     if (closing) return;
     closing = true;
     clearInterval(running.sender);
-    void Promise.resolve(sending).then(() => running.hosted?.close()).then(() => process.exit(exitCode), () => process.exit(1));
+    void Promise.resolve(running.hosted?.close()).then(() => process.exit(exitCode), () => process.exit(1));
   };
   const onDatabaseError = (code: string): void => {
     log("database_error", { code });
@@ -32,7 +31,7 @@ async function main(): Promise<void> {
   };
   const hosted = running.hosted = await buildHostedOidcApp({ root: resolve(root), env: process.env, studioDistRoot: dist, onDatabaseError, onSignInRefused: (code) => log("sign_in_refused", { code }) });
   await hosted.app.listen({ host, port });
-  running.sender = setInterval(() => { sending ??= hosted.sendWaiting().catch(() => undefined).finally(() => { sending = undefined; }); }, REMOTE_REQUEST_POLL_MS);
+  running.sender = setInterval(() => void hosted.sendWaiting(), REMOTE_REQUEST_POLL_MS);
   log("started", { mode: "hosted-oidc", host, port });
 
   process.once("SIGTERM", () => shutdown(0));

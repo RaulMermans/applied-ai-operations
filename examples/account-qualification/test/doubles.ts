@@ -61,9 +61,9 @@ export async function startModelDouble() {
 export const chat = (content: unknown) => JSON.stringify({ message: { role: "assistant", content }, done: true });
 
 export async function startWebhookDouble() {
-  const state = { received: [] as { headers: IncomingMessage["headers"]; body: string }[], status: 200 };
+  const state = { received: [] as { headers: IncomingMessage["headers"]; body: string }[], status: 200, delayMs: 0 };
   const server = createServer((request, response) => {
-    void (async () => { state.received.push({ headers: request.headers, body: await read(request) }); return answer(response, { status: state.status }); })();
+    void (async () => { state.received.push({ headers: request.headers, body: await read(request) }); if (state.delayMs) await new Promise((done) => setTimeout(done, state.delayMs)); return answer(response, { status: state.status }); })();
   });
   return { state, url: `${await listen(server)}/hook/SECRETPATH`, close: () => close(server) };
 }

@@ -16,7 +16,7 @@ import { closeConnectionsOnStop } from "../graceful-close.js";
 
 export interface HostedApp {
   readonly app: FastifyInstance;
-  /** Sends the approval links that nobody got yet, for every tenant. */
+  /** Sends the approval links that nobody got yet. Each tenant has its own turn, so a slow webhook delays nobody else. */
   sendWaiting(): Promise<void>;
   close(): Promise<void>;
 }
@@ -76,9 +76,13 @@ export async function buildHostedOidcApp(options: { root: string; env: EnvRecord
   });
   registerStudioStatic(app, options.studioDistRoot);
 
+  const sending = new Map<string, Promise<void>>();
   return {
     app,
-    async sendWaiting() { for (const { remote } of tenants.values()) await remote?.sendWaiting(); },
-    async close() { await app.close(); await tenancy.close(); },
+    async sendWaiting() {
+      for (const [id, { remote }] of tenants) if (remote && !sending.has(id)) sending.set(id, remote.sendWaiting().catch(() => undefined).finally(() => { sending.delete(id); }));
+      await Promise.all(sending.values());
+    },
+    async close() { await Promise.all(sending.values()); await app.close(); await tenancy.close(); },
   };
 }
