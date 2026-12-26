@@ -137,6 +137,7 @@ These boundaries came with Sprints 40 to 47. Their tests are not part of `exampl
 | GitHub | Unlisted repositories, hostile search words, an unsafe address, a changed or doubled marker | `packages/integration-github-issues/test` |
 | Corrections export | Credentials and people in a case, a tenant that did not agree, evidence that the Audit does not prove | `apps/control-plane/test/corrections.test.ts`, `two-workflows.test.ts` |
 | Store version | A newer, older, and unversioned store; an upgrade during work; the code of an earlier version | `packages/durability-postgres/test-postgres/store-version.test.ts`, `packages/durability/test/store-version.test.ts`, `apps/control-plane/test-postgres/store-version.test.ts` |
+| Failures around a decision | One request that cannot be sent, a slow webhook of another tenant, more than 10,000 old Approvals, a database that is away | `apps/control-plane/test/remote-send.test.ts`, `apps/control-plane/test-postgres/approvals.test.ts` |
 | Public demo | Every changing method, spoofed cookies, remote approval settings; the container's own start command | `apps/control-plane/test/hosted-demo.test.ts`, `pnpm smoke:hosted-demo` |
 
 ### All of it at once
