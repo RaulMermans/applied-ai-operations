@@ -6,7 +6,7 @@ Baseline `6d3f032`. Qualified commit `3bc8d589f72c8bdf7263285a995ed4f1b2a0669b`.
 
 **Case Workspace and Outbox are now one public contract.** Both example Workflows, the control plane, and Studio use it, and the copies are gone. A developer outside this repository can define such a Workflow with exports of `@aao/framework` only. That is tested with packed archives.
 
-**A new developer lands on public documentation.** The README says what AAO does and how to start. Records of past sprints are in the [archive](../archive/README.md).
+**A new developer lands on public documentation.** The README says what AAO does and how to start. Records of past sprints are in the [archive](../README.md).
 
 **The quickstart is executed, not only written.** `pnpm proof:quickstart` takes the commands out of the page and runs them unchanged in an empty folder.
 
@@ -16,10 +16,10 @@ Baseline `6d3f032`. Qualified commit `3bc8d589f72c8bdf7263285a995ed4f1b2a0669b`.
 
 | Part | Result |
 | --- | --- |
-| [ADR-054](../decisions/ADR-054-case-workspace-and-outbox-contract.md) | `defineCaseWorkspace` and `describeOutbox`, two new root exports. Only what was the same in both Workflows moved to core. All six open points of Sprint 45 are settled |
+| [ADR-054](../../decisions/ADR-054-case-workspace-and-outbox-contract.md) | `defineCaseWorkspace` and `describeOutbox`, two new root exports. Only what was the same in both Workflows moved to core. All six open points of Sprint 45 are settled |
 | Starter | `aao init --template outbox` creates a support-ticket project with three editable fields. No model, network, or account. The old starter stays the default |
-| SDK consumer | [case-outbox.ts](../../examples/sdk-consumer/case-outbox.ts), compiled and run from packed archives with npm and pnpm |
-| Documentation | An [entry page](../README.md), a page of [concepts](../guides/concepts.md), and corrected quickstart, API, CLI, and Local V1 pages. 72 files moved to the archive, and only their links changed |
+| SDK consumer | [case-outbox.ts](../../../examples/sdk-consumer/case-outbox.ts), compiled and run from packed archives with npm and pnpm |
+| Documentation | An [entry page](../../README.md), a page of [concepts](../../guides/concepts.md), and corrected quickstart, API, CLI, and Local V1 pages. 72 files moved to the archive, and only their links changed |
 | Link check | `pnpm docs:links`, part of `pnpm check`. It covers files, images, and headings. It found four broken links that were already there |
 | CI | The SDK workflow now also runs the quickstart |
 

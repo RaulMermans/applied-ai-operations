@@ -5,7 +5,7 @@ const hex = (digit: string) => digit.repeat(64);
 const now = Date.parse("2026-12-04T12:00:00.000Z");
 const expected = {
   sourceCommit: "a".repeat(40),
-  version: "0.1.0-alpha.9",
+  version: "1.0.0-rc.1",
   sdkManifestSha256: hex("b"),
   studioManifestSha256: hex("c"),
 };

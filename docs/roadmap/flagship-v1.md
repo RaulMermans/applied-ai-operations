@@ -149,8 +149,8 @@ Local V1 is complete at its qualified source-distribution boundary. The followin
 | 43 | Durable Multi-Worker Runtime | Optional Postgres backend, job queue, and workers. [Record](../archive/sprints/sprint-43-completion.md) |
 | 44 | Hosted Sign-In & Tenants | Optional OpenID Connect mode, tested against a local provider double. [Record](../archive/sprints/sprint-44-completion.md) |
 | 45 | Second Workflow & Corrections as Tests | Issue triage with a GitHub connector, tested against a local double. [Record](../archive/sprints/sprint-45-completion.md) |
-| 46 | Core Workspace and Outbox, Public Docs & Quickstart | One contract for both Workflows, and a quickstart that is run word for word. [Record](../release/sprint-46-completion.md) |
-| 47 | `v1.0-rc` | Next. [Checklist](../release/sprint-46-handoff.md) |
+| 46 | Core Workspace and Outbox, Public Docs & Quickstart | One contract for both Workflows, and a quickstart that is run word for word. [Record](../archive/sprints/sprint-46-completion.md) |
+| 47 | `v1.0.0-rc.1` | Hardening only: store version guard, soak suite, security pass, release candidate. Not published. [Record](../release/sprint-47-completion.md), [what is left before 1.0.0](../release/ga-shakeout-checklist.md) |
 
 **AAO Studio boundary.** Studio is an optional visual control center for developers and operators, connected to authoritative runtime state. Sprint 36 delivered the authenticated local shell and read-only inspection ([ADR-044](../decisions/ADR-044-studio-composition-and-local-operator-boundary.md)). Sprint 37 adds host-attested requester/reviewer mutations, Workflow Explorer, Run Inspector, Approval resolve, and Audit ([ADR-045](../decisions/ADR-045-studio-operational-boundary.md), [Studio](../architecture/studio.md)). Sprint 38 adds Integration Hub, Capability Library, Evaluation Lab, and Project settings on the same Fastify process. Studio owns no execution engine and invents no operational metrics.
 

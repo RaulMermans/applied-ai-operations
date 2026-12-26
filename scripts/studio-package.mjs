@@ -4,7 +4,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, 
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
 import { inspectTarball, PACK_SCAN_LIMITATION } from "./pack-inventory.mjs";
-import { ROOT, SDK_VERSION, distributionGraph, releaseDependencies, releaseExports, verifyImports } from "./sdk-package.mjs";
+import { ROOT, SDK_VERSION, distributionGraph, packageRepository, releaseDependencies, releaseExports, verifyImports } from "./sdk-package.mjs";
 
 export const STUDIO_PACK_VERSION = SDK_VERSION;
 const sha256 = (data) => createHash("sha256").update(data).digest("hex");
@@ -56,6 +56,7 @@ export function buildStudioArtifacts(options = {}) {
       version: STUDIO_PACK_VERSION,
       description: "Optional compiled AAO Studio frontend assets. Not part of the Framework SDK closure.",
       license: "MIT",
+      repository: packageRepository("apps/studio"),
       type: "module",
       engines: { node: ">=22.23.4 <23.0.0" },
       files: ["dist", "README.md", "LICENSE"],
@@ -90,6 +91,7 @@ export function buildStudioArtifacts(options = {}) {
         version: STUDIO_PACK_VERSION,
         description: source.description ?? "Optional AAO Studio control plane.",
         license: "MIT",
+        repository: packageRepository(directory),
         type: "module",
         engines: source.engines ?? { node: ">=22.23.4 <23.0.0" },
         ...(source.bin ? { bin: source.bin } : {}),

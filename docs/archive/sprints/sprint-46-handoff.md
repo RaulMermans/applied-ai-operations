@@ -1,6 +1,6 @@
 # Sprint 46 handoff
 
-Record: [sprint-46-completion.md](sprint-46-completion.md). Decision: [ADR-054](../decisions/ADR-054-case-workspace-and-outbox-contract.md). Nothing here authorizes a publish, tag, or deployment.
+Record: [sprint-46-completion.md](sprint-46-completion.md). Decision: [ADR-054](../../decisions/ADR-054-case-workspace-and-outbox-contract.md). Nothing here authorizes a publish, tag, or deployment.
 
 ## Upgrade an existing installation
 
@@ -75,7 +75,7 @@ Read [npm's page](https://docs.npmjs.com/trusted-publishers/) and [the 48-hour r
 
 **Public demo on Cloud Run**
 
-1. [ ] Build and test the image with the commands in the [demo guide](../guides/cloud-run-demo.md).
+1. [ ] Build and test the image with the commands in the [demo guide](../../guides/cloud-run-demo.md).
 2. [ ] Check whether the Cloud Build trigger deploys every push to `main` by itself. The guide says so, but nobody confirmed it from this repository. If it does, a merge is a deployment.
 3. [ ] Deploy, then repeat the guide's `curl` checks on the public address. The request that tries to sign in must fail with 404 or 405.
 4. [ ] Write down the previous revision before, so that you can return to it.
@@ -84,9 +84,9 @@ Read [npm's page](https://docs.npmjs.com/trusted-publishers/) and [the 48-hour r
 
 Only the EspoCRM pilot has ever passed, once, in Sprint 42 with the file store. Much has changed since. Use test systems with data you can lose.
 
-- [ ] **EspoCRM:** the [live pilot](../guides/live-pilot-account-qualification.md), with one approval, one edit, and one refusal.
-- [ ] **GitHub:** `pnpm triage:live` on a test repository, as in the [example](../../examples/issue-triage/README.md#run-it-live).
-- [ ] **Identity provider:** the [hosted installation](../guides/hosted-installation.md) with two tenants. Check the claims for tenant and role, that a person without a role is refused, and that sign-out ends the session.
+- [ ] **EspoCRM:** the [live pilot](../../guides/live-pilot-account-qualification.md), with one approval, one edit, and one refusal.
+- [ ] **GitHub:** `pnpm triage:live` on a test repository, as in the [example](../../../examples/issue-triage/README.md#run-it-live).
+- [ ] **Identity provider:** the [hosted installation](../../guides/hosted-installation.md) with two tenants. Check the claims for tenant and role, that a person without a role is refused, and that sign-out ends the session.
 - [ ] **A person:** somebody who has never seen AAO follows the quickstart alone. Write down the time and every place where they stopped.
 
 If a check was not done, the release notes must say so.

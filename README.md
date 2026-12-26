@@ -82,7 +82,7 @@ Models and agents never hold the right to act. Fixed code checks permissions, an
 
 ## Status
 
-Version `0.1.0-alpha.9`, not published on npm. "Tested" means automated tests with synthetic data.
+Version `1.0.0-rc.1`, not published on npm. "Tested" means automated tests with synthetic data.
 
 | Area | Status |
 | :--- | :--- |

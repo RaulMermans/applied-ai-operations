@@ -1,6 +1,6 @@
 # Capabilities and status
 
-Sprint 39 refines native workflow visualization and optional independent Studio install. SDK and optional Studio candidate `0.1.0-alpha.9`. The live pilot with EspoCRM and a small local model passed once, in Sprint 42 ([record](archive/sprints/sprint-42-completion.md)); live GitHub and a real identity provider remain unverified. Independent human adoption is not yet verified. Public npm availability and namespace rights remain unverified.
+Sprint 39 refines native workflow visualization and optional independent Studio install. SDK and optional Studio candidate `1.0.0-rc.1`. The live pilot with EspoCRM and a small local model passed once, in Sprint 42 ([record](archive/sprints/sprint-42-completion.md)); live GitHub and a real identity provider remain unverified. Independent human adoption is not yet verified. Public npm availability and namespace rights remain unverified.
 
 The detailed capability inventory that used to live in the root README. The [README](../README.md) is the summary; this page lists what each package does today and what it deliberately does not do.
 

@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { decideSecurity, SECURITY_VERDICTS } from "../../../scripts/sdk-security.mjs";
 import { parsePnpmClosureEntry } from "../../../scripts/sdk-consumer.mjs";
+import { npmTag, SDK_VERSION } from "../../../scripts/sdk-package.mjs";
+import { AAO_SDK_PRERELEASE } from "../src/sdk-identity.js";
+import { FRAMEWORK_PIN } from "../../../apps/control-plane/src/studio/pin.js";
 
 const hex = (digit: string) => digit.repeat(64);
 const now = Date.parse("2026-12-03T12:00:00.000Z");
@@ -51,5 +54,13 @@ describe("SDK dependency-security policy", () => {
 
   it("rejects undocumented exceptions", () => {
     expect(decideSecurity({ ...report(), exceptions: [{ id: "GHSA-mrhx-c7xc-m3w5" }] }, sdk, now)).toBe(SECURITY_VERDICTS.NOT_VERIFIED);
+  });
+});
+
+describe("release version", () => {
+  it("is one version everywhere, and a prerelease never gets the npm tag `latest`", () => {
+    expect([AAO_SDK_PRERELEASE, FRAMEWORK_PIN]).toEqual([SDK_VERSION, SDK_VERSION]);
+    expect(npmTag(SDK_VERSION)).toBe("rc");
+    expect(["0.1.0-alpha.9", "1.0.0-rc.12", "1.0.0"].map(npmTag)).toEqual(["alpha", "rc", "latest"]);
   });
 });

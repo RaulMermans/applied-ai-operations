@@ -6,7 +6,7 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clearTimeout, setTimeout } from "node:timers";
-import { ROOT, SDK_VERSION } from "./sdk-package.mjs";
+import { ROOT, SDK_VERSION, npmTag } from "./sdk-package.mjs";
 import { PUBLIC_SCOPE } from "./public-npm-package.mjs";
 import { startRegistry } from "./sdk-consumer.mjs";
 
@@ -118,8 +118,8 @@ export async function qualifyPublicNpmConsumer({ allowDirty = false, published =
           const packages = JSON.parse(lock).packages;
           for (const item of manifest.artifacts) {
             const metadata = await globalThis.fetch(new URL(encodeURIComponent(item.name), npmRegistry));
-            if (!metadata.ok || (await metadata.json())["dist-tags"]?.alpha !== SDK_VERSION) {
-              throw new Error(`Missing public alpha tag for ${item.name}@${SDK_VERSION}`);
+            if (!metadata.ok || (await metadata.json())["dist-tags"]?.[npmTag(SDK_VERSION)] !== SDK_VERSION) {
+              throw new Error(`Missing public ${npmTag(SDK_VERSION)} tag for ${item.name}@${SDK_VERSION}`);
             }
             const installed = packages[`node_modules/${item.name}`];
             const expected = createHash("sha512").update(readFileSync(join(directory, item.file))).digest("base64");

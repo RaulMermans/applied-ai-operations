@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { ROOT, SDK_VERSION } from "./sdk-package.mjs";
+import { ROOT, SDK_VERSION, npmTag } from "./sdk-package.mjs";
 import { PUBLIC_SCOPE } from "./public-npm-package.mjs";
 
 const REGISTRY = "https://registry.npmjs.org/";
@@ -24,16 +24,36 @@ function required(tool, args) {
   return result.stdout.trim();
 }
 
-function registryIntegrity(name) {
-  const result = command("npm", ["view", `${name}@${SDK_VERSION}`, "dist.integrity", "--json", `--registry=${REGISTRY}`]);
+/** `null` for a package, a version, or a field that npm does not know. */
+function registryView(spec, field) {
+  const result = command("npm", ["view", spec, field, "--json", `--registry=${REGISTRY}`]);
   if (result.code !== 0) {
     if (/E404|404 Not Found/.test(result.stderr)) return null;
-    throw new Error(`Could not check registry identity for ${name}: ${result.stderr.slice(-500)}`);
+    throw new Error(`Could not look up ${spec} on npm: ${result.stderr.slice(-500)}`);
   }
-  return JSON.parse(result.stdout);
+  return result.stdout.trim() ? JSON.parse(result.stdout) : null;
 }
 
-function preflight() {
+const registryIntegrity = (name) => registryView(`${name}@${SDK_VERSION}`, "dist.integrity");
+
+/**
+ * With a token, npm names the account and its role. With trusted publishing (npm trusts
+ * this repository's workflow, no token exists) there is no account to ask about, and npm
+ * needs every package to exist already.
+ */
+function publisher(manifest, trusted) {
+  if (trusted) {
+    const missing = manifest.artifacts.filter(({ name }) => registryView(name, "name") === null).map(({ name }) => name);
+    if (missing.length) throw new Error(`Trusted publishing needs packages that exist. Publish these with a token first: ${missing.join(", ")}`);
+    return "trusted-publishing";
+  }
+  const user = required("npm", ["whoami", `--registry=${REGISTRY}`]);
+  const members = JSON.parse(required("npm", ["org", "ls", "applied-ai-operations", user, "--json", `--registry=${REGISTRY}`]));
+  if (!members[user] || !["owner", "admin"].includes(members[user])) throw new Error(`npm account ${user} cannot publish in ${PUBLIC_SCOPE}`);
+  return user;
+}
+
+function preflight(trusted) {
   const sourceCommit = required("git", ["rev-parse", "HEAD"]);
   if (required("git", ["status", "--porcelain=v1"])) throw new Error("Publishing requires clean committed source");
   const reports = [
@@ -61,16 +81,14 @@ function preflight() {
       throw new Error(`Public artifact hash or name mismatch: ${item.name}`);
     }
   }
-  const user = required("npm", ["whoami", `--registry=${REGISTRY}`]);
-  const members = JSON.parse(required("npm", ["org", "ls", "applied-ai-operations", user, "--json", `--registry=${REGISTRY}`]));
-  if (!members[user] || !["owner", "admin"].includes(members[user])) throw new Error(`npm account ${user} cannot publish in ${PUBLIC_SCOPE}`);
-  return { sourceCommit, manifest, user };
+  return { sourceCommit, manifest, user: publisher(manifest, trusted) };
 }
 
-export function publishPublicNpm() {
-  const { sourceCommit, manifest, user } = preflight();
+export function publishPublicNpm(trusted = false) {
+  const { sourceCommit, manifest, user } = preflight(trusted);
+  const tag = npmTag(SDK_VERSION);
   const report = { schemaVersion: 1, suite: "aao.public-npm.publish", sourceCommit,
-    scope: manifest.scope, version: SDK_VERSION, tag: "alpha", publisher: user,
+    scope: manifest.scope, version: SDK_VERSION, tag, publisher: user,
     startedAt: new Date().toISOString(), status: "IN_PROGRESS", published: [], skipped: [] };
   const save = () => writeFileSync(reportFile, JSON.stringify(report, null, 2) + "\n");
   save();
@@ -84,13 +102,15 @@ export function publishPublicNpm() {
         save();
         continue;
       }
-      const result = command("npm", ["publish", join(directory, item.file), "--access=public", "--tag=alpha", "--ignore-scripts", `--registry=${REGISTRY}`]);
+      const result = command("npm", ["publish", join(directory, item.file), "--access=public", `--tag=${tag}`, "--ignore-scripts", `--registry=${REGISTRY}`]);
       if (result.code !== 0) throw new Error(`npm publish failed for ${item.name}: ${result.stderr.slice(-700)}`);
       if (registryIntegrity(item.name) !== expected) throw new Error(`Published npm integrity did not match: ${item.name}`);
       report.published.push(item.name);
       save();
     }
-    report.status = "PUBLIC_NPM_ALPHA_PUBLISHED";
+    // npm may point `latest` at the first version of a new package, whatever tag was asked for. The report says so.
+    report.distTags = Object.fromEntries(manifest.artifacts.map(({ name }) => [name, registryView(name, "dist-tags")]));
+    report.status = "PUBLIC_NPM_PUBLISHED";
   } catch (error) {
     report.status = "PUBLIC_NPM_PUBLICATION_BLOCKED";
     report.failure = error instanceof Error ? error.message : String(error);
@@ -101,17 +121,18 @@ export function publishPublicNpm() {
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
+  const trusted = process.argv.includes("--trusted");
   try {
     if (process.argv.includes("--preflight")) {
-      const { sourceCommit, manifest, user } = preflight();
+      const { sourceCommit, manifest, user } = preflight(trusted);
       process.stdout.write(JSON.stringify({ status: "PUBLIC_NPM_PREFLIGHT_READY", sourceCommit,
         artifacts: manifest.artifacts.length, scope: manifest.scope, publisher: user }, null, 2) + "\n");
       process.exit(0);
     }
-    const report = publishPublicNpm();
+    const report = publishPublicNpm(trusted);
     process.stdout.write(JSON.stringify({ status: report.status, sourceCommit: report.sourceCommit,
       published: report.published.length, skipped: report.skipped.length, failure: report.failure }, null, 2) + "\n");
-    process.exitCode = report.status === "PUBLIC_NPM_ALPHA_PUBLISHED" ? 0 : 1;
+    process.exitCode = report.status === "PUBLIC_NPM_PUBLISHED" ? 0 : 1;
   } catch (error) {
     process.stderr.write(`${error instanceof Error ? error.message : error}\n`);
     process.exitCode = 1;

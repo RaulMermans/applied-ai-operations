@@ -8,7 +8,11 @@ import ts from "typescript";
 import { inspectTarball, PACK_SCAN_LIMITATION } from "./pack-inventory.mjs";
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-export const SDK_VERSION = "0.1.0-alpha.9";
+export const SDK_VERSION = "1.0.0-rc.1";
+/** The npm tag follows from the version, so a prerelease can never be published as `latest`. */
+export const npmTag = (version) => version.includes("-") ? /-([a-z]+)\.\d+$/.exec(version)[1] : "latest";
+/** npm compares this with the GitHub repository when a workflow publishes without a token. The spelling must match exactly. */
+export const packageRepository = (directory) => ({ type: "git", url: "git+https://github.com/RaulMermans/applied-ai-operations.git", directory });
 export const SDK_PACKAGES = ["@aao/framework"];
 export const EXTRA_ASSETS = { "@aao/mcp-connector": ["conformance/server.mjs"] };
 const LOCAL_SPEC = /^(?:workspace:|link:|file:|\/)/;
@@ -196,7 +200,7 @@ export function buildSdkArtifacts(options = {}) {
       }
       const release = {
         name, version: SDK_VERSION, description: source.description ?? `AAO internal dependency ${name}`,
-        license: "MIT", type: "module", engines: source.engines ?? { node: ">=22.23.4 <23.0.0" },
+        license: "MIT", repository: packageRepository(relative(root, directory)), type: "module", engines: source.engines ?? { node: ">=22.23.4 <23.0.0" },
         main: "./dist/index.js", types: "./dist/index.d.ts",
         files: ["dist/**/*.js", "dist/**/*.d.ts", "README.md", "LICENSE", ...(EXTRA_ASSETS[name] ?? [])],
         dependencies: releaseDependencies(source.dependencies, selected),

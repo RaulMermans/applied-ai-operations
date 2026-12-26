@@ -39,6 +39,12 @@ describe("Project, workflow fingerprint, and approval fingerprint corpus", () =>
     expect(ProjectManifestSchema.safeParse({ ...project, host: { entry: "../escape.js" } }).success).toBe(false);
   });
 
+  it("accepts the version forms that AAO is released in, and no range or tag", () => {
+    const accepts = (version: string) => ProjectManifestSchema.safeParse({ ...project, framework: { ...project.framework, version } }).success;
+    expect(["0.1.0-alpha.9", "1.0.0-rc.1", "1.0.0"].filter(accepts)).toHaveLength(3);
+    expect(["^1.0.0", "latest", "rc", "1.0.0-rc", "1.0.0-beta.1", "1.0.0-rc.1+build", ""].filter(accepts)).toEqual([]);
+  });
+
   it("keeps compiled-plan fingerprints stable across key order", () => {
     const compiled = compileWorkflowSource(yaml, "yaml");
     expect(compiled.ok).toBe(true);

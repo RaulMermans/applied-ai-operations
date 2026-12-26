@@ -35,7 +35,7 @@ Open `http://127.0.0.1:4000/studio`. Paste a process-issued token from stdout:
 | `AAO_STUDIO_REQUESTER_TOKEN` | host `host.entry` principal | start / resume / cancel / retry an approved write / send remote links |
 | `AAO_STUDIO_REVIEWER_TOKEN` | host `reviewEntry` principal | resolve Approvals |
 
-Tokens never go in the URL, `localStorage`, or committed files. An SDK-only install prints `AAO_STUDIO_UNAVAILABLE`. Optional packed `@aao/control-plane` and `@aao/studio` (`0.1.0-alpha.9`) provide an install path outside the monorepo. See [Studio installation](../release/studio-installation.md).
+Tokens never go in the URL, `localStorage`, or committed files. An SDK-only install prints `AAO_STUDIO_UNAVAILABLE`. Optional packed `@aao/control-plane` and `@aao/studio` (`1.0.0-rc.1`) provide an install path outside the monorepo. See [Studio installation](../release/studio-installation.md).
 
 ## Surfaces
 

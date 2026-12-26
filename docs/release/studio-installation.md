@@ -7,7 +7,7 @@ The source workspace path below uses locally packed tarballs. The separate publi
 ## Prerequisites
 
 - Node `>=22.23.4 <23`
-- A packed SDK set from `pnpm sdk:pack` (`0.1.0-alpha.9`)
+- A packed SDK set from `pnpm sdk:pack` (`1.0.0-rc.1`)
 - A packed Studio set from `pnpm studio:pack`
 
 ## Fresh directory (verified path)

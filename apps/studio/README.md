@@ -6,6 +6,6 @@ Install it next to `@aao/control-plane`. The Framework SDK does not include this
 
 ```sh
 # after packing
-npm install ./aao-studio-0.1.0-alpha.9.tgz ./aao-control-plane-0.1.0-alpha.9.tgz
+npm install ./aao-studio-1.0.0-rc.1.tgz ./aao-control-plane-1.0.0-rc.1.tgz
 npx aao studio --project .
 ```

@@ -1,24 +1,34 @@
-name: Public npm alpha qualification
+# Checks the 20 public packages, and publishes them only when a person asks for it
+# on `main`. See docs/release/public-npm.md.
+#
+#   token   : the first version of every package. npm sets up trusted publishing
+#             only for a package that exists. Needs the secret NPM_PUBLISH_TOKEN.
+#   trusted : every later version. npm trusts this repository and this file name,
+#             so renaming the file breaks it. No secret exists.
+name: Public npm release
 
 on:
   pull_request:
     paths:
-      - '.github/workflows/public-npm-alpha.yml'
+      - '.github/workflows/public-npm-release.yml'
       - 'scripts/public-npm-*.mjs'
+      - 'scripts/sdk-package.mjs'
+      - 'scripts/studio-package.mjs'
       - 'scripts/proof-durable-framework.mjs'
       - 'scripts/proof-account-qualification.mjs'
   workflow_dispatch:
     inputs:
       publish:
-        description: Publish the qualified alpha packages to npm (requires NPM_ALPHA_TOKEN)
-        type: boolean
-        default: false
+        description: Publish to npm after all checks
+        type: choice
+        options: ['no', 'token', 'trusted']
+        default: 'no'
 
 permissions:
   contents: read
 
 concurrency:
-  group: public-npm-alpha-${{ github.ref }}
+  group: public-npm-release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -52,7 +62,7 @@ jobs:
       - name: Preserve qualified public candidate
         uses: actions/upload-artifact@v4
         with:
-          name: public-npm-alpha-candidate
+          name: public-npm-candidate
           retention-days: 1
           if-no-files-found: error
           path: |
@@ -61,14 +71,41 @@ jobs:
             docs/release/out/sdk-security.json
             docs/release/out/studio-security.json
             docs/release/out/public-npm-consumer.json
-      - name: Publish explicitly requested alpha from main
-        if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
+
+  # Separate, so that no check, test, or dependency of `qualify` can reach the right to publish.
+  publish:
+    needs: qualify
+    if: github.event_name == 'workflow_dispatch' && inputs.publish != 'no' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.26.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      # Trusted publishing needs npm 11.5.1 or later. Node 22 brings npm 10.
+      - run: npm install --global --ignore-scripts npm@11.21.3
+      - uses: actions/download-artifact@v4
+        with:
+          name: public-npm-candidate
+          path: docs/release/out
+      - name: Publish with a token
+        if: inputs.publish == 'token'
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_ALPHA_TOKEN }}
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_PUBLISH_TOKEN }}
         run: |
           set -eu
           if [ -z "${NODE_AUTH_TOKEN:-}" ]; then
-            echo "::error::NPM_ALPHA_TOKEN is not configured. No publication attempted."
+            echo "::error::NPM_PUBLISH_TOKEN is not configured. No publication attempted."
             exit 1
           fi
           umask 077
@@ -77,14 +114,16 @@ jobs:
           printf '%s\n' '//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}' > "$npmrc"
           export NPM_CONFIG_USERCONFIG="$npmrc"
           node scripts/public-npm-publish.mjs
-      - name: Verify published packages from the public registry
-        if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
+      - name: Publish without a token
+        if: inputs.publish == 'trusted'
+        run: node scripts/public-npm-publish.mjs --trusted
+      - name: Verify the published packages from the public registry
         run: node scripts/public-npm-consumer.mjs --published
       - name: Preserve publication result
-        if: always() && github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: public-npm-alpha-publication
+          name: public-npm-publication
           retention-days: 7
           if-no-files-found: warn
           path: |

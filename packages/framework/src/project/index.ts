@@ -14,7 +14,7 @@ export const ProjectManifestSchema = z.object({
   schemaVersion: z.literal(1),
   id,
   displayName: z.string().min(1).max(120),
-  framework: z.object({ package: z.literal("@aao/framework"), version: z.string().regex(/^\d+\.\d+\.\d+-alpha\.\d+$/) }).strict(),
+  framework: z.object({ package: z.literal("@aao/framework"), version: z.string().regex(/^\d+\.\d+\.\d+(?:-(?:alpha|rc)\.\d+)?$/) }).strict(),
   host: z.object({ entry: path, reviewEntry: path.optional() }).strict(),
   workflows: z.array(registration).min(1).max(100),
   requirements: z.object({ environment: z.array(z.string().regex(/^[A-Z][A-Z0-9_]*$/)).max(100).default([]), integrations: z.array(id).max(100).default([]), models: z.array(id).max(100).default([]) }).strict(),

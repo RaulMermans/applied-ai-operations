@@ -23,6 +23,13 @@ function files(directory) {
   });
 }
 
+/** A README that says something else than expected stops the build, so no package can name another version. */
+function rewriteReadme(path, from, to) {
+  const readme = readFileSync(path, "utf8");
+  if (readme.split(from).length !== 2) throw new Error(`Expected this text once in ${path}: ${from}`);
+  writeFileSync(path, readme.replace(from, to));
+}
+
 function rewritePackage(stage) {
   for (const path of files(stage)) {
     const bytes = readFileSync(path);
@@ -45,18 +52,16 @@ function rewritePackage(stage) {
   }
   const readmePath = join(stage, "README.md");
   if (manifest.name === `${PUBLIC_SCOPE}framework`) {
-    const readme = readFileSync(readmePath, "utf8").replace(
+    rewriteReadme(readmePath,
       "Status: local monorepo package, not published.",
-      `Public prerelease candidate ${SDK_VERSION}. Install with \`npm install ${PUBLIC_SCOPE}framework@${SDK_VERSION}\` after publication.`,
+      `Version ${SDK_VERSION}. Install with \`npm install ${PUBLIC_SCOPE}framework@${SDK_VERSION}\`.`,
     );
-    writeFileSync(readmePath, readme);
   }
   if (manifest.name === `${PUBLIC_SCOPE}studio`) {
-    const readme = readFileSync(readmePath, "utf8").replace(
-      "# after packing\nnpm install ./aao-studio-0.1.0-alpha.9.tgz ./aao-control-plane-0.1.0-alpha.9.tgz",
+    rewriteReadme(readmePath,
+      `# after packing\nnpm install ./aao-studio-${SDK_VERSION}.tgz ./aao-control-plane-${SDK_VERSION}.tgz`,
       `# after publication\nnpm install ${PUBLIC_SCOPE}framework@${SDK_VERSION} ${PUBLIC_SCOPE}control-plane@${SDK_VERSION} ${PUBLIC_SCOPE}studio@${SDK_VERSION}`,
     );
-    writeFileSync(readmePath, readme);
   }
   return manifest;
 }

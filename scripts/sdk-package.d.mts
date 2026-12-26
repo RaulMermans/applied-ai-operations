@@ -1,5 +1,7 @@
 export const ROOT: string;
 export const SDK_VERSION: string;
+export function npmTag(version: string): string;
+export function packageRepository(directory: string): { type: string; url: string; directory: string };
 export const SDK_PACKAGES: string[];
 export const EXTRA_ASSETS: Record<string, string[]>;
 export function workspacePackages(root?: string): Map<string, { directory: string; manifest: Record<string, unknown> }>;

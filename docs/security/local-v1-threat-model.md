@@ -65,6 +65,7 @@ Every capability above has at least one case in [`docs/testing/security-regressi
 - **The control plane and the workers hold the credentials of all their tenants in memory.** Code that runs in these processes can reach every tenant. Tenants that must not share a process need separate installations.
 - **The owner of the database can change anything.** The Audit chain shows a changed or missing event. It does not stop an owner who rewrites the whole chain.
 - **An older version can read an upgraded file store.** It cannot write to it.
+- **The store version stops mistakes, not attackers.** Whoever has the runtime role's password can declare any version.
 - **A request that is still on its way when a person repeats an unprotected write can arrive too.** The person decides after looking at the target.
 
 ## Out of scope (no guarantee is claimed)
