@@ -35,6 +35,8 @@ export interface Target {
   approved: boolean;
   writes: number;
   /** A person asked for another attempt since the last write. */
+  /** An API key started it. Such a Run has nobody who can ask for another attempt. */
+  program: boolean;
   asked: boolean;
 }
 

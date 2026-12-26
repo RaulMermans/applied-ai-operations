@@ -128,10 +128,10 @@ it("no write is repeated, no approved Run is left behind, and no tenant sees ano
       const summary: Record<string, number> = {};
       const tally = (name: string) => { summary[name] = (summary[name] ?? 0) + 1; };
 
-      const start = async (lane: Lane, target: Target, index: number): Promise<string> => {
+      const start = async (lane: Lane, target: Target): Promise<string> => {
         const [owner, repo] = lane.hosted.github[lane.tenant].repository.split("/");
         const [workflowId, input] = lane.kind === "crm" ? [AUTO, { accountId: target.id }] : ["issue-triage-auto-resume", { owner, repo, issueNumber: Number(target.id) }];
-        if (index % 4 === 3) {
+        if (target.program) {
           // A program starts this one. Its key makes a repeated request safe.
           const headers = { authorization: `Bearer ${lane.key}`, "content-type": "application/json", "idempotency-key": `soak-${target.id}` };
           const reply = await press(async () => {
@@ -210,14 +210,16 @@ it("no write is repeated, no approved Run is left behind, and no tenant sees ano
       const drive = async (lane: Lane, laneIndex: number, index: number): Promise<void> => {
         const place = index + laneIndex * 14 + (SEED % 56);
         const id = lane.kind === "crm" ? lane.hosted.accountIds[index]! : String(100 + index);
-        const target: Target = { tenant: lane.tenant, id, decision: DECISIONS[place % DECISIONS.length]!, fault: FAULTS[place % FAULTS.length]!, arrived: place % 2 === 0, approved: false, writes: 0, asked: false };
+        const target: Target = { tenant: lane.tenant, id, decision: DECISIONS[place % DECISIONS.length]!, fault: FAULTS[place % FAULTS.length]!, arrived: place % 2 === 0, approved: false, writes: 0, asked: false, program: index % 4 === 3 };
         systems.targets.set(systems.key(lane.kind, lane.tenant, id), target);
         if (lane.kind === "github") lane.hosted.github[lane.tenant].state.issues.set(Number(id), { number: Number(id), title: `Secret of ${lane.tenant}`, body: "Checkout fails with an error.", state: "open", labels: [] });
-        const runId = await start(lane, target, index);
+        const runId = await start(lane, target);
         target.runId = runId;
         const { store, queue } = lane.hosted.backend(lane.tenant);
         const look = async () => {
-          const [checkpoint, jobs] = [await store.getLatestCheckpoint(runId), await queue.latest([runId])];
+          // The job first. When it is over, the Run no longer changes. The other order could pair an old status with a finished job.
+          const jobs = await queue.latest([runId]);
+          const checkpoint = await store.getLatestCheckpoint(runId);
           return { status: checkpoint?.executionSnapshot.run.status ?? "NONE", job: jobs.get(runId) };
         };
         const settled = (what: string) => eventually(`${runId} (${target.decision}, ${target.fault}) ${what}`, async () => {
@@ -243,7 +245,7 @@ it("no write is repeated, no approved Run is left behind, and no tenant sees ano
           now = await settled("to finish");
           for (let left = 6; left > 0 && target.approved && now.status !== "COMPLETED"; left -= 1) {
             tally(`parked: ${now.job?.lastErrorCode ?? now.status}`);
-            if (index % 4 === 3) break; // Started by a program, which cannot ask for another attempt.
+            if (target.program) break; // Started by a program, which cannot ask for another attempt.
             target.asked = true;
             const reply = await press(() => lane.requester.act(`/runs/${runId}/retry-external`));
             if (reply.status !== 200) problems.push(`${runId}: a person could not ask for another attempt: ${reply.status} ${reply.text}`);
@@ -329,14 +331,15 @@ it("no write is repeated, no approved Run is left behind, and no tenant sees ano
 
       // --- The four invariants ----------------------------------------------
       // 1. Writes.
-      for (const { lane, target, status } of finished) {
-        const what = `${lane.kind} ${target.tenant} ${target.id} ${target.runId} (${target.decision}, ${target.fault}, ${status})`;
+      for (const { lane, target, status, state, code } of finished) {
+        const what = `${lane.kind} ${target.tenant} ${target.id} ${target.runId} (${target.decision}, ${target.fault}, ${status}, ${state} ${code ?? ""})`;
         const edited = target.decision === "edit";
         if (lane.kind === "crm") {
           const { account, others } = lane.hosted.crm[lane.tenant].state;
           const stored = others[target.id] ?? account;
           const writes = stored.versionNumber - 4;
-          if (writes > 1 || (status === "COMPLETED") !== (writes === 1)) problems.push(`${what}: ${writes} writes`);
+          // A Run that stopped for a person may have written once: it stopped because it could not prove that.
+          if (writes > 1 || (status === "COMPLETED" ? writes !== 1 : writes > 0 && !(state === "parked" && code))) problems.push(`${what}: ${writes} writes`);
           if (writes > 0 && stored.type !== (edited ? "Investor" : "Partner")) problems.push(`${what}: wrote ${stored.type}`);
         } else {
           const { comments, issues } = lane.hosted.github[lane.tenant].state;
@@ -353,6 +356,9 @@ it("no write is repeated, no approved Run is left behind, and no tenant sees ano
       // 2. Nothing is approved and left behind, and no job is still open.
       const { rows: open } = await steady(() => sql.query("SELECT run_id, state, last_error_code FROM aao.jobs WHERE state IN ('queued', 'leased')"));
       if (open.length > 0) problems.push(`open jobs: ${JSON.stringify(open)}`);
+      // A person who asks for another attempt gets the Run finished. Only a program cannot ask, and nobody can after a second
+      // worker died at the same write: AAO repeats an unclear step once (ADR-019).
+      for (const { target, status, state, code } of finished) if (target.approved && !target.program && status !== "COMPLETED" && code !== "DURABILITY_RECOVERY_REPLAY_EXHAUSTED") problems.push(`${target.runId} (${target.decision}, ${target.fault}) is ${status}/${state} ${code ?? ""}, although a person asked again`);
       for (const { lane, target, status, state, code } of finished) if (target.approved && status !== "COMPLETED" && !(state === "parked" && code)) problems.push(`${target.runId} was approved and is ${status}/${state} for ${lane.tenant}`);
 
       // 3. Tenants, Audit, and the evidence of each decision.
@@ -370,7 +376,7 @@ it("no write is repeated, no approved Run is left behind, and no tenant sees ano
         for (const runId of foreign) if (listed.text.includes(runId) || messages.includes(runId)) problems.push(`${tenant} sees ${runId}`);
         if (hosted.crm[tenant].state.refused + hosted.github[tenant].state.refused > 0) problems.push(`${tenant}'s target system got another tenant's key`);
         const approvals = new Map((await backend.snapshot()).approvals.list!().map((item) => [item.runId, item]));
-        for (const { target, status } of finished.filter((item) => item.lane === lane)) {
+        for (const { target, status, state, code } of finished.filter((item) => item.lane === lane)) {
           const runId = target.runId!;
           const { events, valid } = await backend.readAudit([runId]);
           const of = (type: string) => events.filter((event) => event.type === type);
@@ -380,7 +386,12 @@ it("no write is repeated, no approved Run is left behind, and no tenant sees ano
           if (!valid) bad("the chain is broken");
           if (events.some((event) => event.runId !== runId)) bad("another Run's event");
           for (const [type, kept] of [["run.execution.reclaimed", "reclaimed"], ["run.execution.parked", "parked"]] as const) if (of(type).length !== (resolved.get(`${runId}/${kept}`) ?? 0)) bad(`${of(type).length} ${type}, but ${resolved.get(`${runId}/${kept}`) ?? 0} happened`);
-          if (!record) { if (status !== "FAILED") bad("no Approval"); continue; }
+          // A Run can also stop before its Approval, for example when its worker died during a step that must not run twice.
+          if (!record) {
+            if (status !== "FAILED" && !(state === "parked" && code && of("run.execution.parked").length > 0)) bad(`no Approval, and ${status}/${state} ${code ?? ""}`);
+            if (of("approval.requested").length > 0) bad("an Approval was requested and is gone");
+            continue;
+          }
           const [decided] = of("approval.resolved");
           if (of("approval.requested").length !== 1 || of("approval.resolved").length !== 1) bad(`${of("approval.requested").length} requests, ${of("approval.resolved").length} decisions`);
           if (decided?.actor?.id !== record.resolvedBy?.id || !lane.reviewers.some((reviewer) => reviewer.id === record.resolvedBy?.id)) bad("the wrong reviewer");
