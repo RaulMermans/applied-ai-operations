@@ -1,8 +1,6 @@
 # Sprint 47 — Store guard, soak suite, security pass, and 1.0.0-rc.1
 
-> Draft. The final results are not in yet.
-
-Baseline `4620303`. Qualified commit not set yet. This record got its results after it, and changes documentation only.
+Baseline `4620303`. Qualified commit `c79e818adb56ef9568c8e0d2b50622b67038b515`. This record got its results after it, and changes documentation only.
 
 ## Result
 
@@ -59,7 +57,22 @@ One Run stopped with the reason `TOOL_PERMISSION_UNSUPPORTED`, which is misleadi
 
 Fresh clones, Postgres 16.
 
-**Pending:** the final checks have not run yet.
+| Command | Result |
+| --- | --- |
+| `pnpm check` | Pass: typecheck, lint, 0 broken links in 218 files, 3,638 tests in 287 files, `eval ci`, the corrections gate, and `eval adapters` |
+| `pnpm --filter @aao/studio test` | Pass: 94 tests in 10 files |
+| `pnpm test:postgres` | Pass: 121 tests in 15 files |
+| `pnpm test:soak` | Pass: 84 Runs in 39 seconds, 0 violations |
+| `pnpm release:verify:sdk` | `AAO_SDK_RELEASE_CANDIDATE_READY` |
+| `pnpm release:verify:security` | `SDK_SECURITY_PASS`, 0 advisories |
+| `pnpm studio:pack` | Pass |
+| `pnpm proof:studio-install` | `AAO_STUDIO_INDEPENDENT_INSTALL_VERIFIED`, and the issue triage, corrections, and remote approval journeys |
+| `pnpm release:verify:studio-security` | `AAO_STUDIO_SECURITY_PASS`, 0 advisories |
+| `pnpm proof:account-qualification` | `AAO_GOVERNED_BUSINESS_WORKFLOW_VERIFIED` (fixture) |
+| `pnpm proof:quickstart` | `QUICKSTART_OK` in 11.9 s, from packed `1.0.0-rc.1` archives |
+| `pnpm smoke:hosted-demo` | `HOSTED_DEMO_SMOKE_OK` |
+| `public-npm-package.mjs`, `public-npm-consumer.mjs` (nothing published) | `AAO_PUBLIC_NPM_CONSUMER_READY`, 20 packages |
+| `public-npm-publish.mjs --preflight --trusted` (only reads the registry) | Refused, as intended: the packages do not exist on npm yet |
 
 ## Not verified
 
